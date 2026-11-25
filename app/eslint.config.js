@@ -78,8 +78,8 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [
-          { group: ['**/features', '**/features/**', '**/ui', '**/ui/**', '**/outbox', '**/outbox/**', './*', '!./supabase', '!./clock'],
-            message: 'the overlay read path imports only supabase and clock' }],
+          { group: ['**/features', '**/features/**', '**/ui', '**/ui/**', '**/outbox', '**/outbox/**', './*', '!./supabase', '!./clock', '!./layout'],
+            message: 'the overlay read path imports only supabase, clock and the pure layout geometry' }],
       }],
     },
   },

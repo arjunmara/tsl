@@ -1,4 +1,7 @@
+import type { Layout } from './layout'
 import { supabase } from './supabase'
+
+export * from './layout'
 
 /** What the stream may see (supabase/migrations/0046): no Player field, photo or Eligibility data. Empty while the Season is not Paid. */
 export type OverlayState = {
@@ -26,6 +29,19 @@ export type OverlayState = {
   sponsors?: { caption: string; logo_path: string }[]
   /** The ad pop-up while set (0049); the Overlay hides it once server time passes `until`. */
   sponsor?: { caption: string; logo_path: string; ad_path: string | null; until: string } | null
+  /** The saved Layout (0050); null or missing: DEFAULT_LAYOUT. */
+  layout?: Layout | null
+}
+
+/** The saved Layout and its version (0 when none was saved), or 'offline'. Organisers of the Tournament only. */
+export async function readLayout(tournamentId: string): Promise<{ layout: Layout | null; version: number } | 'offline'> {
+  try {
+    const { data, error } = await supabase.schema('app').from('overlay_layout').select('layout, version').eq('tournament_id', tournamentId).maybeSingle()
+    if (error) return 'offline'
+    return { layout: (data?.layout as Layout | null | undefined) ?? null, version: data?.version ?? 0 }
+  } catch {
+    return 'offline'
+  }
 }
 
 /** The public URL of a Tournament logo in the tournament-assets bucket (the same bucket and URL as domain/tournaments, which the Overlay may not import). */

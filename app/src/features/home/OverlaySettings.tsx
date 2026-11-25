@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { overlayUrl } from '../../domain/appUrl'
 import { messages } from '../../domain/messages'
 import { overlayLink } from '../../domain/overlay'
-import { backIcon, IconButton, PrimaryButton } from '../../ui/Button'
+import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Problem } from '../auth/Screen'
 import { SaveStatusBar } from '../save-status/SaveStatusBar'
 import { Unavailable, UUID } from '../setup/Setup'
@@ -51,6 +51,7 @@ function Link({ tournamentId }: { tournamentId: string }) {
           : link.paid ? <>
             <PrimaryButton label="Copy Overlay link" onClick={() => void copy(link.key)} />
             <p role="status" className="body">{notice}</p>
+            <SecondaryButton label="Edit layout" onClick={() => navigate(`/t/${tournamentId}/settings/overlay/layout`)} />
           </> : <p className="body">The Overlay is part of the Paid tier.</p>}
       </section>
     </main>

@@ -3,6 +3,7 @@ import { discard, resend, sendMine, type OutboxEntry } from '../../domain/comman
 import { playerNames } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
 import { messageFor, messages } from '../../domain/messages'
+import { LAYER_NAMES, LAYERS, placeOf, type Layout } from '../../domain/overlay'
 import { DOCUMENT_TYPES, photoBucket, scanBucket } from '../../domain/registration'
 import { STAFF_ROLES, STRUCTURES, TIEBREAKS } from '../../domain/tournaments'
 import { Sheet } from '../../ui/Sheet'
@@ -19,15 +20,21 @@ const WORDS: Record<string, string> = {
   stopped: 'Stopped clock', running: 'Running clock', rolling: 'Rolling', limited: 'Limited',
   ...Object.fromEntries([...STAFF_ROLES, ...STRUCTURES, ...TIEBREAKS, ...DOCUMENT_TYPES]),
 }
+const layoutWords = (v: unknown) =>
+  LAYERS.map((l) => {
+    const p = placeOf(v as Layout, l)
+    return `${LAYER_NAMES[l].replace(/^./, (c) => c.toUpperCase())}: ${p.visible ? `${Math.round(p.x)}% across, ${Math.round(p.y)}% down, ${Math.round(p.w)}% wide` : 'hidden'}`
+  }).join('\n')
+
 /**
  * A field's value in words: dates in BS and AD, like every date the app shows; on/off for a switch; a list in order;
  * nothing set as "Not set".
  */
 export const show = (k: string, v: unknown): string =>
   typeof v === 'string' && (k === 'player_id' || k === 'assist_id') && playerNames.has(v) ? playerNames.get(v)!
-  : v == null || v === '' ? 'Not set' : typeof v === 'boolean' ? (v ? 'On' : 'Off')
+  : k === 'layout' && v == null ? 'The default layout' : v == null || v === '' ? 'Not set' : typeof v === 'boolean' ? (v ? 'On' : 'Off')
     : Array.isArray(v) ? (v.length ? v.map((x) => show(k, x)).join(', ') : 'None')
-      : typeof v !== 'string' ? JSON.stringify(v) : DATES.has(k) ? formatDate(v) || v : k === 'kick_off' ? when(v) : WORDS[v] ?? v
+      : k === 'layout' ? layoutWords(v) : typeof v !== 'string' ? JSON.stringify(v) : DATES.has(k) ? formatDate(v) || v : k === 'kick_off' ? when(v) : WORDS[v] ?? v
 
 /**
  * The hand-back sheet: the user's choice for each refused change, oldest first, one at a time.

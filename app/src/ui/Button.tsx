@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { ConfirmSheet } from './ConfirmSheet'
 import './components.css'
 
-type Click = { label: string; onClick?: () => void; 'aria-expanded'?: boolean; 'aria-controls'?: string }
+type Click = { label: string; onClick?: () => void; 'aria-expanded'?: boolean; 'aria-controls'?: string; 'aria-pressed'?: boolean }
 
 // A disabled Primary always says why, in words, beneath it.
 export type PrimaryButtonProps = Click & ({ disabled?: false } | { disabled: true; disabledReason: string })

@@ -50,6 +50,7 @@
     "check:result": "node scripts/result.check.mjs",
     "check:graphic": "node scripts/graphic.check.mjs",
     "check:overlay": "node scripts/overlay.check.mjs",
+    "check:layout": "node scripts/layout.check.mjs",
     "check:offline": "node scripts/offline.check.mjs",
     "check:team-import": "node scripts/team-import.check.mjs",
     "check:fixtures": "node scripts/fixtures.check.mjs && node scripts/fixtures.ui.check.mjs"

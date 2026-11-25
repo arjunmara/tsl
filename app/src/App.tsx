@@ -25,6 +25,7 @@ import { Register } from './features/register/Register'
 import { Score } from './features/score/Score'
 import { OverlayPage } from './features/overlay/Overlay'
 import { OverlaySettings } from './features/home/OverlaySettings'
+import { LayoutEditor } from './features/layout/LayoutEditor'
 import { Console } from './features/console/Console'
 import { SaveStatusBar } from './features/save-status/SaveStatusBar'
 import { PrimaryButton } from './ui/Button'
@@ -116,6 +117,7 @@ export function App() {
                 <Route path="/t/:tournamentId/settings/seasons" element={<SeasonsPage />} />
                 <Route path="/t/:tournamentId/settings/graphics" element={<TemplatePicker />} />
                 <Route path="/t/:tournamentId/settings/overlay" element={<OverlaySettings />} />
+                <Route path="/t/:tournamentId/settings/overlay/layout" element={<LayoutEditor />} />
                 <Route path="/t/:tournamentId/settings/:section" element={<SettingsSection />} />
               </Route>
             </Route>

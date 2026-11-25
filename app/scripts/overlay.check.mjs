@@ -195,6 +195,15 @@ try {
     // 720p: everything inside the viewport and nothing overlapping; 1080p: text at least 32px.
     await show(match(2, 3, { running: true, anchor_at: now(), elapsed_ms: 1000, period: 3 }, { match: { rules: futsal, periods: 2, fouls: { home: 5, away: 5 } }, power_play: { short: 'home', period: 3, start_ms: 0, end_ms: 120000 } }),
       async () => /ET1/.test(await text()) && /Power play/.test(await text()))
+    // The default ticker clears the score bug even with fouls, timeouts and a power play all showing.
+    await show(match(2, 3, { running: true, anchor_at: now(), elapsed_ms: 1000, period: 3 }, { match: { rules: futsal, periods: 2, fouls: { home: 5, away: 5 }, timeouts: { home: 1, away: 1 } },
+      power_play: { short: 'home', period: 3, start_ms: 0, end_ms: 120000 }, sponsors: [{ caption: 'Big Sponsor', logo_path: 'a/b.png' }] }), async () => (await page.locator('[data-ticker]').count()) === 1)
+    for (const [w, h] of [[1280, 720], [1920, 1080], [640, 360]]) {
+      await page.setViewportSize({ width: w, height: h })
+      const [bugBottom, tickerTop] = await page.evaluate(() => [document.querySelector('[data-bug]').getBoundingClientRect().bottom, document.querySelector('[data-ticker]').getBoundingClientRect().top])
+      assert.ok(bugBottom <= tickerTop, `the ticker overlaps the score bug at ${w}x${h}: ${bugBottom} > ${tickerTop}`)
+    }
+    await page.setViewportSize({ width: 1280, height: 720 })
     for (const [w, h] of [[1280, 720], [1920, 1080]]) {
       await page.setViewportSize({ width: w, height: h })
       const boxes = await page.evaluate(() => [...document.querySelectorAll('[data-bug] > div:first-child > *, [data-layers] > *')].map((e) => {

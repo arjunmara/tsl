@@ -118,7 +118,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,legacy_mirror_push,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors}"
+helpers="{is_member,legacy_mirror_push,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -3907,6 +3907,65 @@ sl() { as "$1" "select coalesce(string_agg(x->>'caption', ',' order by n), 'none
 # A Season with no Sponsors: sponsors is [] and no pop-up.
 q "update app.live_state set popup_until = null where tournament_id = '$TO'; delete from app.sponsor where season_id = '$SO'" >/dev/null
 [ "$(q "select (state->'sponsors')::text || '|' || coalesce(state->'sponsor', 'null'::jsonb)::text from app.overlay_state where tournament_id='$TO'")" = '[]|null' ] || fail "ticker: no Sponsors: $(ovs)"
+
+# --- Layout (Story 7.5, 0050), through the real command. A is an Organiser of TO, B of another Tournament, SCA is a Scorer phone.
+LAY() { printf '{"layers":{"score_bug":{"x":%s,"y":5,"w":30,"visible":true},"ticker":{"x":5,"y":20,"w":30,"visible":%s},"popup":{"x":60,"y":60,"w":30,"visible":true},"break":{"x":10,"y":10,"w":80,"visible":true},"starting_soon":{"x":10,"y":10,"w":80,"visible":true}}}' "$1" "${2:-true}"; }
+sly() { tc "$1" "save_layout('$(cmd "$2")', '$TO', $3, $4)"; }
+lyv() { q "select coalesce(max(version), 0) from app.overlay_layout where tournament_id = '$TO'"; }
+lys() { q "select coalesce(state->'layout', 'null'::jsonb)::text from app.overlay_state where tournament_id='$TO'"; }
+[ "$(lys)|$(lyv)" = 'null|0' ] || fail "layout: not null before a save: $(lys)"
+n=$(sent)
+[ "$(sly $A 5001 "'$(LAY 5)'::jsonb" 0)|$(lyv)|$(( $(sent) - n ))|$(q "select state->'layout' = '$(LAY 5)'::jsonb from app.overlay_state where tournament_id='$TO'")" = 'ok|1|1|t' ] || fail "layout: save: $(lys)"
+[ "$(as anon "select app.overlay_by_key('$(ovk)')->'layout'->'layers'->'score_bug'->>'x'")" = 5 ] || fail "layout: not in the public state"
+[ "$(as $A "select count(*) from app.activity_view where command_id = '$(cmd 5001)' and table_name = 'overlay_layout'")" = 1 ] || fail "layout: not in the Activity log"
+# A stale version writes nothing and returns the conflict envelope with the current Layout.
+r=$(as $A "select app.save_layout('$(cmd 5002)', '$TO', '$(LAY 40)'::jsonb, 0)")
+[ "$(q "select concat_ws('|', r->>'code', r->'conflict'->>'current_version', r->'conflict'->'current'->'layout'->'layers'->'score_bug'->>'x', r->'conflict'->>'changed_by', (r->'conflict'->>'changed_at')::timestamptz is not null) from (select '$r'::jsonb r) x")" = 'version_conflict|1|5|a|t' ] || fail "layout: conflict envelope: $r"
+[ "$(sly $A 5003 "'$(LAY 40)'::jsonb" 'null')|$(lyv)" = 'version_conflict|1' ] || fail "layout: a null base is not a conflict"
+[ "$(sly $A 5004 "'$(LAY 12 false)'::jsonb" 1)|$(lyv)|$(q "select state#>>'{layout,layers,ticker,visible}' || (state#>>'{layout,layers,score_bug,x}') from app.overlay_state where tournament_id='$TO'")" = 'ok|2|false12' ] || fail "layout: second save: $(lys)"
+# The same command id returns the stored answer and does not run twice.
+[ "$(sly $A 5004 "'$(LAY 12 false)'::jsonb" 1)|$(lyv)" = 'ok|2' ] || fail "layout: a repeated command ran again"
+# Invalid shapes are refused, and nothing changes.
+bad() { [ "$(sly $A "$1" "$2" 2)" = layout_invalid ] || fail "layout: not refused ($3): $(sly $A "$1" "$2" 2)"; }
+L=$(LAY 5)
+bad 5010 "'{}'::jsonb" 'empty'
+bad 5011 "'[]'::jsonb" 'array'
+bad 5012 "'7'::jsonb" 'number'
+bad 5013 "'${L%\}},\"extra\":1}'::jsonb" 'extra top key'
+bad 5014 "'${L/\"x\":5,/\"x\":5,\"z\":1,}'::jsonb" 'extra Layer key'
+bad 5015 "'${L/\"ticker\"/\"tickerr\"}'::jsonb" 'wrong Layer name'
+bad 5016 "'${L/\"w\":80/\"w\":200}'::jsonb" 'w 200'
+bad 5017 "'${L/\"w\":30/\"w\":4.9}'::jsonb" 'w under 5'
+bad 5018 "'${L/\"x\":5,/\"x\":-1,}'::jsonb" 'x below 0'
+bad 5019 "'${L/\"x\":5,/\"x\":100.5,}'::jsonb" 'x above 100'
+bad 5020 "'${L/\"y\":20/\"y\":\"20\"}'::jsonb" 'y as text'
+bad 5021 "'${L/\"visible\":true/\"visible\":\"yes\"}'::jsonb" 'visible as text'
+bad 5022 "'${L/\"y\":20,/}'::jsonb" 'a missing key'
+bad 5023 "'{\"layers\":{}}'::jsonb" 'no Layers'
+bad 5024 "'{\"layers\":\"x\"}'::jsonb" 'Layers as text'
+bad 5032 "'${L/\"x\":5,\"y\":5,\"w\":30/\"x\":80,\"y\":5,\"w\":30}'::jsonb" 'x + w over 100'
+[ "$(lyv)|$(q "select layout#>>'{layers,score_bug,x}' from app.overlay_layout where tournament_id='$TO'")" = '2|12' ] || fail "layout: a refusal changed the Layout"
+# Edge values are valid: w 5 and 100, x and y 0 and 100.
+[ "$(sly $A 5025 "'${L/\"w\":30/\"w\":5}'::jsonb" 2)|$(sly $A 5026 "'${L/\"x\":5,\"y\":5,\"w\":30/\"x\":95,\"y\":100,\"w\":5}'::jsonb" 3)" = 'ok|ok' ] || fail "layout: edge values refused"
+# Reset: null saves null and the state follows.
+[ "$(sly $A 5027 'null::jsonb' 4)|$(lyv)|$(lys)" = 'ok|5|null' ] || fail "layout: reset: $(lys)"
+# Unpaid: refused, nothing written, and the state is empty until the Season is paid again.
+src=$(q "select source from app.entitlement where season_id = '$SO'")
+q "delete from app.entitlement where season_id = '$SO'" >/dev/null
+[ "$(sly $A 5028 "'$(LAY 9)'::jsonb" 5)|$(lyv)" = 'not_paid|5' ] || fail "layout: unpaid"
+q "insert into app.entitlement (season_id, kind, source) values ('$SO', 'paid_season', '$src')" >/dev/null
+# Refused: another Tournament's Organiser, a Scorer phone, anonymous; nothing changes.
+[ "$(sly $B 5029 "'$(LAY 9)'::jsonb" 5)|$(sly $SCA 5030 "'$(LAY 9)'::jsonb" 5)|$(lyv)" = 'not_authorized|not_authorized|5' ] || fail "layout leak: $(sly $B 5029 "'$(LAY 9)'::jsonb" 5)|$(sly $SCA 5030 "'$(LAY 9)'::jsonb" 5)"
+out=$(as anon "select app.save_layout('$(cmd 5031)', '$TO', '$(LAY 9)'::jsonb, 5)" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "anon: can execute save_layout: $out"
+[ "$(q "select count(*) from app.command_result where command_id in ('$(cmd 5029)', '$(cmd 5030)') and result->>'ok' = 'true'")" = 0 ] || fail "layout: a refused command succeeded"
+# The table: members read their Tournament's row; nobody else; no client writes it.
+[ "$(as $A "select count(*) from app.overlay_layout")|$(as $B "select count(*) from app.overlay_layout")" = '1|0' ] || fail "layout leak: rows"
+for who in anon $B $A; do
+  for stmt in "select count(*) from app.overlay_layout" "insert into app.overlay_layout (tournament_id, layout) values ('$TO', null)" "update app.overlay_layout set layout = null" "delete from app.overlay_layout" "select app.layout_valid('{}')"; do
+    out=$(as $who "$stmt" 2>&1 || true)
+    [[ $out == *"permission denied"* || ( $who != anon && $stmt == "select count(*)"* ) ]] || fail "layout leak: $who ran: $stmt: $out"
+  done
+done
 
 # Branding and Team changes show; the On-air Match changes without a new link.
 q "update app.tournament set brand_primary = '#112233', template = 'split' where id = '$TO'; update app.team set code = 'OVX' where id = '$OB';

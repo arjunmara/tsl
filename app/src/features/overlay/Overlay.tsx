@@ -2,7 +2,7 @@ import { Component, useEffect, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { serverNow, syncClock } from '../../domain/clock'
 import { formatDate, inZone } from '../../domain/format'
-import { logoUrl, watchOverlay, type OverlayState } from '../../domain/overlay'
+import { DEFAULT_LAYOUT, layerHeight, logoUrl, placeOf, watchOverlay, type LayerKey, type Layout, type OverlayState } from '../../domain/overlay'
 import { brandDefaults, inkFor, textColours, token } from '../../ui/brand'
 
 type Match = NonNullable<OverlayState['match']>
@@ -63,24 +63,66 @@ export function Overlay() {
 
   if (!state) return null
   // The scene is derived in the database; a state with no scene (before 0048) is the score bug.
-  const scene = state.scene ?? 'score_bug'
+  const shown = shownLayers(state, state.scene ?? 'score_bug')
+  if (!shown.length) return null
+  return <Stage>{shown.map((k) => <LayerBox key={k} layer={k} layout={state.layout}>{layerNode(k, state, state.layout)}</LayerBox>)}</Stage>
+}
+
+/** The full-frame box the Layers are placed in (the Overlay page; the editor has its own 16:9 stage). */
+function Stage({ children }: { children: ReactNode }) {
+  return <div style={{ position: 'fixed', inset: 0, overflow: 'hidden' }}>{children}</div>
+}
+
+/**
+ * A Layer's box: at its saved place on the stage, its height fixed by its aspect ratio. Everything inside is sized in --u, 1 of 100 parts of the
+ * design width, so the Layer scales with the box (at its default size 1 unit is 1% of the stage height, the 1080p sizes of 7.2 to 7.4).
+ */
+export function LayerBox({ layer, layout, children, ...rest }: { layer: LayerKey; layout?: Layout | null; children?: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
+  const p = placeOf(layout, layer)
+  const d = DEFAULT_LAYOUT.layers[layer]
+  const { style, ...more } = rest
+  return (
+    <div data-layer={layer} {...more} style={{
+      position: 'absolute', left: `${p.x}%`, top: `${p.y}%`, width: `${p.w}%`, height: `${layerHeight(layer, p.w)}%`, containerType: 'inline-size',
+      // 100cqw is this box's width; the design width d.w (% of the stage width) is d.w * 9 / 16 units of 1% of the stage height.
+      ['--u' as string]: `calc(100cqw / ${(d.w * 16) / 9})`, ...style,
+    }}>{children}</div>
+  )
+}
+
+/** Which Layers a scene shows: the scene's own, the ticker under the score bug, and the pop-up in every scene. */
+export const sceneLayers = (scene: NonNullable<OverlayState['scene']>): LayerKey[] =>
+  scene === 'score_bug' ? ['score_bug', 'ticker', 'popup'] : scene === 'break' ? ['break', 'popup'] : scene === 'starting_soon' ? ['starting_soon', 'popup'] : ['popup']
+
+/** The Layers on air: the scene's own that have something to show (a Match, a pop-up) and are not hidden in the Layout. */
+function shownLayers(state: OverlayState, scene: NonNullable<OverlayState['scene']>): LayerKey[] {
+  return sceneLayers(scene).filter((k) => placeOf(state.layout, k).visible && (k === 'popup' ? !!state.sponsor : k === 'starting_soon' || !!state.match))
+}
+
+/** One Layer's content, for the Overlay and the editor. `sample` shows a placeholder where the real thing needs a stored image. */
+export function layerNode(k: LayerKey, state: OverlayState, layout?: Layout | null, sample?: boolean): ReactNode {
   const m = state.match
-  const shown = scene === 'starting_soon' ? <StartingSoon state={state} />
-    : !m || scene === 'none' ? null
-    : scene === 'break' ? <Break m={m} state={state} /> : <ScoreBug m={m} state={state} />
-  return <>{shown}<Popup state={state} /></>
+  switch (k) {
+    case 'score_bug': return m ? <ScoreBug m={m} state={state} /> : null
+    case 'ticker': return <Ticker state={state} width={placeOf(layout, 'ticker').w} />
+    case 'popup': return <Popup state={state} sample={sample} />
+    case 'break': return m ? <Break m={m} state={state} /> : null
+    case 'starting_soon': return <StartingSoon state={state} />
+  }
 }
 
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-// The ticker moves one Sponsor cell (60vh) in SLIDE ms: 648px in 12 s is 54 px/s at 1080p, under the 60 px/s ceiling, and the ratio holds at any size.
-const CELL = 60
+// The ticker moves one Sponsor cell (its own width) in SLIDE ms at its default width (34% of the stage): 653px in 12 s is 54 px/s at 1080p, under the
+// 60 px/s ceiling. The slide takes longer in proportion to a wider ticker, so the speed holds at any size.
 const SLIDE = 12_000
 const PAUSE = 2_000
 // A pop-up fades in and out over FADE ms (at least 300; none under reduced motion).
 const FADE = 400
 
 /** The Sponsor ticker under the score bug: each Sponsor's logo on a light plate and its caption, sliding left one at a time with a pause on each; it loops. Under reduced motion it steps with no movement. */
-function Ticker({ state, bar }: { state: OverlayState; bar: { fill?: string; text: string } }) {
+function Ticker({ state, width }: { state: OverlayState; width: number }) {
+  const bar = look(state).bar
+  const slideMs = Math.round((SLIDE * width) / DEFAULT_LAYOUT.layers.ticker.w)
   const list = state.sponsors ?? []
   const n = list.length
   const reduced = reducedMotion()
@@ -113,21 +155,21 @@ function Ticker({ state, bar }: { state: OverlayState; bar: { fill?: string; tex
             setI(0)
             step(0)
           } else step(next)
-        }, SLIDE)
+        }, slideMs)
       }, reduced ? 2 * PAUSE : PAUSE)
     }
     step(0)
     return () => clearTimeout(t)
-  }, [n, reduced])
+  }, [n, reduced, slideMs])
   if (n === 0) return null
   const cells = n > 1 && !reduced ? [...list, list[0]!] : list
   const plate = textColours().white
   return (
-    <div data-ticker style={{ width: `${CELL}vh`, maxWidth: '100%', marginTop: '0.5vh', overflow: 'hidden', background: bar.fill, color: bar.text, borderRadius: '0.8vh' }}>
-      <div style={{ display: 'flex', transform: `translateX(-${(i < cells.length ? i : 0) * CELL}vh)`, transition: slide ? `transform ${SLIDE}ms linear` : 'none' }}>
+    <div data-ticker style={{ width: '100%', overflow: 'hidden', background: bar.fill, color: bar.text, borderRadius: 'calc(0.8 * var(--u))' }}>
+      <div style={{ display: 'flex', transform: `translateX(-${(i < cells.length ? i : 0) * 100}%)`, transition: slide ? `transform ${slideMs}ms linear` : 'none' }}>
         {cells.map((x, k) => (
-          <div key={k} data-sponsor style={{ flex: `0 0 ${CELL}vh`, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: '1.2vh', padding: '0.6vh 1.6vh', whiteSpace: 'nowrap', ...FONT, fontSize: `${SIZE}vh`, lineHeight: 1.25 }}>
-            <img src={logoUrl(x.logo_path)} alt="" style={{ height: '5vh', width: 'auto', maxWidth: '14vh', background: plate, padding: '0.4vh', borderRadius: '0.6vh' }} onError={(e) => (e.currentTarget.style.display = 'none')} />
+          <div key={k} data-sponsor style={{ flex: '0 0 100%', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 'calc(1.2 * var(--u))', padding: 'calc(0.6 * var(--u)) calc(1.6 * var(--u))', whiteSpace: 'nowrap', ...FONT, fontSize: `calc(${SIZE} * var(--u))`, lineHeight: 1.25 }}>
+            <img src={logoUrl(x.logo_path)} alt="" style={{ height: 'calc(5 * var(--u))', width: 'auto', maxWidth: 'calc(14 * var(--u))', background: plate, padding: 'calc(0.4 * var(--u))', borderRadius: 'calc(0.6 * var(--u))' }} onError={(e) => (e.currentTarget.style.display = 'none')} />
             <span data-caption style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.caption}</span>
           </div>
         ))}
@@ -137,7 +179,7 @@ function Ticker({ state, bar }: { state: OverlayState; bar: { fill?: string; tex
 }
 
 /** The Sponsor's ad in a framed box, bottom right, fading in and out. It clears when server time passes `until`, with no new broadcast needed. */
-function Popup({ state }: { state: OverlayState }) {
+function Popup({ state, sample }: { state: OverlayState; sample?: boolean }) {
   const s = state.sponsor
   const until = s ? Date.parse(s.until) : NaN
   const live = !!s && Number.isFinite(until) && until > serverNow().getTime()
@@ -155,22 +197,33 @@ function Popup({ state }: { state: OverlayState }) {
     const gone = live ? undefined : setTimeout(() => setHeld(null), reduced ? 0 : FADE)
     return () => (clearTimeout(t), clearTimeout(gone))
   }, [live, reduced])
-  if (!held) return null
   const { secondary } = look(state)
+  if (sample) {
+    const t = textColours()
+    return <PopupFrame secondary={secondary} opacity={1} reduced><div data-popup-sample style={{ display: 'grid', placeItems: 'center', width: 'calc(60 * var(--u))', height: 'calc(30 * var(--u))', background: t.navy, color: t.white, ...FONT, fontSize: `calc(${SIZE} * var(--u))` }}>Sponsor ad</div></PopupFrame>
+  }
+  if (!held) return null
   const ad = held.ad_path && !bad.includes(held.ad_path) ? held.ad_path : null
   const path = ad ?? held.logo_path
   return (
-    <div data-popup style={{ position: 'fixed', right: '2.5vh', bottom: '2.5vh', opacity: on ? 1 : 0, transition: reduced ? 'none' : `opacity ${FADE}ms linear` }}>
-      <div style={{ background: textColours().white, padding: '1.2vh', border: `0.6vh solid ${secondary}`, borderRadius: '0.8vh' }}>
-        <img key={path} src={logoUrl(path)} alt="" style={{ display: 'block', maxHeight: '40vh', maxWidth: '40vw', width: 'auto', height: 'auto' }} onError={() => ad && setBad((b) => [...b, ad])} />
-      </div>
+    <PopupFrame secondary={secondary} opacity={on ? 1 : 0} reduced={reduced}>
+      <img key={path} src={logoUrl(path)} alt="" style={{ display: 'block', maxHeight: 'calc(36 * var(--u))', maxWidth: 'calc(66 * var(--u))', width: 'auto', height: 'auto' }} onError={() => ad && setBad((b) => [...b, ad])} />
+    </PopupFrame>
+  )
+}
+
+/** The pop-up's frame in the bottom right of its box. */
+function PopupFrame({ secondary, opacity, reduced, children }: { secondary: string; opacity: number; reduced: boolean; children: ReactNode }) {
+  return (
+    <div data-popup style={{ height: '100%', display: 'flex', alignItems: 'flex-end', justifyContent: 'flex-end', opacity, transition: reduced ? 'none' : `opacity ${FADE}ms linear` }}>
+      <div style={{ background: textColours().white, padding: 'calc(1.2 * var(--u))', border: `calc(0.6 * var(--u)) solid ${secondary}`, borderRadius: 'calc(0.8 * var(--u))' }}>{children}</div>
     </div>
   )
 }
 
 const hex = /^#[0-9a-f]{6}$/i
 const FONT = { fontFamily: 'var(--graphic-score-font-family)', fontWeight: 'var(--graphic-score-font-weight)' } as const
-// 3.2vh is 34.6px at 1080p (the 32px floor) and scales with the viewport.
+// 3.2 units is 34.6px at 1080p at the default size (the 32px floor) and scales with the Layer's box.
 const SIZE = 3.2
 const PX = (SIZE * 1080) / 100
 
@@ -194,9 +247,9 @@ function look(state: OverlayState) {
 function Card({ state, children }: { state: OverlayState; children: ReactNode }) {
   const { bar, primary, secondary } = look(state)
   return (
-    <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div data-card style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.6vh', maxWidth: '80vw', textAlign: 'center', ...FONT, fontSize: `${SIZE}vh`, lineHeight: 1.25,
-        background: bar.fill ?? primary, color: bar.text, borderBottom: `0.8vh solid ${secondary}`, borderRadius: '1.2vh', padding: '3vh 5vh' }}>
+    <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div data-card style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'calc(1.6 * var(--u))', maxWidth: '100%', textAlign: 'center', ...FONT, fontSize: `calc(${SIZE} * var(--u))`, lineHeight: 1.25,
+        background: bar.fill ?? primary, color: bar.text, borderBottom: `calc(0.8 * var(--u)) solid ${secondary}`, borderRadius: 'calc(1.2 * var(--u))', padding: 'calc(3 * var(--u)) calc(5 * var(--u))' }}>
         {children}
       </div>
     </div>
@@ -217,8 +270,8 @@ function Ads({ paths }: { paths: string[] }) {
   const path = ok[n % ok.length]
   if (!path) return null
   return (
-    <div data-ads style={{ background: textColours().white, padding: '1.2vh', borderRadius: '0.8vh' }}>
-      <img key={path} src={logoUrl(path)} alt="" style={{ display: 'block', maxHeight: '30vh', maxWidth: '60vw', width: 'auto', height: 'auto' }} onError={() => setBad((b) => [...b, path])} />
+    <div data-ads style={{ background: textColours().white, padding: 'calc(1.2 * var(--u))', borderRadius: 'calc(0.8 * var(--u))' }}>
+      <img key={path} src={logoUrl(path)} alt="" style={{ display: 'block', maxHeight: 'calc(30 * var(--u))', maxWidth: 'calc(106.7 * var(--u))', width: 'auto', height: 'auto' }} onError={() => setBad((b) => [...b, path])} />
     </div>
   )
 }
@@ -229,13 +282,13 @@ function Break({ m, state }: { m: Match; state: OverlayState }) {
   const word = m.status === 'finished' ? 'Full time' : m.clock.interval && m.periods === 2 && m.period === 1 ? 'Half-time' : 'Break'
   return (
     <Card state={state}>
-      <span data-scene="break" style={{ fontSize: `${SIZE * 1.4}vh` }}>{word}</span>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1.6vh', fontSize: `${SIZE * 1.8}vh` }}>
-        <span data-team="home" style={{ ...chip(m.home.kit), padding: '0 1.2vh', borderRadius: '0.6vh' }}>{m.home.code}</span>
+      <span data-scene="break" style={{ fontSize: `calc(${SIZE * 1.4} * var(--u))` }}>{word}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'calc(1.6 * var(--u))', fontSize: `calc(${SIZE * 1.8} * var(--u))` }}>
+        <span data-team="home" style={{ ...chip(m.home.kit), padding: '0 calc(1.2 * var(--u))', borderRadius: 'calc(0.6 * var(--u))' }}>{m.home.code}</span>
         <span data-score style={{ fontVariantNumeric: 'tabular-nums' }}>{m.score.home}</span>
         <span aria-hidden="true">-</span>
         <span data-score style={{ fontVariantNumeric: 'tabular-nums' }}>{m.score.away}</span>
-        <span data-team="away" style={{ ...chip(m.away.kit), padding: '0 1.2vh', borderRadius: '0.6vh' }}>{m.away.code}</span>
+        <span data-team="away" style={{ ...chip(m.away.kit), padding: '0 calc(1.2 * var(--u))', borderRadius: 'calc(0.6 * var(--u))' }}>{m.away.code}</span>
       </div>
       {state.ads && state.ads.length > 0 && <Ads paths={state.ads} />}
     </Card>
@@ -248,8 +301,8 @@ function StartingSoon({ state }: { state: OverlayState }) {
   const at = f?.kickoff_at ? inZone(f.kickoff_at) : null
   return (
     <Card state={state}>
-      <span data-scene="starting_soon" style={{ fontSize: `${SIZE * 1.4}vh` }}>Starting soon</span>
-      {f && <span data-fixture style={{ fontSize: `${SIZE * 1.4}vh` }}>{f.home_name ?? f.home} v {f.away_name ?? f.away}</span>}
+      <span data-scene="starting_soon" style={{ fontSize: `calc(${SIZE * 1.4} * var(--u))` }}>Starting soon</span>
+      {f && <span data-fixture style={{ fontSize: `calc(${SIZE * 1.4} * var(--u))` }}>{f.home_name ?? f.home} v {f.away_name ?? f.away}</span>}
       {f && <span data-kickoff>{at ? `${formatDate(at.date)} · ${at.time} Nepal time` : 'Time to be announced'}</span>}
     </Card>
   )
@@ -272,29 +325,28 @@ function ScoreBug({ m, state }: { m: Match; state: OverlayState }) {
   }
   if (rules?.timeouts_per_period) layers.push('Timeouts ' + teams.map(([k, x]) => `${x.code} ${m.timeouts[k]}`).join(' · '))
   if (left > 0 && pp) layers.push(`Power play ${(pp.short === 'home' ? m.home : m.away).code} ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}`)
-  const row = { display: 'flex', alignItems: 'center', gap: '1.2vh', whiteSpace: 'nowrap', ...FONT, fontSize: `${SIZE}vh`, lineHeight: 1.25 } as const
+  const row = { display: 'flex', alignItems: 'center', gap: 'calc(1.2 * var(--u))', whiteSpace: 'nowrap', ...FONT, fontSize: `calc(${SIZE} * var(--u))`, lineHeight: 1.25 } as const
   const period = periodLabel(m.period, m.periods)
   return (
-    <div data-bug style={{ position: 'fixed', left: '2.5vh', top: '2.5vh', maxWidth: '60vw', color: bar.text }}>
-      <div style={{ ...row, background: bar.fill ?? primary, borderBottom: `0.5vh solid ${secondary}`, padding: '0.8vh 1.6vh', borderRadius: '0.8vh 0.8vh 0 0' }}>
-        {logo && <img src={logo} alt="" style={{ height: '5vh', width: 'auto' }} onError={(e) => (e.currentTarget.style.display = 'none')} />}
-        <span data-team="home" style={{ ...chip(m.home.kit), padding: '0 1vh', borderRadius: '0.6vh' }}>{m.home.code}</span>
+    <div data-bug style={{ maxWidth: '100%', color: bar.text }}>
+      <div style={{ ...row, background: bar.fill ?? primary, borderBottom: `calc(0.5 * var(--u)) solid ${secondary}`, padding: 'calc(0.8 * var(--u)) calc(1.6 * var(--u))', borderRadius: 'calc(0.8 * var(--u)) calc(0.8 * var(--u)) 0 0' }}>
+        {logo && <img src={logo} alt="" style={{ height: 'calc(5 * var(--u))', width: 'auto' }} onError={(e) => (e.currentTarget.style.display = 'none')} />}
+        <span data-team="home" style={{ ...chip(m.home.kit), padding: '0 calc(1 * var(--u))', borderRadius: 'calc(0.6 * var(--u))' }}>{m.home.code}</span>
         <span data-score style={{ fontVariantNumeric: 'tabular-nums' }}>{m.score.home}</span>
         <span aria-hidden="true">-</span>
         <span data-score style={{ fontVariantNumeric: 'tabular-nums' }}>{m.score.away}</span>
-        <span data-team="away" style={{ ...chip(m.away.kit), padding: '0 1vh', borderRadius: '0.6vh' }}>{m.away.code}</span>
-        <span data-clock style={{ fontVariantNumeric: 'tabular-nums', marginLeft: '1vh' }}>{mmss(ms)}</span>
+        <span data-team="away" style={{ ...chip(m.away.kit), padding: '0 calc(1 * var(--u))', borderRadius: 'calc(0.6 * var(--u))' }}>{m.away.code}</span>
+        <span data-clock style={{ fontVariantNumeric: 'tabular-nums', marginLeft: 'calc(1 * var(--u))' }}>{mmss(ms)}</span>
         {period && <span data-period>{period}</span>}
         {m.status === 'live' && m.period >= 1 && (
-          <span data-live style={{ background: live.fill ?? 'var(--live)', color: live.text, padding: '0 1vh', borderRadius: '0.6vh' }}>LIVE</span>
+          <span data-live style={{ background: live.fill ?? 'var(--live)', color: live.text, padding: '0 calc(1 * var(--u))', borderRadius: 'calc(0.6 * var(--u))' }}>LIVE</span>
         )}
       </div>
       {layers.length > 0 && (
-        <div data-layers style={{ ...row, flexWrap: 'wrap', columnGap: '2.4vh', background: bar.fill ?? primary, padding: '0.4vh 1.6vh', borderRadius: '0 0 0.8vh 0.8vh' }}>
+        <div data-layers style={{ ...row, flexWrap: 'wrap', columnGap: 'calc(2.4 * var(--u))', background: bar.fill ?? primary, padding: 'calc(0.4 * var(--u)) calc(1.6 * var(--u))', borderRadius: '0 0 calc(0.8 * var(--u)) calc(0.8 * var(--u))' }}>
           {layers.map((l) => <span key={l}>{l}</span>)}
         </div>
       )}
-      <Ticker state={state} bar={bar} />
     </div>
   )
 }
