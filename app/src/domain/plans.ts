@@ -87,3 +87,26 @@ export async function paymentTournament(paymentId: string): Promise<string | nul
     return null
   }
 }
+
+/** The providers the Organiser may pay with (8.5 adds Khalti). One means no choice screen. */
+export const PROVIDERS: Provider[] = ['esewa']
+
+/** The Tournament's latest Season (id and number), or null when unreadable. */
+export async function latestSeason(tournamentId: string): Promise<{ id: string; number: number } | null> {
+  try {
+    const { data } = await supabase.schema('app').from('season').select('id, number').eq('tournament_id', tournamentId).order('number', { ascending: false }).limit(1)
+    return data?.[0] ? { id: data[0].id, number: Number(data[0].number) } : null
+  } catch {
+    return null
+  }
+}
+
+/** A payment's status through RLS (members only); null when unreadable, which counts as still pending. */
+export async function paymentStatus(paymentId: string): Promise<'pending' | 'confirmed' | 'failed' | 'reversed' | null> {
+  try {
+    const { data } = await supabase.schema('app').from('payment').select('status').eq('id', paymentId).maybeSingle()
+    return (data?.status as 'pending' | 'confirmed' | 'failed' | 'reversed' | undefined) ?? null
+  } catch {
+    return null
+  }
+}

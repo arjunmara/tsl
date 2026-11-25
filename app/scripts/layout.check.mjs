@@ -139,7 +139,7 @@ try {
   {
     const { context, page } = await fresh({ paid: false })
     await page.goto(`${base}/t/${T}/settings/overlay`)
-    await page.getByText('The Overlay is part of the Paid tier.', { exact: true }).waitFor()
+    await page.getByText('Unlock for this Season', { exact: true }).waitFor()
     assert.equal(await button(page, 'Edit layout').count(), 0, 'Edit layout on Free')
     await page.goto(`${base}/t/${T}/settings/overlay/layout`)
     await page.getByText('The Overlay is part of the Paid tier.', { exact: true }).waitFor()
@@ -360,7 +360,7 @@ try {
     mock.answers.save_layout = [{ ok: false, code: 'not_paid', message: 'x' }]
     await button(page, 'Hide ad pop-up').click()
     await button(page, 'Save layout').click()
-    await page.getByText('The Overlay is part of the Paid tier.', { exact: true }).waitFor()
+    await page.getByText('The Overlay is part of the Paid tier.', { exact: true }).first().waitFor()
     await context.close()
   }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { confirmPayment, paymentTournament, type PaymentOutcome } from '../../domain/plans'
 import { SecondaryButton } from '../../ui/Button'
 import { Screen } from '../auth/Screen'
@@ -18,6 +18,7 @@ export function PayReturn() {
   const [gaveUp, setGaveUp] = useState(false)
   const [round, setRound] = useState(0)
   const [back, setBack] = useState('/')
+  const navigate = useNavigate()
 
   useEffect(() => {
     if (!valid) return
@@ -48,6 +49,11 @@ export function PayReturn() {
     }
   }, [paymentId, valid])
 
+  // A decided payment goes straight to Settings → Overlay, which shows the result and the link.
+  useEffect(() => {
+    if (back !== '/' && (outcome === 'confirmed' || outcome === 'failed')) navigate(`${back}?payment=${paymentId}`, { replace: true })
+  }, [back, outcome, paymentId, navigate])
+
   const text = !valid ? "This payment link isn't valid."
     : outcome === 'confirmed' ? 'Payment received. This Season is on the Paid tier.'
     : outcome === 'failed' ? "Payment didn't go through. Nothing was charged to this Season."
@@ -59,7 +65,7 @@ export function PayReturn() {
     <Screen title="Payment">
       <p role={failed ? 'alert' : 'status'} className="body-strong">{text}</p>
       {gaveUp && <SecondaryButton label="Check the payment again" onClick={() => { setGaveUp(false); setRound((r) => r + 1) }} />}
-      <Link className="ui-button ui-primary" to={back}>{back === '/' ? 'Open my tournaments' : 'Open the Overlay settings'}</Link>
+      <Link className="ui-button ui-primary" to={back === '/' ? back : `${back}?payment=${paymentId}`}>{back === '/' ? 'Open my tournaments' : 'Open the Overlay settings'}</Link>
     </Screen>
   )
 }

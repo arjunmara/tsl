@@ -115,7 +115,7 @@ try {
     const { context, mock, page } = await fresh()
     mock.link = { key: KEY, paid: false }
     await page.goto(`${base}/t/${T}/settings/overlay`)
-    await page.getByText('The Overlay is part of the Paid tier.', { exact: true }).waitFor()
+    await page.getByText('Unlock for this Season', { exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: 'Copy Overlay link' }).count(), 0)
     assert.ok(!(await page.content()).includes(KEY), 'the key is on an unpaid page')
     await context.close()
