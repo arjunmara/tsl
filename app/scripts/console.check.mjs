@@ -97,6 +97,8 @@ async function ctx(who) {
     }
     if (cmd === 'confirm_lineups') return (mock.lineups[a.match_id] = [a.home, a.away], json(route, { ok: true, code: null, message: 'ok' }))
     if (cmd === 'live_scene') return json(route, mock.scene)
+    if (cmd === 'stream_sponsors') return json(route, [{ id: 'sp-1', caption: 'First Sponsor', logo_path: 'sp/1.png' }, { id: 'sp-2', caption: 'Big Sponsor', logo_path: 'sp/2.png' }])
+    if (cmd === 'show_ad') return a.sponsor_id === 'sp-bad' ? json(route, { ok: false, code: 'ad_invalid', message: 'x' }) : json(route, { ok: true, code: null, message: 'ok' })
     if (cmd === 'set_scene') return a.scene === 'bogus' ? json(route, { ok: false, code: 'scene_invalid', message: 'x' }) : (mock.scene = a.scene, json(route, { ok: true, code: null, message: 'ok' }))
     if (cmd === 'show_on_stream') return (mock.onAir = a.match_id, json(route, { ok: true, code: null, message: 'ok' }))
     return json(route, { ok: true, code: null, message: 'ok' })
@@ -222,6 +224,15 @@ try {
   await until(op, async () => (await pressed()).join() === 'Auto', 'Auto pressed')
   await until(op, async () => calls('set_scene').length === 2, 'two set_scene')
   assert.equal(calls('set_scene')[1].scene, 'auto')
+
+  // Story 7.4: the Sponsor list of the Match's Season, each with "Show ad for {caption}"; one show_ad per tap, no sheet, 10 seconds.
+  const ads = op.getByRole('list', { name: 'Sponsors' })
+  assert.deepEqual(await ads.getByRole('button').allInnerTexts(), ['Show ad for First Sponsor', 'Show ad for Big Sponsor'])
+  assert.deepEqual(await ads.locator('.sponsor-ad-caption').allInnerTexts(), ['First Sponsor', 'Big Sponsor'])
+  await button(op, 'Show ad for Big Sponsor').click()
+  await until(op, async () => calls('show_ad').length === 1, 'one show_ad')
+  assert.deepEqual([calls('show_ad')[0].sponsor_id, calls('show_ad')[0].season_id, calls('show_ad')[0].seconds], ['sp-2', S, 10])
+  assert.equal(await op.getByRole('dialog').count(), 0, 'a sheet for an ad')
 
   // Leave: back on the Matches tab with the polite note; nothing else changes.
   const before = mock.calls.length

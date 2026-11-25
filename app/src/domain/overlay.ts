@@ -22,7 +22,10 @@ export type OverlayState = {
   ads?: string[]
   next_fixture?: { home: string; away: string; home_name?: string; away_name?: string; kickoff_at: string | null } | null
   branding?: { primary: string; secondary: string; logo_path: string | null; template: string }
-  sponsor?: { name: string; logo_path: string } | null
+  /** The Season's Sponsors in order (0049): the ticker. Empty or missing: no ticker. */
+  sponsors?: { caption: string; logo_path: string }[]
+  /** The ad pop-up while set (0049); the Overlay hides it once server time passes `until`. */
+  sponsor?: { caption: string; logo_path: string; ad_path: string | null; until: string } | null
 }
 
 /** The public URL of a Tournament logo in the tournament-assets bucket (the same bucket and URL as domain/tournaments, which the Overlay may not import). */

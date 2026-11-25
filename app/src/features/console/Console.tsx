@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { serverNow } from '../../domain/clock'
 import { dropQueuedClock, dropQueuedGoal, forgetRefused, keepConsole, keptConsole, myQueued, noteVersion, send, useOutbox } from '../../domain/commands'
-import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventText, goalMinute, handOverScoring, playerNames, goalsOf, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
+import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventText, goalMinute, handOverScoring, playerNames, goalsOf, readStreamSponsors, type StreamSponsor, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
 import { messageFor, messages } from '../../domain/messages'
 import { DestructiveButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
@@ -66,6 +66,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   const [half, setHalf] = useState<{ resume: boolean; text: string } | null>(null)
   // The Overlay's manual scene ('auto' when none), read from the server.
   const [scene, setScene] = useState<Scene | null>(null)
+  // The Season's Sponsors for "Show ad" (Story 7.4).
+  const [sponsors, setSponsors] = useState<StreamSponsor[]>([])
   const [editing, setEditing] = useState<string | null>(null)
   const [ask, setAsk] = useState<{ title: string; before: string; after: string; action: string; destructive?: boolean; run: () => void } | null>(null)
   const [announce, setAnnounce] = useState('')
@@ -95,6 +97,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     if (!streamOk) return
     let live = true
     void readScene(sceneSeason).then((s) => live && s && setScene(s))
+    void readStreamSponsors(sceneSeason).then((l) => live && setSponsors(l))
     return () => {
       live = false
     }
@@ -470,6 +473,13 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     }
   }
 
+  // An ad is sent at once (queued offline), with no sheet; the Overlay shows it for 10 seconds.
+  async function showAd(x: StreamSponsor) {
+    setProblem(null)
+    const r = await send('show_ad', { season_id: scope, sponsor_id: x.id, seconds: 10 }, { scope: matchId })
+    if (!r.ok && r.code !== 'queued') setProblem(messageFor(r.code))
+  }
+
   async function show() {
     if (busy) return
     setBusy(true)
@@ -525,7 +535,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
           {half && live && !fin && <UndoToast key="half" label="Half-time started" text={half.text} onAddAssist={null} onExpire={() => setHalf(null)}
             onUndo={() => (setHalf(null), void clockStep('undo', half.resume ? 1 : 0))} />}
           {live && !fin && <EventButtons rules={c.rules} onPick={(ev) => setPicker({ ev })} />}
-          {streamOk && c.match.status !== 'finished' && !fin && <StreamMenu scene={scene} onPick={(s) => void pickScene(s)} />}
+          {streamOk && c.match.status !== 'finished' && !fin && <StreamMenu scene={scene} onPick={(s) => void pickScene(s)} sponsors={sponsors} onShowAd={(x) => void showAd(x)} />}
           <SaveStatusBar />
           </div>
           <EventLog c={c} waiting={waiting} onEdit={live ? (e) => setEditing(e.id) : null} />

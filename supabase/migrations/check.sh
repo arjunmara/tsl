@@ -118,7 +118,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,legacy_mirror_push,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene}"
+helpers="{is_member,legacy_mirror_push,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -3751,7 +3751,7 @@ sent() { q "select count(*) from realtime.sent where topic = 'overlay:$(ovk)'"; 
 q "insert into app.entitlement (season_id, kind, source) select s.id, 'paid_season', 'complimentary' from app.season s join app.tournament t on t.id = s.tournament_id
    where t.name = 'Overlay Cup' and s.number = 1" >/dev/null
 [ "$(q "select tournament_id from app.entitlement where season_id = '$SO'")" = $TO ] || fail "overlay: entitlement tournament not set from the Season"
-[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state from app.overlay_state where tournament_id='$TO')) k")" = 'ads,branding,layout,match,next_fixture,power_play,scene,sponsor' ] \
+[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state from app.overlay_state where tournament_id='$TO')) k")" = 'ads,branding,layout,match,next_fixture,power_play,scene,sponsor,sponsors' ] \
   || fail "overlay: state keys: $(ovs)"
 [ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state->'match' from app.overlay_state where tournament_id='$TO')) k")" = 'away,clock,fouls,home,id,period,periods,rules,score,status,timeouts' ] \
   || fail "overlay: match keys"
@@ -3806,7 +3806,8 @@ OSP2=a0480000-0000-4000-8000-0000000000c2
 q "insert into app.sponsor (id, tournament_id, season_id, logo_path, caption, sort, ad_paths) values ('$OSP', '$TO', '$SO', '$TO/logo.png', 'Big Sponsor', 1, array['$TO/ad1.png', '$TO/ad2.png']),
      ('$OSP2', '$TO', '$SO', '$TO/logo2.png', 'First Sponsor', 0, array['$TO/ad3.png']);
    update app.live_state set popup_sponsor_id = '$OSP' where tournament_id = '$TO'" >/dev/null
-[ "$(q "select (state->'sponsor')::text from app.overlay_state where tournament_id='$TO'")" = "{\"name\": \"Big Sponsor\", \"logo_path\": \"$TO/logo.png\"}" ] || fail "overlay: sponsor: $(ovs)"
+[ "$(q "select coalesce(state->'sponsor', 'null'::jsonb)::text from app.overlay_state where tournament_id='$TO'")" = null ] || fail "overlay: a pop-up with no popup_until: $(ovs)"
+q "update app.live_state set popup_sponsor_id = null where tournament_id = '$TO'" >/dev/null
 
 # --- Scenes (Story 7.3, 0048), through the real commands. OM1 is on air at period 1, clock running; A scores it for now.
 scn() { q "select state->>'scene' from app.overlay_state where tournament_id='$TO'"; }
@@ -3866,6 +3867,47 @@ q "update app.live_state set on_air_match_id = '$OM2' where tournament_id = '$TO
 q "update app.live_state set on_air_match_id = null where tournament_id = '$TO'; update app.match set status = 'live' where id = '$OM2'" >/dev/null
 [ "$(scn)|$(q "select state->'next_fixture' from app.overlay_state where tournament_id='$TO'")" = 'none|null' ] || fail "scene: nothing next is not none: $(ovs)"
 q "update app.live_state set on_air_match_id = '$OM1' where tournament_id = '$TO'" >/dev/null
+# --- Sponsor ticker and ad pop-up (Story 7.4, 0049), through the real commands. SCA scores the On-air Match OM1 again; A is an Organiser.
+q "update app.match set scoring_device = '$SCA' where id = '$OM1'; update app.live_state set on_air_match_id = '$OM1', scene_override = null where tournament_id = '$TO'" >/dev/null
+sad() { tc "$1" "show_ad('$(cmd "$2")', '$SO', '$3', ${4:-10})"; }
+pop() { q "select coalesce(state->'sponsor', 'null'::jsonb) from app.overlay_state where tournament_id='$TO'"; }
+[ "$(q "select string_agg(x->>'caption', ',' order by n) from jsonb_array_elements((select state->'sponsors' from app.overlay_state where tournament_id='$TO')) with ordinality t(x, n)")" = 'First Sponsor,Big Sponsor' ] \
+  || fail "ticker: Sponsors in order: $(ovs)"
+[ "$(q "select (state->'sponsors'->0)::text from app.overlay_state where tournament_id='$TO'")" = "{\"caption\": \"First Sponsor\", \"logo_path\": \"$TO/logo2.png\"}" ] || fail "ticker: Sponsor keys"
+[ "$(sad $A 4901 $OSP)|$(q "select (state->'sponsor'->>'caption') || '|' || (state->'sponsor'->>'ad_path') || '|' || ((state->'sponsor'->>'until')::timestamptz between now() + interval '8 seconds' and now() + interval '11 seconds') from app.overlay_state where tournament_id='$TO'")" \
+  = "ok|Big Sponsor|$TO/ad1.png|true" ] || fail "show_ad: state: $(pop)"
+[ "$(as $A "select count(*) from app.activity_view where command_id = '$(cmd 4901)' and table_name = 'live_state'")" = 1 ] || fail "show_ad: not in the Activity log"
+# A new ad replaces the current one; a Sponsor with no ad image has a null ad_path.
+q "insert into app.sponsor (id, tournament_id, season_id, logo_path, caption, sort) values ('a0490000-0000-4000-8000-0000000000c3', '$TO', '$SO', '$TO/logo3.png', 'No Ad Sponsor', 2)" >/dev/null
+[ "$(sad $A 4902 $OSP2 30)|$(q "select state->'sponsor'->>'caption' from app.overlay_state where tournament_id='$TO'")|$(sad $A 4903 a0490000-0000-4000-8000-0000000000c3)|$(q "select concat_ws('|', state->'sponsor'->>'caption', coalesce(state->'sponsor'->>'ad_path', 'null')) from app.overlay_state where tournament_id='$TO'")" \
+  = 'ok|First Sponsor|ok|No Ad Sponsor|null' ] || fail "show_ad: replace: $(pop)"
+# The scoring phone may; seconds outside 1 to 60 is ad_invalid; a Sponsor of another Season is sponsor_not_found; nothing changes on a refusal.
+[ "$(sad $SCA 4904 $OSP)|$(pop | grep -c "Big Sponsor")" = 'ok|1' ] || fail "show_ad: the scoring phone"
+for sec in 0 61 -5; do [ "$(sad $A 49${sec#-}5 $OSP2 $sec)" = ad_invalid ] || fail "show_ad: $sec seconds"; done
+[ "$(sad $A 4906 $OSP2 1)|$(sad $A 4907 $OSP2 60)" = 'ok|ok' ] || fail "show_ad: 1 and 60 seconds"
+SO9=a0490000-0000-4000-8000-0000000000e9
+q "insert into app.season (id, tournament_id, number, status) values ('$SO9', '$TO', 9, 'setup');
+   insert into app.sponsor (id, tournament_id, season_id, logo_path, caption, sort) values ('a0490000-0000-4000-8000-0000000000c4', '$TO', '$SO9', '$TO/logo4.png', 'Other Season Sponsor', 0)" >/dev/null
+[ "$(sad $A 4908 a0490000-0000-4000-8000-0000000000c4)|$(sad $A 4913 a0490000-0000-4000-8000-0000000000ff)" = 'sponsor_not_found|sponsor_not_found' ] || fail "show_ad: another Season's or an unknown Sponsor"
+# A command entered 5 minutes ago (replayed late) is already expired; one entered now is not.
+late() { psql <<<"begin; set local role authenticated; set local request.jwt.claims to '{\"sub\":\"$A\"}'; set local request.headers to '{\"x-entered-at\":\"$(date -u -d '-5 minutes' +%Y-%m-%dT%H:%M:%SZ)\"}';
+  select case when (r->>'ok')::boolean then 'ok' else r->>'code' end from app.show_ad('$(cmd 4914)', '$SO', '$OSP2', 10) r; commit;"; }
+[ "$(late)|$(q "select (state->'sponsor'->>'until')::timestamptz < now() - interval '4 minutes' from app.overlay_state where tournament_id='$TO'")" = 'ok|t' ] || fail "show_ad: a late replay is not expired: $(pop)"
+q "delete from app.sponsor where season_id = '$SO9'; delete from app.season where id = '$SO9'" >/dev/null
+[ "$(pop | grep -c "First Sponsor")" = 1 ] || fail "show_ad: a refusal changed the pop-up: $(pop)"
+# Refused: another Match's phone, a revoked phone, another Organiser; anonymous cannot execute.
+[ "$(sad $SCB 4909 $OSP)|$(sad $SCR 4910 $OSP)|$(sad $B 4911 $OSP)|$(pop | grep -c "First Sponsor")" = 'not_scoring_device|not_authorized|not_authorized|1' ] \
+  || fail "leak: show_ad: $(sad $SCB 4909 $OSP)|$(sad $SCR 4910 $OSP)|$(sad $B 4911 $OSP)"
+out=$(as anon "select app.show_ad('$(cmd 4912)', '$SO', '$OSP', 10)" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "anon: can execute show_ad: $out"
+out=$(as anon "select app.stream_sponsors('$SO')" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "anon: can execute stream_sponsors: $out"
+[ "$(q "select count(*) from app.command_result where command_id in ('$(cmd 4909)', '$(cmd 4910)', '$(cmd 4911)') and result->>'ok' = 'true'")" = 0 ] || fail "show_ad: a refused command succeeded"
+# The stream menu's list: in order for an Organiser and the scoring phone; empty for the others.
+sl() { as "$1" "select coalesce(string_agg(x->>'caption', ',' order by n), 'none') from jsonb_array_elements(app.stream_sponsors('$SO')) with ordinality t(x, n)"; }
+[ "$(sl $A)|$(sl $SCA)|$(sl $SCB)|$(sl $SCR)|$(sl $B)" = 'First Sponsor,Big Sponsor,No Ad Sponsor|First Sponsor,Big Sponsor,No Ad Sponsor|none|none|none' ] || fail "stream_sponsors: $(sl $A)|$(sl $SCA)|$(sl $SCB)|$(sl $SCR)|$(sl $B)"
+# A Season with no Sponsors: sponsors is [] and no pop-up.
+q "update app.live_state set popup_until = null where tournament_id = '$TO'; delete from app.sponsor where season_id = '$SO'" >/dev/null
+[ "$(q "select (state->'sponsors')::text || '|' || coalesce(state->'sponsor', 'null'::jsonb)::text from app.overlay_state where tournament_id='$TO'")" = '[]|null' ] || fail "ticker: no Sponsors: $(ovs)"
+
 # Branding and Team changes show; the On-air Match changes without a new link.
 q "update app.tournament set brand_primary = '#112233', template = 'split' where id = '$TO'; update app.team set code = 'OVX' where id = '$OB';
    update app.live_state set on_air_match_id = '$OM3' where tournament_id = '$TO'" >/dev/null

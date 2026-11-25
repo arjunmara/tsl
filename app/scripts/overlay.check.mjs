@@ -31,8 +31,8 @@ const tournament = { id: T, name: 'Gulmi Cup', brand_primary: '#0a1a3f', brand_s
 const noRules = { foul_warning: null, timeouts_per_period: null, power_play_minutes: null }
 const futsal = { foul_warning: 5, timeouts_per_period: 1, power_play_minutes: 2 }
 const match = (home, away, clock, x = {}) => ({ match: { id: 'm1', status: 'live', periods: 2, rules: noRules, home: { code: 'OVA', kit: '#ff0000' }, away: { code: 'OVB', kit: '#0000ff' },
-  score: { home, away }, clock, period: clock.period, fouls: { home: 0, away: 0 }, timeouts: { home: 0, away: 0 }, ...x.match }, scene: x.scene ?? null, next_fixture: x.next ?? null, ads: x.ads ?? [],
-  power_play: x.power_play ?? null, layout: null, branding: { primary: '#0a1a3f', secondary: '#f58220', logo_path: null, template: 'classic', ...x.branding }, sponsor: null })
+  score: { home, away }, clock, period: clock.period, fouls: { home: 0, away: 0 }, timeouts: { home: 0, away: 0 }, ...x.match }, scene: x.scene ?? null, next_fixture: x.next ?? null, ads: x.ads ?? [], sponsors: x.sponsors ?? [],
+  power_play: x.power_play ?? null, layout: null, branding: { primary: '#0a1a3f', secondary: '#f58220', logo_path: null, template: 'classic', ...x.branding }, sponsor: x.sponsor ?? null })
 
 const lum = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0)
 const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
@@ -254,6 +254,80 @@ try {
     // A manual scene with no Match shows nothing for the score bug and the break.
     await show({ ...soon({}), scene: 'score_bug' }, async () => (await page.locator('#root *').count()) === 0)
     assert.equal(await page.locator('a, button, nav, [role=alert]').count(), 0, 'controls on a scene')
+    await context.close()
+  }
+  // --- Story 7.4: the Sponsor ticker (score bug only, none without Sponsors) and the ad pop-up.
+  {
+    const sponsors = [{ caption: 'First Sponsor', logo_path: 'sp/1.png' }, { caption: 'Big Sponsor', logo_path: 'sp/2.png' }, { caption: 'Third Sponsor', logo_path: 'sp/3.png' }]
+    const bug = (x = {}) => match(1, 0, { running: true, anchor_at: new Date().toISOString(), elapsed_ms: 1000, period: 1 }, { scene: 'score_bug', sponsors, ...x })
+    const { context, mock, page } = await fresh({ signedIn: false })
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    mock.state = bug()
+    await page.goto(`${base}/overlay/${KEY}`)
+    await page.locator('[data-ticker]').waitFor()
+    // Under the score bug: a cell per Sponsor (and the copy of the first that closes the loop), caption 4.5:1 on its fill, logo on a light plate.
+    assert.equal(await page.locator('[data-sponsor]').count(), 4)
+    assert.deepEqual(await page.locator('[data-caption]').evaluateAll((l) => l.slice(0, 3).map((e) => e.textContent)), ['First Sponsor', 'Big Sponsor', 'Third Sponsor'])
+    const look = await page.locator('[data-caption]').first().evaluate((e) => {
+      let bg = 'rgb(0, 0, 0)'
+      for (let n = e; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)') { bg = c; break } }
+      return { fg: getComputedStyle(e).color, bg, plate: getComputedStyle(e.parentElement.querySelector('img')).backgroundColor, f: parseFloat(getComputedStyle(e).fontSize) }
+    })
+    assert.ok(ratio(rgb(look.fg), rgb(look.bg)) >= 4.5, `ticker caption contrast: ${look.fg} on ${look.bg}`)
+    assert.equal(look.plate, 'rgb(255, 255, 255)', 'ticker logo not on a light plate')
+    assert.ok(look.f >= 32, `ticker caption ${look.f}px at 1080p`)
+    // Measured speed at 1920x1080: it pauses first, then moves, never faster than 60 px/s.
+    const xs = []
+    const t0 = Date.now()
+    while (Date.now() - t0 < 6500) { { const x = await page.locator('[data-sponsor]').first().evaluate((e) => e.getBoundingClientRect().x); xs.push([Date.now(), x]) }; await page.waitForTimeout(100) }
+    let top = 0
+    // Speed over windows of at least a second, so the timing of one sample cannot decide it.
+    for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) if (xs[j][0] - xs[i][0] >= 1000) top = Math.max(top, Math.abs(xs[j][1] - xs[i][1]) / ((xs[j][0] - xs[i][0]) / 1000))
+    assert.ok(xs.at(-1)[1] < xs[0][1] - 20, 'the ticker never moved')
+    assert.ok(Math.abs(xs.find(([t]) => t - t0 > 1000)[1] - xs[0][1]) < 1, 'no pause on the first Sponsor')
+    assert.ok(top <= 60, `ticker speed ${top.toFixed(1)} px/s at 1080p`)
+    // The ticker is part of the score bug only: not on the break card; absent with no Sponsors.
+    mock.push(bug({ scene: 'break' }))
+    await until(page, async () => (await page.locator('[data-card]').count()) === 1, 'break')
+    assert.equal(await page.locator('[data-ticker]').count(), 0, 'a ticker on the break card')
+    mock.push(bug({ sponsors: [] }))
+    await until(page, async () => (await page.locator('[data-bug]').count()) === 1 && (await page.locator('[data-ticker]').count()) === 0, 'no ticker without Sponsors')
+    // Pop-up: the ad image in a frame, fading in over >= 300 ms; the logo on a light plate with no ad; a new one replaces it; it clears at `until` with no broadcast.
+    const pop = (caption, ad, secs) => ({ caption, logo_path: `sp/${caption}.png`, ad_path: ad, until: new Date(Date.now() + secs * 1000).toISOString() })
+    mock.push(bug({ sponsor: pop('A', 'ads/a.png', 4) }))
+    const img = page.locator('[data-popup] img')
+    await until(page, async () => (await img.count()) === 1, 'a pop-up')
+    assert.match(await img.getAttribute('src'), /\/ads\/a\.png$/)
+    assert.ok(parseFloat(await page.locator('[data-popup]').evaluate((e) => getComputedStyle(e).transitionDuration)) >= 0.3, 'fade under 300ms')
+    await until(page, async () => (await page.locator('[data-popup]').evaluate((e) => getComputedStyle(e).opacity)) === '1', 'faded in')
+    assert.equal(await img.evaluate((e) => getComputedStyle(e.parentElement).backgroundColor), 'rgb(255, 255, 255)')
+    mock.push(bug({ sponsor: pop('B', null, 4) }))
+    await until(page, async () => /\/sp\/B\.png$/.test((await img.getAttribute('src').catch(() => '')) ?? ''), 'a no-ad Sponsor shows its logo')
+    assert.equal(await page.locator('[data-popup]').count(), 1, 'two pop-ups at once')
+    await until(page, async () => (await page.locator('[data-popup]').count()) === 0, 'the pop-up clears at until', 8000)
+    // An already-passed `until` shows nothing.
+    mock.push(bug({ sponsor: pop('C', 'ads/c.png', -5) }))
+    await page.waitForTimeout(600)
+    assert.equal(await page.locator('[data-popup]').count(), 0, 'an expired pop-up showed')
+    await context.close()
+  }
+  // --- Story 7.4, reduced motion: the ticker steps with no movement and the pop-up has no fade.
+  {
+    const sponsors = [{ caption: 'First Sponsor', logo_path: 'sp/1.png' }, { caption: 'Big Sponsor', logo_path: 'sp/2.png' }]
+    const { context, mock, page } = await fresh({ signedIn: false })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    mock.state = match(1, 0, { running: true, anchor_at: new Date().toISOString(), elapsed_ms: 1000, period: 1 }, { scene: 'score_bug', sponsors,
+      sponsor: { caption: 'A', logo_path: 'sp/A.png', ad_path: 'ads/a.png', until: new Date(Date.now() + 60000).toISOString() } })
+    await page.goto(`${base}/overlay/${KEY}`)
+    await page.locator('[data-ticker]').waitFor()
+    assert.equal(await page.locator('[data-sponsor]').count(), 2, 'a loop copy under reduced motion')
+    const strip = page.locator('[data-ticker] > div')
+    const x = () => page.locator('[data-ticker] [data-caption]').first().evaluate((e) => Math.round(e.getBoundingClientRect().x))
+    const first = await x()
+    assert.equal(await strip.evaluate((e) => getComputedStyle(e).transitionDuration), '0s', 'a ticker transition under reduced motion')
+    await until(page, async () => (await x()) !== first, 'the ticker steps', 9000)
+    assert.equal(await strip.evaluate((e) => getComputedStyle(e).transitionDuration), '0s')
+    assert.equal(await page.locator('[data-popup]').evaluate((e) => getComputedStyle(e).transitionDuration), '0s', 'a pop-up fade under reduced motion')
     await context.close()
   }
   // --- Reconnect: a new subscription reads the state again.

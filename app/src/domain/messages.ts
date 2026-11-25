@@ -192,6 +192,8 @@ export const messages = {
   scorer_unknown: "Couldn't ask for approval. Try the link again.",
   scoring_elsewhere: 'Another phone is scoring this match.',
   not_scoring_device: 'Another phone is scoring this match.',
+  sponsor_not_found: "That Sponsor isn't in this Season any more. Reload the page.",
+  ad_invalid: "That ad time isn't allowed. Show the ad for 1 to 60 seconds.",
   scene_invalid: "That scene isn't available. Pick another scene.",
   lineup_invalid: "The line-ups aren't valid. Check the Players and the kit colours.",
   match_started: 'The Match has kicked off, so the line-ups are fixed.',

@@ -74,6 +74,7 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   set_clock: () => 'Correct the Match clock',
   end_match: () => 'End the Match',
   undo_period: () => 'Take back the half-time',
+  show_ad: () => 'Show a Sponsor ad on the stream',
   set_scene: () => 'Change the Overlay scene',
   set_awards: () => 'Change the Awards',
   set_season_award: (a) => `Change the ${a.award === 'best_goalkeeper' ? 'Best Goalkeeper' : 'Player of the Tournament'}`,

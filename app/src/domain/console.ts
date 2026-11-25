@@ -388,6 +388,16 @@ export async function readScene(seasonId: string): Promise<Scene | null> {
     return null
   }
 }
+/** The Season's Sponsors for the stream menu's "Show ad" list; empty when this caller may not change the scene or there is no signal. */
+export type StreamSponsor = { id: string; caption: string; logo_path: string }
+export async function readStreamSponsors(seasonId: string): Promise<StreamSponsor[]> {
+  try {
+    const { data, error } = await supabase.schema('app').rpc('stream_sponsors', { p_season_id: seasonId })
+    return error || !Array.isArray(data) ? [] : (data as StreamSponsor[])
+  } catch {
+    return []
+  }
+}
 export const scenes = ['auto', 'score_bug', 'break', 'starting_soon'] as const
 export type Scene = (typeof scenes)[number]
 export const sceneLabels: Record<Scene, string> = { auto: 'Auto', score_bug: 'Score bug', break: 'Break', starting_soon: 'Starting soon' }

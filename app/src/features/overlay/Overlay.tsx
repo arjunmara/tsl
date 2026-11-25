@@ -65,9 +65,107 @@ export function Overlay() {
   // The scene is derived in the database; a state with no scene (before 0048) is the score bug.
   const scene = state.scene ?? 'score_bug'
   const m = state.match
-  if (scene === 'starting_soon') return <StartingSoon state={state} />
-  if (!m || scene === 'none') return null
-  return scene === 'break' ? <Break m={m} state={state} /> : <ScoreBug m={m} state={state} />
+  const shown = scene === 'starting_soon' ? <StartingSoon state={state} />
+    : !m || scene === 'none' ? null
+    : scene === 'break' ? <Break m={m} state={state} /> : <ScoreBug m={m} state={state} />
+  return <>{shown}<Popup state={state} /></>
+}
+
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+// The ticker moves one Sponsor cell (60vh) in SLIDE ms: 648px in 12 s is 54 px/s at 1080p, under the 60 px/s ceiling, and the ratio holds at any size.
+const CELL = 60
+const SLIDE = 12_000
+const PAUSE = 2_000
+// A pop-up fades in and out over FADE ms (at least 300; none under reduced motion).
+const FADE = 400
+
+/** The Sponsor ticker under the score bug: each Sponsor's logo on a light plate and its caption, sliding left one at a time with a pause on each; it loops. Under reduced motion it steps with no movement. */
+function Ticker({ state, bar }: { state: OverlayState; bar: { fill?: string; text: string } }) {
+  const list = state.sponsors ?? []
+  const n = list.length
+  const reduced = reducedMotion()
+  const [i, setI] = useState(0)
+  const [slide, setSlide] = useState(false)
+  // A changed Sponsor count restarts the loop, so the strip never sits past its last cell.
+  const [seen, setSeen] = useState(n)
+  if (seen !== n) {
+    setSeen(n)
+    setI(0)
+    setSlide(false)
+  }
+  useEffect(() => {
+    if (n < 2) return
+    let t: ReturnType<typeof setTimeout>
+    const step = (at: number) => {
+      t = setTimeout(() => {
+        const next = at + 1
+        if (reduced) {
+          setSlide(false)
+          setI(next % n)
+          return step(next % n)
+        }
+        setSlide(true)
+        setI(next)
+        // The extra copy of the first Sponsor ends the slide; then it jumps back to the real first with no movement.
+        t = setTimeout(() => {
+          if (next === n) {
+            setSlide(false)
+            setI(0)
+            step(0)
+          } else step(next)
+        }, SLIDE)
+      }, reduced ? 2 * PAUSE : PAUSE)
+    }
+    step(0)
+    return () => clearTimeout(t)
+  }, [n, reduced])
+  if (n === 0) return null
+  const cells = n > 1 && !reduced ? [...list, list[0]!] : list
+  const plate = textColours().white
+  return (
+    <div data-ticker style={{ width: `${CELL}vh`, maxWidth: '100%', marginTop: '0.5vh', overflow: 'hidden', background: bar.fill, color: bar.text, borderRadius: '0.8vh' }}>
+      <div style={{ display: 'flex', transform: `translateX(-${(i < cells.length ? i : 0) * CELL}vh)`, transition: slide ? `transform ${SLIDE}ms linear` : 'none' }}>
+        {cells.map((x, k) => (
+          <div key={k} data-sponsor style={{ flex: `0 0 ${CELL}vh`, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: '1.2vh', padding: '0.6vh 1.6vh', whiteSpace: 'nowrap', ...FONT, fontSize: `${SIZE}vh`, lineHeight: 1.25 }}>
+            <img src={logoUrl(x.logo_path)} alt="" style={{ height: '5vh', width: 'auto', maxWidth: '14vh', background: plate, padding: '0.4vh', borderRadius: '0.6vh' }} onError={(e) => (e.currentTarget.style.display = 'none')} />
+            <span data-caption style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.caption}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** The Sponsor's ad in a framed box, bottom right, fading in and out. It clears when server time passes `until`, with no new broadcast needed. */
+function Popup({ state }: { state: OverlayState }) {
+  const s = state.sponsor
+  const until = s ? Date.parse(s.until) : NaN
+  const live = !!s && Number.isFinite(until) && until > serverNow().getTime()
+  const reduced = reducedMotion()
+  const [held, setHeld] = useState<NonNullable<OverlayState['sponsor']> | null>(null)
+  const [on, setOn] = useState(false)
+  const [bad, setBad] = useState<string[]>([])
+  // What is shown follows the live pop-up (set while rendering); it is dropped only after the fade-out.
+  if (live && s && held !== s) {
+    setHeld(s)
+    setBad([])
+  }
+  useEffect(() => {
+    const t = setTimeout(() => setOn(live), live ? 30 : 0)
+    const gone = live ? undefined : setTimeout(() => setHeld(null), reduced ? 0 : FADE)
+    return () => (clearTimeout(t), clearTimeout(gone))
+  }, [live, reduced])
+  if (!held) return null
+  const { secondary } = look(state)
+  const ad = held.ad_path && !bad.includes(held.ad_path) ? held.ad_path : null
+  const path = ad ?? held.logo_path
+  return (
+    <div data-popup style={{ position: 'fixed', right: '2.5vh', bottom: '2.5vh', opacity: on ? 1 : 0, transition: reduced ? 'none' : `opacity ${FADE}ms linear` }}>
+      <div style={{ background: textColours().white, padding: '1.2vh', border: `0.6vh solid ${secondary}`, borderRadius: '0.8vh' }}>
+        <img key={path} src={logoUrl(path)} alt="" style={{ display: 'block', maxHeight: '40vh', maxWidth: '40vw', width: 'auto', height: 'auto' }} onError={() => ad && setBad((b) => [...b, ad])} />
+      </div>
+    </div>
+  )
 }
 
 const hex = /^#[0-9a-f]{6}$/i
@@ -196,6 +294,7 @@ function ScoreBug({ m, state }: { m: Match; state: OverlayState }) {
           {layers.map((l) => <span key={l}>{l}</span>)}
         </div>
       )}
+      <Ticker state={state} bar={bar} />
     </div>
   )
 }
