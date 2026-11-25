@@ -194,7 +194,7 @@ GitHub > `arjunmara/tsl` > Settings > Rules > Rulesets (or Branches > Branch pro
 
 ## Payments (Story 8.3)
 
-`start_payment` (migration 0054) records a pending `app.payment` with the amount from `app.price`; the Edge Function `supabase/functions/pay-esewa` signs the eSewa ePay v2 form (`/start`) and, when the payer returns to `/pay/return`, asks eSewa's status API and calls `app.payment_confirmed` or `app.payment_failed` (`/confirm`). `payment_confirmed` is callable by the service role only and is the only writer of payment entitlements. `startPayment()` in `src/domain/plans.ts` is the app's entry point. No secret is in `app/`, the repo or Cloudflare; `env.ts` reads only the Supabase URL.
+`start_payment` (migration 0054) records a pending `app.payment` with the amount from `app.price`; the Edge Function `supabase/functions/pay-esewa` signs the eSewa ePay v2 form (`/start`) and, when the payer returns to `/pay/return`, asks the provider (eSewa status API, or Khalti lookup) and calls `app.payment_confirmed` or `app.payment_failed` (`/confirm`). `payment_confirmed` is callable by the service role only and is the only writer of payment entitlements. `startPayment()` in `src/domain/plans.ts` is the app's entry point. No secret is in `app/`, the repo or Cloudflare; `env.ts` reads only the Supabase URL.
 
 Founder setup (tsl-test first, live later):
 
@@ -204,4 +204,4 @@ Founder setup (tsl-test first, live later):
 4. `supabase functions deploy pay-esewa --no-verify-jwt`.
 5. Sandbox round on test season 99: start a payment from the app, pay with eSewa's sandbox account, check the return page, the Season's tier and the Activity log ("Payment"); delete the test rows afterwards.
 
-`deno test supabase/functions/pay-esewa` checks signing and the status mapping with `fetch` mocked.
+See supabase/migrations/README.md for the Khalti adapter (Story 8.5). `deno test supabase/functions/pay-esewa` checks signing and the status mapping with `fetch` mocked.

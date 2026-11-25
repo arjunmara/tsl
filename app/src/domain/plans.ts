@@ -18,8 +18,8 @@ export async function prices(): Promise<Record<Product, Money> | 'offline'> {
   }
 }
 
-export type Provider = 'esewa'
-const fnUrl = (provider: Provider, route: 'start' | 'confirm') => `${supabaseUrl}/functions/v1/pay-${provider}/${route}`
+export type Provider = 'esewa' | 'khalti'
+const fnUrl = (provider: Provider, route: 'start' | 'confirm' | 'configured') => `${supabaseUrl}/functions/v1/pay-${provider}/${route}`
 
 /**
  * Starts a payment: the `start_payment` command (the server takes the amount from the price table), then the provider function for the signed
@@ -38,8 +38,15 @@ export async function startPayment(seasonId: string, product: Product, provider:
       body: JSON.stringify({ payment_id: id }),
       signal: AbortSignal.timeout(15000),
     })
-    const form = await res.json().catch(() => ({})) as { ok?: boolean; url?: string; fields?: Record<string, string> }
-    if (!res.ok || !form.url || !form.fields) return { ok: false, code: 'provider_unavailable' }
+    const form = await res.json().catch(() => ({})) as { ok?: boolean; code?: string; url?: string; fields?: Record<string, string> }
+    if (form.code === 'khalti_open') return { ok: false, code: 'khalti_open' }
+    if (!res.ok || !form.url) return { ok: false, code: 'provider_unavailable' }
+    if (provider === 'khalti') { // a plain page to go to, never anything but https
+      if (!/^https:\/\//i.test(form.url)) return { ok: false, code: 'provider_unavailable' }
+      location.assign(form.url)
+      return { ok: true }
+    }
+    if (!form.fields) return { ok: false, code: 'provider_unavailable' }
     const f = document.createElement('form')
     f.method = 'POST'
     f.action = form.url
@@ -88,8 +95,28 @@ export async function paymentTournament(paymentId: string): Promise<string | nul
   }
 }
 
-/** The providers the Organiser may pay with (8.5 adds Khalti). One means no choice screen. */
-export const PROVIDERS: Provider[] = ['esewa']
+const PROVIDERS: Provider[] = ['esewa', 'khalti']
+
+/**
+ * The providers whose function says its secrets are set (GET /configured), in PROVIDERS order. One means no choice screen; an empty list means
+ * none is set up (a 404, the function not deployed, counts as that). 'unreachable' means none was found and at least one could not be asked.
+ */
+export async function configuredProviders(): Promise<Provider[] | 'unreachable'> {
+  let unsure = false
+  const asked = await Promise.all(PROVIDERS.map(async (p) => {
+    try {
+      const res = await fetch(fnUrl(p, 'configured'), { headers: { apikey: supabasePublishableKey }, signal: AbortSignal.timeout(8000) })
+      if (res.status === 404) return false
+      if (!res.ok) throw new Error(String(res.status))
+      return ((await res.json()) as { configured?: unknown }).configured === true
+    } catch {
+      unsure = true
+      return false
+    }
+  }))
+  const found = PROVIDERS.filter((_, i) => asked[i])
+  return found.length === 0 && unsure ? 'unreachable' : found
+}
 
 /** The Tournament's latest Season (id and number), or null when unreadable. */
 export async function latestSeason(tournamentId: string): Promise<{ id: string; number: number } | null> {

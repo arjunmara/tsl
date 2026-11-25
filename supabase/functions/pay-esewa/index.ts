@@ -1,4 +1,5 @@
 // pay-esewa (Story 8.3): the eSewa ePay v2 adapter. Deployed with --no-verify-jwt (see app/README.md):
+// - GET /configured: {configured} is whether the secrets are set; the app lists only configured providers.
 // - POST /start {payment_id}: needs the caller's JWT. Reads the payment through the caller's own client (RLS: members only), which must be
 //   pending, and returns {url, fields}, the signed form the app posts to eSewa. The merchant secret never leaves this function.
 // - POST /confirm {payment_id, data?}: no JWT. Asks eSewa's status API about that payment's stored amount; the answer alone decides:
@@ -8,14 +9,15 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { dataValid, decide, fetchStatus, redirectForm } from './esewa.ts'
 
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, apikey', 'access-control-allow-methods': 'POST, OPTIONS' }
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, apikey', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: CORS })
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
-  if (req.method !== 'POST') return json({ ok: false, code: 'method' }, 405)
   const route = new URL(req.url).pathname.split('/').pop()
+  if (route === 'configured') return json({ configured: !!Deno.env.get('ESEWA_PRODUCT_CODE') && !!Deno.env.get('ESEWA_SECRET_KEY') && !!Deno.env.get('APP_URL') })
+  if (req.method !== 'POST') return json({ ok: false, code: 'method' }, 405)
   const body = await req.json().catch(() => ({})) as { payment_id?: string; data?: unknown }
   const id = String(body.payment_id ?? '')
   if (!UUID.test(id)) return json({ ok: false, code: 'bad_request' }, 400)

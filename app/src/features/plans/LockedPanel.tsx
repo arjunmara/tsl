@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { formatPrice } from '../../domain/format'
 import { messages } from '../../domain/messages'
 import { overlayLink } from '../../domain/overlay'
-import { latestSeason, paymentStatus, prices, PROVIDERS, startPayment, type Provider } from '../../domain/plans'
+import { latestSeason, paymentStatus, configuredProviders, prices, startPayment, type Provider } from '../../domain/plans'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { useOnline } from '../app/online'
 
 const POLL_MS = 3000
 const POLLS = 40 // 2 minutes
-const NAMES: Record<Provider, string> = { esewa: 'eSewa' }
+const NAMES: Record<Provider, string> = { esewa: 'eSewa', khalti: 'Khalti' }
 type Link = { key: string; paid: boolean }
 type Phase = 'idle' | 'pending' | 'slow' | 'failed'
 
@@ -22,6 +22,8 @@ export function LockedPanel({ tournamentId, paymentId, onPaid }: { tournamentId:
   const [phase, setPhase] = useState<Phase>(paymentId ? 'pending' : 'idle')
   const [round, setRound] = useState(0)
   const [choosing, setChoosing] = useState(false)
+  const [providers, setProviders] = useState<Provider[] | 'unreachable' | null>(null) // null until asked
+  const [asked, setAsked] = useState(0)
   const busy = useRef(false)
   const [problem, setProblem] = useState('')
 
@@ -35,6 +37,15 @@ export function LockedPanel({ tournamentId, paymentId, onPaid }: { tournamentId:
       live = false
     }
   }, [online])
+
+  useEffect(() => {
+    if (!online) return
+    let live = true
+    void configuredProviders().then((p) => live && setProviders(p)).catch(() => live && setProviders('unreachable'))
+    return () => {
+      live = false
+    }
+  }, [online, asked])
 
   // Back from the provider through the browser's back-forward cache: the page is the same one, so the guard must be let go.
   useEffect(() => {
@@ -84,7 +95,7 @@ export function LockedPanel({ tournamentId, paymentId, onPaid }: { tournamentId:
       if (r.ok) {
         left = true // the browser is leaving for the provider; if the post was blocked, let go after a while (pageshow covers coming back)
         setTimeout(() => { busy.current = false }, 10000)
-      } else setProblem(r.code === 'offline' ? messages.offline : generic)
+      } else setProblem(r.code === 'offline' ? messages.offline : r.code === 'khalti_open' ? 'A payment is already open in Khalti. Finish it there, or wait a few minutes and try again.' : generic)
     } catch {
       setProblem(generic)
     } finally {
@@ -92,6 +103,8 @@ export function LockedPanel({ tournamentId, paymentId, onPaid }: { tournamentId:
     }
   }
 
+  const list = Array.isArray(providers) ? providers : null
+  const wait = !price ? 'Loading the price.' : !list ? 'Checking the payment options.' : ''
   const unlock = phase === 'failed' ? 'Try the payment again' : 'Unlock for this Season'
   return (
     <>
@@ -109,16 +122,21 @@ export function LockedPanel({ tournamentId, paymentId, onPaid }: { tournamentId:
       </>}
       {phase === 'failed' && <p role="alert" className="body-strong ui-error">Payment didn't go through. Nothing was charged to this Season.</p>}
       {problem && <p role="alert" className="body-strong ui-error">{problem}</p>}
-      {phase !== 'pending' && (choosing
-        ? PROVIDERS.map((p) => <PayButton key={p} online={online} ready={!!price} label={`Pay with ${NAMES[p]}`} onClick={() => void pay(p)} />)
-        : <PayButton online={online} ready={!!price} label={unlock} onClick={() => (PROVIDERS.length > 1 ? setChoosing(true) : void pay(PROVIDERS[0] as Provider))} />)}
+      {phase !== 'pending' && online && providers?.length === 0 && <p className="body">Payments aren't set up yet.</p>}
+      {phase !== 'pending' && online && providers === 'unreachable' && <>
+        <p role="alert" className="body-strong ui-error">Couldn't check the payment options.</p>
+        <SecondaryButton label="Check the payment options again" onClick={() => { setProviders(null); setAsked((n) => n + 1) }} />
+      </>}
+      {phase !== 'pending' && !(online && (providers === 'unreachable' || providers?.length === 0)) && (choosing
+        ? (list ?? []).map((p) => <PayButton key={p} online={online} wait={wait} label={`Pay with ${NAMES[p]}`} onClick={() => void pay(p)} />)
+        : <PayButton online={online} wait={wait} label={unlock} onClick={() => (list && list.length > 1 ? setChoosing(true) : list?.[0] && void pay(list[0]))} />)}
     </>
   )
 }
 
 /** A Primary that is disabled, with its reason beneath, while the phone has no signal (paying can't queue) or the price isn't shown yet. */
-function PayButton({ online, ready, label, onClick }: { online: boolean; ready: boolean; label: string; onClick: () => void }) {
+function PayButton({ online, wait, label, onClick }: { online: boolean; wait: string; label: string; onClick: () => void }) {
   if (!online) return <PrimaryButton label={label} disabled disabledReason="Connect to the internet to pay." />
-  if (!ready) return <PrimaryButton label={label} disabled disabledReason="Loading the price." />
+  if (wait) return <PrimaryButton label={label} disabled disabledReason={wait} />
   return <PrimaryButton label={label} onClick={onClick} />
 }

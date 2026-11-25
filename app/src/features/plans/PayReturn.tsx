@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { confirmPayment, paymentTournament, type PaymentOutcome } from '../../domain/plans'
+import { confirmPayment, paymentTournament, type PaymentOutcome, type Provider } from '../../domain/plans'
 import { SecondaryButton } from '../../ui/Button'
 import { Screen } from '../auth/Screen'
 
@@ -8,12 +8,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const RETRY_MS = 5000
 const TRIES = 24
 
-/** /pay/return/:provider/:paymentId: where eSewa sends the payer back (it adds ?data=). Needs no session; the server asks the provider, so nothing here is trusted. */
+/** /pay/return/:provider/:paymentId: where eSewa or Khalti sends the payer back (eSewa adds ?data=; Khalti's own query is ignored). Needs no session; the server asks the provider, so nothing here is trusted. */
 export function PayReturn() {
   const { provider, paymentId = '' } = useParams()
   const [q] = useSearchParams()
   const data = q.get('data') ?? undefined
-  const valid = UUID.test(paymentId) && provider === 'esewa'
+  const valid = UUID.test(paymentId) && (provider === 'esewa' || provider === 'khalti')
   const [outcome, setOutcome] = useState<PaymentOutcome | null>(null)
   const [gaveUp, setGaveUp] = useState(false)
   const [round, setRound] = useState(0)
@@ -25,7 +25,7 @@ export function PayReturn() {
     let live = true
     let timer: ReturnType<typeof setTimeout>
     const ask = async (n: number) => {
-      const o = await confirmPayment('esewa', paymentId, data)
+      const o = await confirmPayment(provider as Provider, paymentId, data)
       if (!live) return
       setOutcome(o)
       if (o === 'pending' || o === 'unreachable') {
@@ -38,7 +38,7 @@ export function PayReturn() {
       live = false
       clearTimeout(timer)
     }
-  }, [paymentId, data, valid, round])
+  }, [paymentId, provider, data, valid, round])
 
   useEffect(() => {
     if (!valid) return
@@ -58,7 +58,7 @@ export function PayReturn() {
     : outcome === 'confirmed' ? 'Payment received. This Season is on the Paid tier.'
     : outcome === 'failed' ? "Payment didn't go through. Nothing was charged to this Season."
     : gaveUp ? 'Still waiting. You can leave this page; it updates when the payment confirms.'
-    : outcome === 'unreachable' ? "Couldn't reach eSewa. We'll check again in a few seconds."
+    : outcome === 'unreachable' ? `Couldn't reach ${provider === 'khalti' ? 'Khalti' : 'eSewa'}. We'll check again in a few seconds.`
     : 'Waiting for the payment to confirm.'
   const failed = !valid || outcome === 'failed'
   return (

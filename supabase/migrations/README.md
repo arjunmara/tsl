@@ -807,3 +807,18 @@ Then write the measured figures into the architecture spine's Deferred section, 
 ## Apply 0053_season_paid.sql (Story 8.2)
 
 Apply after 0052 (test first, then live). It adds `app.season_paid(season)`: true or false for an Organiser of the Season's Tournament, null for anyone else. It only asks `app.season_allows(season, 'overlay')`, so a Season with a `paid_season` entitlement is Paid and every other Season is Free. The app reads it to drop the "Made with" mark from a Paid Season's Graphics (old Post-match packs too, the next time they are opened) and to show the tier in Settings. Safe to run twice.
+
+## Apply 0055_payment_ref.sql and set up Khalti (Story 8.5)
+
+Apply after 0054 (test first, then live). It adds `app.payment_set_ref(payment_id, provider_ref)`, callable by the service role only: it stores Khalti's `pidx` on a pending payment so the confirm step can look it up. It writes no entitlement; `payment_confirmed` stays the only writer.
+
+Khalti is a second adapter on the same path (`supabase/functions/pay-khalti`: `/start` initiates at Khalti, `/confirm` looks the `pidx` up server-to-server; `/configured` answers whether the secret is set). eSewa answers `/configured` too, and the app offers only configured providers: with none set, the Locked panel says "Payments aren't set up yet." and has no button.
+
+Founder setup (tsl-test first, live later):
+
+1. Apply `0055_payment_ref.sql` in the SQL Editor.
+2. `supabase secrets set KHALTI_SECRET_KEY=... KHALTI_ENV=test` (`APP_URL` is already set for eSewa). The test key comes from the Khalti sandbox merchant (test-admin.khalti.com); `KHALTI_ENV=live` with the live secret key for the real merchant, after Supabase is on the Pro plan.
+3. `supabase functions deploy pay-khalti --no-verify-jwt`, and redeploy `pay-esewa` (it gained `/configured`).
+4. Sandbox round on test season 99: Unlock for this Season, choose Khalti, pay with a sandbox account (test MPIN and OTP are on Khalti's docs), check the return page, the Season's tier and the Activity log ("Payment"); cancel one payment to see the "Payment didn't go through." message; delete the test rows afterwards.
+
+`deno test supabase/functions` checks the Khalti requests and the status mapping with `fetch` mocked. `check.sh` runs the Khalti rows (wrong amount, cancelled, confirmed, duplicate, leaks).

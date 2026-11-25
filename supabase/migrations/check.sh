@@ -118,7 +118,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -4062,6 +4062,38 @@ done
 out=$(as anon "select count(*) from app.payment" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "payment leak: anon read payments: $out"
 [ "$(as $B "select count(*) from app.payment")|$(as $A "select count(*) >= 5 from app.payment")" = '0|t' ] || fail "payment leak: another Tournament reads payments"
 [ "$(as $SCA "select count(*) from app.payment")|$(as $G1 "select count(*) from app.payment")" = '0|0' ] || fail "payment leak: a Scorer device or grant reads payments"
+# --- Khalti (Story 8.5, 0055): the same path with provider khalti; the adapter stores Khalti's pidx as provider_ref (payment_set_ref) first.
+SO4=a0540000-0000-4000-8000-000000000004 P11=a0540000-0000-4000-8000-0000000000b1 P12=a0540000-0000-4000-8000-0000000000b2 P13=a0540000-0000-4000-8000-0000000000b3
+P14=a0540000-0000-4000-8000-0000000000b4
+q "insert into app.season (id, tournament_id, number, status) values ('$SO4', '$TO', 5, 'setup')" >/dev/null
+[ "$(sp $A 55001 $SO4 paid_season khalti $P11)" = ok ] || fail "khalti: start refused"
+[ "$(svc "select app.payment_set_ref('$P11', null, 'PIDX-1')->>'ok'")|$(q "select status || ' ' || provider || ' ' || provider_ref from app.payment where id = '$P11'")" = 'true|pending khalti PIDX-1' ] || fail "khalti: pidx not stored"
+for who in anon $A $B; do
+  out=$(as $who "select app.payment_set_ref('$P11', 'PIDX-1', 'PIDX-X')" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "khalti leak: $who ran payment_set_ref: $out"
+done
+# Compare-and-set: a stale expected ref (or null once one is stored) changes nothing; the right one replaces it; an eSewa payment is never touched.
+[ "$(svc "select app.payment_set_ref('$P11', null, 'PIDX-B')->>'code'")|$(q "select provider_ref from app.payment where id = '$P11'")" = 'ref_changed|PIDX-1' ] || fail "khalti: set_ref overwrote a stored pidx"
+[ "$(svc "select app.payment_set_ref('$P11', 'PIDX-1', 'PIDX-1')->>'ok'")" = true ] || fail "khalti: set_ref with the right old ref refused"
+[ "$(svc "select app.payment_set_ref('$P5', null, 'PIDX-E')->>'code'")|$(q "select coalesce(provider_ref, '') from app.payment where id = '$P5'")" = 'not_pending|REF-1' ] || fail "khalti: set_ref touched an eSewa payment"
+# Wrong amount: failed, no entitlement. Failed ref is kept; set_ref no longer touches it.
+svc "select app.payment_confirmed('$P11', 'khalti', 'PIDX-1', 400000, 'NPR')" >/dev/null
+[ "$(pst $P11)|$(ents $SO4)" = 'failed|0' ] || fail "khalti: wrong amount confirmed"
+[ "$(svc "select app.payment_set_ref('$P11', 'PIDX-1', 'PIDX-X')->>'code'")|$(q "select provider_ref from app.payment where id = '$P11'")" = 'not_pending|PIDX-1' ] || fail "khalti: set_ref touched a failed payment"
+# Cancelled / expired: failed, no entitlement.
+[ "$(sp $A 55002 $SO4 paid_season khalti $P12)" = ok ] || fail "khalti: start 12"
+svc "select app.payment_set_ref('$P12', null, 'PIDX-2')" >/dev/null
+svc "select app.payment_failed('$P12', 'Khalti status User canceled')" >/dev/null
+[ "$(pst $P12)|$(ents $SO4)" = 'failed|0' ] || fail "khalti: cancelled payment not failed"
+# Completed with the right amount: confirmed once, entitlement from the payment; a duplicate and a late set_ref change nothing.
+[ "$(sp $A 55003 $SO4 paid_season khalti $P13)" = ok ] || fail "khalti: start 13"
+svc "select app.payment_set_ref('$P13', null, 'PIDX-3')" >/dev/null
+[ "$(svc "select app.payment_confirmed('$P13', 'khalti', 'PIDX-3', 500000, 'NPR')->>'status'")|$(pst $P13)|$(ents $SO4)" = 'confirmed|confirmed|1' ] || fail "khalti: not confirmed"
+[ "$(q "select source from app.entitlement where season_id = '$SO4'")|$(as $A "select string_agg(distinct who, ',') from app.activity_view where tournament_id = '$TO' and table_name = 'entitlement' and season_id = '$SO4'")" = 'payment|Payment' ] || fail "khalti: entitlement source or actor"
+n=$(palog); v=$(q "select version from app.payment where id = '$P13'")
+[ "$(svc "select app.payment_confirmed('$P13', 'khalti', 'PIDX-3', 500000, 'NPR')->>'code'")" = replay ] || fail "khalti: duplicate not a replay"
+svc "select app.payment_set_ref('$P13', 'PIDX-3', 'PIDX-9')" >/dev/null
+[ "$(palog)|$(q "select version from app.payment where id = '$P13'")|$(q "select provider_ref from app.payment where id = '$P13'")|$(ents $SO4)" = "$n|$v|PIDX-3|1" ] || fail "khalti: duplicate wrote something"
+
 # The payment-confirmed path is the only writer of an entitlement among the migrations and the app functions.
 [ "$(grep -il 'insert into app\.entitlement' "$dir"/0*.sql | xargs -n1 basename | tr '\n' ' ')" = '0054_payments.sql ' ] || fail "payment: a migration other than 0054 inserts entitlements"
 [ "$(q "select string_agg(proname, ',') from pg_proc where pronamespace = 'app'::regnamespace and prosrc ~* '(insert into|update|delete from) +app\\.entitlement'")" = payment_confirmed ] \

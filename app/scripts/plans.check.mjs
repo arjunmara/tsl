@@ -46,7 +46,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const browser = await chromium.launch({ channel: 'chrome' })
 
 async function fresh() {
-  const mock = { paid: false, status: 'pending', starts: 0, posted: 0 }
+  const mock = { paid: false, status: 'pending', starts: 0, posted: 0, khaltiStarts: 0, configured: { esewa: true, khalti: false } }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 360, height: 740 } })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
   const json = (route, data) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) })
@@ -56,6 +56,15 @@ async function fresh() {
     mock.starts++
     return json(route, { ok: true, url: 'https://esewa.test/form', fields: { amount: '5000' } })
   })
+  for (const p of ['esewa', 'khalti']) {
+    await context.route(`${SUPA}/functions/v1/pay-${p}/configured`, (route) => (route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : json(route, { configured: mock.configured[p] })))
+  }
+  await context.route(`${SUPA}/functions/v1/pay-khalti/start`, (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    mock.khaltiStarts++
+    return json(route, { ok: true, url: 'https://khalti.test/pay?pidx=P1' })
+  })
+  await context.route('https://khalti.test/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Khalti</p>' }))
   await context.route('https://esewa.test/**', (route) => { mock.posted++; return route.fulfill({ status: 200, contentType: 'text/html', body: '<p>eSewa</p>' }) })
   await context.route(`${SUPA}/rest/v1/**`, async (route) => {
     const req = route.request()
@@ -105,6 +114,50 @@ try {
     await page.waitForURL('https://esewa.test/form')
     assert.equal(mock.starts, 1)
     assert.equal(mock.posted, 1)
+    await context.close()
+  }
+  // --- Both configured: Unlock opens the choice; "Pay with Khalti" starts the Khalti payment and the browser leaves for its page.
+  {
+    const { context, mock, page } = await fresh()
+    mock.configured.khalti = true
+    await page.goto(`${base}/t/${T}/settings/overlay`)
+    await page.getByRole('button', { name: 'Unlock for this Season', exact: true }).click()
+    await page.getByRole('button', { name: 'Pay with eSewa', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Pay with Khalti', exact: true }).click()
+    await page.waitForURL('https://khalti.test/**')
+    assert.deepEqual([mock.khaltiStarts, mock.starts], [1, 0])
+    await context.close()
+  }
+  // --- Only Khalti configured: no choice, Unlock pays with Khalti.
+  {
+    const { context, mock, page } = await fresh()
+    mock.configured = { esewa: false, khalti: true }
+    await page.goto(`${base}/t/${T}/settings/overlay`)
+    await page.getByRole('button', { name: 'Unlock for this Season', exact: true }).click()
+    await page.waitForURL('https://khalti.test/**')
+    assert.deepEqual([mock.khaltiStarts, mock.starts], [1, 0])
+    await context.close()
+  }
+  // --- None configured: "Payments aren't set up yet." and no button.
+  {
+    const { context, page } = await fresh()
+    await page.route(/functions\/v1\/pay-esewa\/configured/, (route) => route.fulfill({ status: 404, headers: cors, body: '' })) // not deployed counts as not configured
+    await page.goto(`${base}/t/${T}/settings/overlay`)
+    await text(page, "Payments aren't set up yet.").waitFor()
+    assert.equal(await page.getByRole('button', { name: /Unlock for this Season|Pay with/ }).count(), 0)
+    await context.close()
+  }
+  // --- A failed /configured read: "Couldn't check", a retry that works, no payment button meanwhile.
+  {
+    const { context, page } = await fresh()
+    let fail = true
+    await page.route(/functions\/v1\/pay-esewa\/configured/, (route) => (fail ? route.fulfill({ status: 500, headers: cors, body: '' }) : route.fallback()))
+    await page.goto(`${base}/t/${T}/settings/overlay`)
+    await text(page, "Couldn't check the payment options.").waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Unlock for this Season' }).count(), 0)
+    fail = false
+    await page.getByRole('button', { name: 'Check the payment options again', exact: true }).click()
+    await page.getByRole('button', { name: 'Unlock for this Season', exact: true }).waitFor()
     await context.close()
   }
   // --- Pending, then confirmed: waiting text (polite), then Season 7 text with the link and Edit layout.
