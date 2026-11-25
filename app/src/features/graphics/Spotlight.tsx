@@ -1,8 +1,7 @@
 import { forwardRef, type CSSProperties } from 'react'
-import { platformName } from '../../domain/env'
 import type { ResultData, Side } from '../../domain/graphics'
 import { brandDefaults, inkFor, readable, textColours } from '../../ui/brand'
-import { GoalList, useGoalFit } from './shared'
+import { GoalList, useGoalFit, MadeWith } from './shared'
 import './graphics.css'
 
 /**
@@ -48,7 +47,7 @@ export const Spotlight = forwardRef<HTMLDivElement, { data: ResultData }>(functi
           ))}
         </div>
       )}
-      <p className="graphic-made">Made with {platformName}</p>
+      <MadeWith paid={data.paid} />
     </div>
   )
 })

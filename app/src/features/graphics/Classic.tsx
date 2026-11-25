@@ -1,7 +1,7 @@
 import { forwardRef, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { platformName } from '../../domain/env'
 import type { ResultData, Side } from '../../domain/graphics'
 import { brandDefaults, inkFor, readable, textColours } from '../../ui/brand'
+import { MadeWith } from './shared'
 import './graphics.css'
 
 /**
@@ -67,7 +67,7 @@ export const Classic = forwardRef<HTMLDivElement, { data: ResultData }>(function
           ))}
         </div>
       )}
-      <p className="graphic-made">Made with {platformName}</p>
+      <MadeWith paid={data.paid} />
     </div>
   )
 })

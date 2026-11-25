@@ -118,7 +118,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -3859,6 +3859,23 @@ q "update app.price set amount_paisa = 500000 where product = 'paid_season'" >/d
 for bad in "('paid_season', 0, 'NPR')" "('other', 1, 'NPR')" "('paid_season', 1, 'npr')"; do
   q "insert into app.price (product, amount_paisa, currency) values $bad on conflict do nothing" >/dev/null 2>&1 && fail "price: accepted $bad"
 done
+
+# --- Season tier (Story 8.2, 0053): season_paid answers for members only; no client role writes an entitlement; an Organiser reads only their own Tournaments'.
+q "delete from app.entitlement where season_id = '$SO'" >/dev/null
+tier="$(as $A "select app.season_paid('$SO')")|$(as $B "select app.season_paid('$SO') is null")|$(as $A "select app.season_paid(gen_random_uuid()) is null")"
+[ "$tier" = 'f|t|t' ] || fail "tier: Free Season or a non-member read: $tier"
+out=$(as anon "select app.season_paid('$SO')" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "tier: anon ran season_paid: $out"
+q "insert into app.entitlement (season_id, kind, source) values ('$SO', 'paid_season', 'payment')" >/dev/null
+[ "$(as $A "select app.season_paid('$SO')")|$(as $A "select app.season_paid('$SO2') is null")|$(as $B "select app.season_paid('$SO') is null")" = 't|t|t' ] || fail "tier: Paid Season, another Tournament's Season or a non-member read"
+[ "$(as $A "select count(*) from app.entitlement")|$(as $B "select count(*) from app.entitlement")" = '1|0' ] || fail "tier: an Organiser reads another Tournament's entitlement"
+for who in $A $B $SCA $G1 anon; do
+  for stmt in "insert into app.entitlement (season_id, kind, source) values ('$SO', 'paid_season', 'payment')" "update app.entitlement set source = 'payment'" "delete from app.entitlement"; do
+    out=$(as $who "$stmt" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "tier: $who wrote: $stmt: $out"
+  done
+done
+[ "$(as $SCA "select count(*) from app.entitlement")|$(as $G1 "select count(*) from app.entitlement")" = '0|0' ] || fail "tier: a Scorer device or grant reads an entitlement"
+[ "$(as $SCA "select app.season_paid('$SO') is null")|$(as $G1 "select app.season_paid('$SO') is null")" = 't|t' ] || fail "tier: a Scorer device or grant reads the tier"
+# SO stays Paid for the Layout block below.
 
 # --- Layout (Story 7.5, 0050), through the real command. A is an Organiser of TO, B of another Tournament, SCA is a Scorer phone.
 LAY() { printf '{"layers":{"score_bug":{"x":%s,"y":5,"w":30,"visible":true},"ticker":{"x":5,"y":20,"w":30,"visible":%s},"popup":{"x":60,"y":60,"w":30,"visible":true},"break":{"x":10,"y":10,"w":80,"visible":true},"starting_soon":{"x":10,"y":10,"w":80,"visible":true}}}' "$1" "${2:-true}"; }

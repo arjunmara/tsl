@@ -803,3 +803,7 @@ update app.price set amount_paisa = 1500000, currency = 'NPR', updated_at = now(
 Then write the measured figures into the architecture spine's Deferred section, replacing the "measure at setup" note (that stays until you do). The app shows prices only through `formatPrice` on what `prices()` reads.
 
 `check.sh` asserts both rows readable by anonymous and signed-in users, insert, update and delete refused for both, the seed values, the bad rows refused, and a re-run keeping an edited price.
+
+## Apply 0053_season_paid.sql (Story 8.2)
+
+Apply after 0052 (test first, then live). It adds `app.season_paid(season)`: true or false for an Organiser of the Season's Tournament, null for anyone else. It only asks `app.season_allows(season, 'overlay')`, so a Season with a `paid_season` entitlement is Paid and every other Season is Free. The app reads it to drop the "Made with" mark from a Paid Season's Graphics (old Post-match packs too, the next time they are opened) and to show the tier in Settings. Safe to run twice.

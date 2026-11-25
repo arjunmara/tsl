@@ -1,8 +1,7 @@
 import { forwardRef } from 'react'
-import { platformName } from '../../domain/env'
 import type { ResultData, Side } from '../../domain/graphics'
 import { token } from '../../ui/brand'
-import { GoalList, leader, useGoalFit } from './shared'
+import { GoalList, leader, useGoalFit, MadeWith } from './shared'
 import './graphics.css'
 
 /**
@@ -43,7 +42,7 @@ export const Minimal = forwardRef<HTMLDivElement, { data: ResultData }>(function
           ))}
         </div>
       )}
-      <p className="graphic-made">Made with {platformName}</p>
+      <MadeWith paid={data.paid} />
     </div>
   )
 })

@@ -1,8 +1,7 @@
 import { forwardRef, type CSSProperties } from 'react'
-import { platformName } from '../../domain/env'
 import type { ResultData, Side } from '../../domain/graphics'
 import { brandDefaults, inkFor, textColours } from '../../ui/brand'
-import { GoalList, useGoalFit } from './shared'
+import { GoalList, useGoalFit, MadeWith } from './shared'
 import './graphics.css'
 
 /**
@@ -57,7 +56,7 @@ export const Split = forwardRef<HTMLDivElement, { data: ResultData }>(function S
             ))}
           </div>
         )}
-        <p className="graphic-made">Made with {platformName}</p>
+        <MadeWith paid={data.paid} />
       </div>
     </div>
   )

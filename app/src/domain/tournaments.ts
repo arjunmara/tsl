@@ -80,6 +80,16 @@ export type Sponsor = { id: string; caption: string; logo_path: string; ad_paths
 // The last read per Season, kept on the device (public data only): offline, step 7 shows it.
 const sponsorsKey = (seasonId: string) => `tsl-sponsors:${seasonId}`
 
+/** Whether the Season is on the Paid tier (the server's one decision; members only). Anything unreadable counts as Free, which keeps the mark. */
+export async function seasonPaid(seasonId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.schema('app').rpc('season_paid', { p_season_id: seasonId })
+    return !error && data === true
+  } catch {
+    return false
+  }
+}
+
 /**
  * The Season's Sponsors in their order; an empty list when it has none. Offline, the last read kept on this device; a
  * Season never read here gives { code }. Each row's version becomes its edits' base.

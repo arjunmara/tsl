@@ -1,8 +1,8 @@
 import { forwardRef, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { platformName } from '../../domain/env'
 import type { PlayerData } from '../../domain/graphics'
 import { brandDefaults, darken, inkFor, lighten, mix, readable, textColours, token, type TextColours } from '../../ui/brand'
 import { gradientOf } from './Gradient'
+import { MadeWith } from './shared'
 import './graphics.css'
 
 /** The panel's colour and ink: panel text sits on a fill at least 95% opaque over the cut-out, so it must read on the colour blended 5% with black and with white. */
@@ -92,7 +92,7 @@ export const Player = forwardRef<HTMLDivElement, { data: PlayerData }>(function 
             ))}
           </div>
         )}
-        <p className="graphic-made">Made with {platformName}</p>
+        <MadeWith paid={b.paid} />
       </div>
       {!split && !min && !grad && !spot && <div className="graphic-frame" style={{ borderColor: accent }} />}
     </div>

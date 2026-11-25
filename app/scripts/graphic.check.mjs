@@ -72,10 +72,10 @@ function consoleFor(id, long, kits) {
 
 const browser = await chromium.launch({ channel: 'chrome' })
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
-const READS = new Set(['console_match', 'server_now', 'standings', 'match_sides', 'season_top_scorers', 'takeover_requests', 'scoring_state', 'finish_check'])
+const READS = new Set(['console_match', 'server_now', 'standings', 'match_sides', 'season_top_scorers', 'takeover_requests', 'scoring_state', 'finish_check', 'season_paid'])
 
 /** variant 'full': logo, brand colours, two Sponsors and a venue; 'plain': none of them. A Season in the started state. brand: { primary, secondary, kits } overrides the colours. */
-async function open({ variant = 'full', init = '', long = false, brand = null, list = null, template = 'classic', three = false } = {}) {
+async function open({ variant = 'full', init = '', long = false, brand = null, list = null, template = 'classic', three = false, paid = false } = {}) {
   const mock = { writes: [], commands: [], signed: [], views: [] }
   let tplNow = template, tplVersion = 1
   const season = { id: S, number: 1, status: 'started', setup_step: 7, version: 3, description: '', rules: '', photo_consent: 'Photos may be posted.',
@@ -149,6 +149,7 @@ async function open({ variant = 'full', init = '', long = false, brand = null, l
       else list.awards.push({ id: `a${list.awards.length + 1}000000-0000-4000-8000-000000000000`, award: a.award, player_id: a.player_id, version: 1 })
       return json(route, { ok: true, code: null, message: 'Award saved.', version: row ? row.version : 1 })
     }
+    if (cmd === 'season_paid') return json(route, paid)
     if (cmd === 'console_match') return json(route, consoleFor(a.p_match_id, long, brand?.kits))
     if (READS.has(cmd)) return json(route, [])
     return json(route, { ok: true, code: null, message: 'ok', version: 4 })
@@ -737,6 +738,7 @@ try {
     // QF1 went to a shootout: the server's resolution puts RTM in SF1's home slot.
     const sides = [sd(60, tid(1), tid(2)), sd(61, tid(3), tid(4)), sd(62, tid(1), null), sd(63, null, null)]
     const awards = []
+    const tierList = { teams: T4, slots: [], matches: ko, rows: [], published: true, scorers, squad: sq, awards: [], sides }
     const { page: p, mock } = await open({ list: { teams: T4, slots: [], matches: ko, rows: [], published: true, scorers, squad: sq, awards, sides } })
     await p.goto(`${base}/t/${T}`)
     await p.getByRole('tab', { name: 'Graphics' }).click()
@@ -760,6 +762,19 @@ try {
     assert.deepEqual(br.slots, ['RTM|1 (5)', 'RE8|1 (4)', 'BLU|', 'GRN|', 'RTM|', 'Winner QF2|', 'Winner SF1|', 'Winner SF2|'])
     assert.deepEqual((await audit(p, '.graphic-list')).filter((l) => l.see || l.ratio < l.need), [], 'unreadable list text')
     assert.equal(await p.getByText('Available once the final is played').count(), 1)
+    // Story 8.2: Free, the list thumbnails and the award Graphic carry the mark (24px or more); Paid, none of the page says "Made with" (Season awards included).
+    const marks = (pg, sel) => pg.locator(`.graphics-grid ${sel} .graphic-made`).evaluateAll((l) => l.map((n) => parseFloat(getComputedStyle(n).fontSize)))
+    assert.deepEqual([(await marks(p, '.graphic-list')).length, (await marks(p, '.graphic-player')).length], [2, 1], 'Free: list or award Graphic lacks the mark')
+    assert.ok([...await marks(p, '.graphic-list'), ...await marks(p, '.graphic-player')].every((x) => x >= 24), 'Free: mark under 24px')
+    {
+      const paid = await open({ paid: true, list: tierList })
+      await paid.page.goto(`${base}/t/${T}`)
+      await paid.page.getByRole('tab', { name: 'Graphics' }).click()
+      await done(paid.page, 3)
+      assert.equal(await paid.page.locator('.graphic-list, .graphic-player').count(), 3, 'Paid: Graphics not rendered')
+      assert.ok(!(await paid.page.content()).includes('Made with'), 'Paid: a list or award Graphic says Made with')
+      await paid.page.context().close()
+    }
     // Season awards: the Top Scorer is derived; the other two are picked.
     await p.getByText('Top Scorer: RTM Player 1 (RTM), 5 goals').waitFor()
     assert.equal(await p.getByText('Not chosen yet').count(), 2)
@@ -1048,6 +1063,31 @@ try {
       assert.match(await p.locator('.picker-slide .graphic-classic').first().textContent(), /Blue Eagles/)
       await p.getByRole('button', { name: 'Goal', exact: true }).click()
       await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-player').length === 5)
+      await p.context().close()
+    }
+  }
+
+  // Story 8.2, the tier decides the mark: Free keeps it in every standard Template (full-size, thumbnails and picker previews); Paid prints none, old packs included; captions never carry it.
+  {
+    for (const template of ['classic', 'split', 'minimal', 'gradient', 'spotlight']) {
+      const free = await open({ template })
+      await ready(free.page, 5)
+      assert.ok(await free.page.locator('.graphic-made').count() > 0, `${template}: Free has no mark`)
+      assert.deepEqual(await free.page.locator('.graphic-made').evaluateAll((l) => l.map((n) => [parseFloat(getComputedStyle(n).fontSize) >= 24, getComputedStyle(n).opacity, n.textContent])).then((r) => [...new Set(r.map(String))]), ['true,1,Made with Test Platform'], `${template}: Free mark`)
+      assert.ok(await free.page.locator('.graphic-card .graphic-made').count() > 0 && await free.page.locator('.graphic-card .graphic-player .graphic-made').evaluateAll((l) => l.length > 0 && l.every((n) => parseFloat(getComputedStyle(n).fontSize) >= 24)), `${template}: Free pack thumbnails`)
+      await free.page.context().close()
+      const { page: p } = await open({ template, paid: true })
+      await ready(p, 5)
+      assert.equal(await p.locator('.graphic-card, .graphic-player').count() > 0 && await p.locator('.graphic-made').count(), 0, `${template}: Paid still has the mark`)
+      assert.ok(!(await p.content()).includes('Made with'), `${template}: Paid page says Made with`)
+      assert.ok(!(await alt(p)).includes('Made with'), `${template}: alt has the mark`)
+      await p.context().close()
+    }
+    for (const paid of [false, true]) {
+      const { page: p } = await open({ paid })
+      await p.goto(`${base}/t/${T}/settings/graphics`)
+      await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-classic').length === 5)
+      assert.equal((await p.locator('.picker-slide .graphic-made').count()) > 0, !paid, `picker previews, paid=${paid}`)
       await p.context().close()
     }
   }

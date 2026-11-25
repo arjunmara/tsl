@@ -115,7 +115,7 @@ function Picker({ tournamentId, t, chosen, onChoose }: { tournamentId: string; t
   useEffect(() => {
     let live = true
     void seasonBrand(tournamentId, season.id).then((b) => live && setBrand('code' in b
-      ? { template: t.template, tournament: t.name, logo: t.logoPath ? logoUrl(t.logoPath) : null, primary: t.brandPrimary, secondary: t.brandSecondary, venue: season.answers.venue, sponsors: [] } : b))
+      ? { paid: false, template: t.template, tournament: t.name, logo: t.logoPath ? logoUrl(t.logoPath) : null, primary: t.brandPrimary, secondary: t.brandSecondary, venue: season.answers.venue, sponsors: [] } : b))
     return () => {
       live = false
     }

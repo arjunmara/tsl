@@ -120,6 +120,22 @@ try {
     assert.ok(!(await page.content()).includes(KEY), 'the key is on an unpaid page')
     await context.close()
   }
+  // --- Settings → Plan (Story 8.2): a gold "Paid" pill or a "Free tier" pill, and in words what the tier includes.
+  for (const paid of [true, false]) {
+    const { context, mock, page } = await fresh()
+    mock.link = { key: KEY, paid }
+    await page.goto(`${base}/t/${T}/settings`)
+    await page.getByRole('button', { name: 'Open the plan', exact: true }).click()
+    await page.waitForURL((u) => u.pathname === `/t/${T}/settings/plan`)
+    const pill = page.locator('.ui-pill')
+    await pill.waitFor()
+    assert.equal(await pill.textContent(), paid ? 'Paid' : 'Free tier')
+    assert.ok((await pill.getAttribute('class')).includes(paid ? 'ui-pill-done' : 'ui-pill-pending'))
+    await page.getByText(paid ? /no "Made with" mark/ : /everything except the Overlay.*"Made with" mark/).waitFor()
+    await page.getByText('All 5 graphics templates are available on both tiers.').waitFor()
+    assert.ok(!(await page.content()).includes(KEY), 'the key is on the Plan page')
+    await context.close()
+  }
   // --- The Overlay page: signed out (outside the session guard), transparent before data, nothing for an empty state or no Match.
   {
     const { context, mock, page } = await fresh({ signedIn: false })
