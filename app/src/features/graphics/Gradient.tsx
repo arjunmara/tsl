@@ -1,7 +1,7 @@
 import { forwardRef, type CSSProperties } from 'react'
 import { platformName } from '../../domain/env'
 import type { ResultData, Side } from '../../domain/graphics'
-import { brandDefaults, contrast, darken, inkFor, textColours, type TextColours } from '../setup/brand'
+import { brandDefaults, contrast, darken, inkFor, textColours, type TextColours } from '../../ui/brand'
 import { GoalList, useGoalFit } from './shared'
 import './graphics.css'
 

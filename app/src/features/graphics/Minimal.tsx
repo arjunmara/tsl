@@ -1,7 +1,7 @@
 import { forwardRef } from 'react'
 import { platformName } from '../../domain/env'
 import type { ResultData, Side } from '../../domain/graphics'
-import { token } from '../setup/brand'
+import { token } from '../../ui/brand'
 import { GoalList, leader, useGoalFit } from './shared'
 import './graphics.css'
 

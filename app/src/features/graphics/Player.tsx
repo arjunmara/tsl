@@ -1,7 +1,7 @@
 import { forwardRef, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { platformName } from '../../domain/env'
 import type { PlayerData } from '../../domain/graphics'
-import { brandDefaults, darken, inkFor, lighten, mix, readable, textColours, token, type TextColours } from '../setup/brand'
+import { brandDefaults, darken, inkFor, lighten, mix, readable, textColours, token, type TextColours } from '../../ui/brand'
 import { gradientOf } from './Gradient'
 import './graphics.css'
 

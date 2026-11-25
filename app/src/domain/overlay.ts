@@ -4,6 +4,9 @@ import { supabase } from './supabase'
 export type OverlayState = {
   match?: {
     id: string
+    status?: string
+    periods?: number
+    rules?: { foul_warning: number | null; timeouts_per_period: number | null; power_play_minutes: number | null }
     home: { code: string; kit: string | null }
     away: { code: string; kit: string | null }
     score: { home: number; away: number }
@@ -12,11 +15,15 @@ export type OverlayState = {
     fouls: { home: number; away: number }
     timeouts: { home: number; away: number }
   } | null
+  power_play?: { short: 'home' | 'away'; period: number; start_ms: number; end_ms: number } | null
   scene?: string | null
   next_fixture?: { home: string; away: string; kickoff_at: string | null } | null
   branding?: { primary: string; secondary: string; logo_path: string | null; template: string }
   sponsor?: { name: string; logo_path: string } | null
 }
+
+/** The public URL of a Tournament logo in the tournament-assets bucket (the same bucket and URL as domain/tournaments, which the Overlay may not import). */
+export const logoUrl = (path: string) => supabase.storage.from('tournament-assets').getPublicUrl(path).data.publicUrl
 
 /** An Organiser's Overlay link for the Tournament's latest Season: the key and whether the Season is Paid. */
 export async function overlayLink(tournamentId: string): Promise<{ key: string; paid: boolean } | 'missing' | 'offline'> {

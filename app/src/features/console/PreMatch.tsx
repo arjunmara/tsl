@@ -1,7 +1,7 @@
 import { lineupReason, type Console, type ConsoleTeam } from '../../domain/console'
 import { KitDot } from '../../ui/KitDot'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
-import { contrast, textColours } from '../setup/brand'
+import { contrast, textColours } from '../../ui/brand'
 
 /** The two kits look alike at this contrast ratio or less (WCAG relative luminance). */
 export const KIT_CLASH = 1.5

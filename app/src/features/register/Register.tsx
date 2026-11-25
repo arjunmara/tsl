@@ -16,7 +16,7 @@ import { Problem } from '../auth/Screen'
 import { Turnstile } from '../auth/Turnstile'
 import { teamStatusLabel } from '../home/Teams'
 import { SaveStatusBar } from '../save-status/SaveStatusBar'
-import { token } from '../setup/brand'
+import { token } from '../../ui/brand'
 import { ColourField } from '../setup/Setup'
 import { ClosedSquad, Squad } from './Squad'
 

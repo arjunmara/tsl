@@ -3724,7 +3724,7 @@ done
 # No paid_season row: state is {}. The founder's grant fills it, broadcasts it and shows in the Activity log. Direct writes as postgres stand in for the commands (the 4.x checks above cover those).
 TO=a0460000-0000-4000-8000-000000000001 SO=a0460000-0000-4000-8000-000000000002 SO2=a0460000-0000-4000-8000-000000000003
 OA=a0460000-0000-4000-8000-0000000000a1 OB=a0460000-0000-4000-8000-0000000000a2 OC=a0460000-0000-4000-8000-0000000000a3
-OM1=a0460000-0000-4000-8000-0000000000b1 OM2=a0460000-0000-4000-8000-0000000000b2 OM3=a0460000-0000-4000-8000-0000000000b3 OSP=a0460000-0000-4000-8000-0000000000c1
+OM1=a0460000-0000-4000-8000-0000000000b1 OM2=a0460000-0000-4000-8000-0000000000b2 OM3=a0460000-0000-4000-8000-0000000000b3 OSP=a0460000-0000-4000-8000-0000000000c1 OR1=a0470000-0000-4000-8000-0000000000d1 OR2=a0470000-0000-4000-8000-0000000000d2 OR3=a0470000-0000-4000-8000-0000000000d3
 q "insert into app.tournament (id, name) values ('$TO', 'Overlay Cup');
    insert into app.organiser_membership (tournament_id, user_id) values ('$TO', '$A');
    insert into app.season (id, tournament_id, number, status, starters, max_bench, periods, period_minutes, extra_time) values ('$SO', '$TO', 1, 'started', 2, 2, 2, 20, false);
@@ -3753,7 +3753,7 @@ q "insert into app.entitlement (season_id, kind, source) select s.id, 'paid_seas
 [ "$(q "select tournament_id from app.entitlement where season_id = '$SO'")" = $TO ] || fail "overlay: entitlement tournament not set from the Season"
 [ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state from app.overlay_state where tournament_id='$TO')) k")" = 'branding,layout,match,next_fixture,power_play,scene,sponsor' ] \
   || fail "overlay: state keys: $(ovs)"
-[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state->'match' from app.overlay_state where tournament_id='$TO')) k")" = 'away,clock,fouls,home,id,period,score,timeouts' ] \
+[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state->'match' from app.overlay_state where tournament_id='$TO')) k")" = 'away,clock,fouls,home,id,period,periods,rules,score,status,timeouts' ] \
   || fail "overlay: match keys"
 [ "$(q "select concat_ws('|', state#>>'{match,home,code}', state#>>'{match,home,kit}', state#>>'{match,away,code}', state#>>'{match,score,home}', state#>>'{match,score,away}',
    state#>>'{match,period}', state#>>'{match,clock,running}', state#>>'{match,clock,elapsed_ms}', state#>>'{match,clock,anchor_at}', state#>>'{next_fixture,home}', state#>>'{next_fixture,away}',
@@ -3773,6 +3773,33 @@ q "insert into app.match_event (id, tournament_id, season_id, match_id, kind, pe
      (gen_random_uuid(), '$TO', '$SO', '$OM1', 'foul', 1, 5, now(), '$OA', now()), (gen_random_uuid(), '$TO', '$SO', '$OM1', 'foul', 2, 6, now(), '$OA', null),
      (gen_random_uuid(), '$TO', '$SO', '$OM1', 'foul', 1, 7, now(), '$OB', null), (gen_random_uuid(), '$TO', '$SO', '$OM1', 'timeout', 1, 8, now(), '$OB', null)" >/dev/null
 [ "$(q "select (state#>'{match,fouls}')::text || (state#>'{match,timeouts}')::text from app.overlay_state where tournament_id='$TO'")" = '{"away": 1, "home": 2}{"away": 1, "home": 0}' ] || fail "overlay: fouls and timeouts: $(ovs)"
+# Story 7.2 (0047): status and rules ride on the match; a Format without rules has them all null and no power play, even after a red card.
+pp() { q "select coalesce(state->'power_play', 'null'::jsonb) from app.overlay_state where tournament_id='$TO'"; }
+[ "$(q "select concat_ws('|', state#>>'{match,status}', state#>>'{match,periods}', coalesce(state#>>'{match,rules,foul_warning}', 'n'), coalesce(state#>>'{match,rules,timeouts_per_period}', 'n'),
+   coalesce(state#>>'{match,rules,power_play_minutes}', 'n')) from app.overlay_state where tournament_id='$TO'")" = 'live|2|n|n|n' ] || fail "overlay: status or empty rules: $(ovs)"
+q "insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, card, clock_ms) values
+   ('$OR1', '$TO', '$SO', '$OM1', 'card', 2, 3, now(), '$OB', 'red', 180000)" >/dev/null
+[ "$(pp)" = null ] || fail "overlay: power play without a rule: $(pp)"
+q "update app.season set foul_warning = 5, timeouts_per_period = 1, power_play_minutes = 2 where id = '$SO'" >/dev/null
+# A red card with no clock_ms has no known start: no power play.
+q "update app.match_event set clock_ms = null where id = '$OR1'" >/dev/null
+[ "$(pp)" = null ] || fail "overlay: power play from a red with no clock_ms: $(pp)"
+q "update app.match_event set clock_ms = 180000 where id = '$OR1'" >/dev/null
+[ "$(q "select (state#>'{match,rules}')::text from app.overlay_state where tournament_id='$TO'")" = '{"foul_warning": 5, "power_play_minutes": 2, "timeouts_per_period": 1}' ] || fail "overlay: rules: $(ovs)"
+[ "$(pp)" = '{"short": "away", "end_ms": 300000, "period": 2, "start_ms": 180000}' ] || fail "overlay: red card power play: $(pp)"
+q "insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, clock_ms) values
+   ('$OR2', '$TO', '$SO', '$OM1', 'goal', 2, 4, now(), '$OA', 240000)" >/dev/null
+[ "$(pp)" = null ] || fail "overlay: opponent goal did not end the power play: $(pp)"
+q "update app.match_event set deleted_at = now() where id = '$OR2'" >/dev/null
+[ "$(pp)" != null ] || fail "overlay: deleting the goal should bring the power play back"
+# A same-period opponent goal with no clock_ms counts as later and ends it.
+q "insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id) values
+   ('$OR3', '$TO', '$SO', '$OM1', 'goal', 2, 5, now(), '$OA')" >/dev/null
+[ "$(pp)" = null ] || fail "overlay: opponent goal with no clock_ms did not end the power play: $(pp)"
+q "update app.match_event set deleted_at = now() where id = '$OR3'" >/dev/null
+q "update app.match_event set deleted_at = now() where id = '$OR1'" >/dev/null
+[ "$(pp)" = null ] || fail "overlay: deleting the card left a power play: $(pp)"
+q "update app.season set foul_warning = null, timeouts_per_period = null, power_play_minutes = null where id = '$SO'" >/dev/null
 # Scene override and the Sponsor pop-up; the link (key) never changes.
 k=$(ovk)
 q "insert into app.sponsor (id, tournament_id, season_id, logo_path, caption) values ('$OSP', '$TO', '$SO', '$TO/logo.png', 'Big Sponsor');

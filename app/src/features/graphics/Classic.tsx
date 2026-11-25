@@ -1,7 +1,7 @@
 import { forwardRef, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { platformName } from '../../domain/env'
 import type { ResultData, Side } from '../../domain/graphics'
-import { brandDefaults, inkFor, readable, textColours } from '../setup/brand'
+import { brandDefaults, inkFor, readable, textColours } from '../../ui/brand'
 import './graphics.css'
 
 /**

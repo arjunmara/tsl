@@ -1,4 +1,4 @@
-// Story 7.1 overlay check: Settings -> Overlay (paid and unpaid) and the public /overlay/:key page in real Chrome.
+// Story 7.1 + 7.2 overlay check: Settings -> Overlay (paid and unpaid) and the public /overlay/:key page in real Chrome.
 // Supabase is mocked by route interception (rest) and routeWebSocket (the Broadcast channel). The app is built with a fake
 // Supabase URL into node_modules/.overlay-dist. `npm run check:overlay`. Needs Google Chrome.
 import assert from 'node:assert/strict'
@@ -28,9 +28,15 @@ function session() {
 const tournament = { id: T, name: 'Gulmi Cup', brand_primary: '#0a1a3f', brand_secondary: '#f58220', logo_path: null, version: 1,
   season: [{ id: `${T.slice(0, -1)}9`, number: 1, status: 'started', setup_step: 7, version: 1 }] }
 
-const match = (home, away, clock) => ({ match: { id: 'm1', home: { code: 'OVA', kit: '#ff0000' }, away: { code: 'OVB', kit: '#0000ff' }, score: { home, away },
-  clock, period: clock.period, fouls: { home: 0, away: 0 }, timeouts: { home: 0, away: 0 } }, scene: null, next_fixture: null, power_play: null, layout: null,
-  branding: { primary: '#0a1a3f', secondary: '#f58220', logo_path: null, template: 'classic' }, sponsor: null })
+const noRules = { foul_warning: null, timeouts_per_period: null, power_play_minutes: null }
+const futsal = { foul_warning: 5, timeouts_per_period: 1, power_play_minutes: 2 }
+const match = (home, away, clock, x = {}) => ({ match: { id: 'm1', status: 'live', periods: 2, rules: noRules, home: { code: 'OVA', kit: '#ff0000' }, away: { code: 'OVB', kit: '#0000ff' },
+  score: { home, away }, clock, period: clock.period, fouls: { home: 0, away: 0 }, timeouts: { home: 0, away: 0 }, ...x.match }, scene: null, next_fixture: null,
+  power_play: x.power_play ?? null, layout: null, branding: { primary: '#0a1a3f', secondary: '#f58220', logo_path: null, template: 'classic', ...x.branding }, sponsor: null })
+
+const lum = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0)
+const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+const rgb = (s) => s.match(/\d+/g).slice(0, 3).map(Number)
 
 const browser = await chromium.launch({ channel: 'chrome' })
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
@@ -129,21 +135,20 @@ try {
     // --- Data arrives: a plain score line, clock from its anchor on the server's time.
     const anchor = new Date(Date.now() - 1000).toISOString()
     mock.push(match(1, 0, { running: true, anchor_at: anchor, elapsed_ms: 64000, period: 1 }))
-    const line = page.locator('#root > div')
-    await until(page, async () => /OVA 1 - 0 OVB/.test((await line.textContent().catch(() => '')) ?? ''), 'score line')
+    const line = page.locator('[data-bug]')
+    await until(page, async () => /^OVA1-0OVB/.test((await line.textContent().catch(() => '')) ?? ''), 'score bug')
     const first = await line.textContent()
-    assert.match(first, /^OVA 1 - 0 OVB · 01:0[4-9] · 1st$/, first)
-    assert.ok(parseFloat(await line.evaluate((e) => getComputedStyle(e).fontSize)) >= 32, 'text under 32px')
+    assert.match(first, /^OVA1-0OVB01:0[4-9]1stLIVE$/, first)
     assert.equal(await page.locator('a, button, nav, [role=alert], .save-bar').count(), 0, 'chrome on the Overlay')
     // --- A Broadcast replaces the state.
     mock.push(match(2, 0, { running: true, anchor_at: anchor, elapsed_ms: 64000, period: 1 }))
-    await until(page, async () => /OVA 2 - 0 OVB/.test(await line.textContent()), 'broadcast update')
+    await until(page, async () => /^OVA2-0OVB/.test(await line.textContent()), 'broadcast update')
     // --- Offline: the last score stays, the clock keeps running, no error appears.
     mock.down = true
     const before = await line.textContent()
     await page.waitForTimeout(2300)
     const after = await line.textContent()
-    assert.match(after, /OVA 2 - 0 OVB/)
+    assert.match(after, /^OVA2-0OVB/)
     assert.notEqual(after, before, 'the clock stopped while offline')
     assert.equal(await page.locator('[role=alert]').count(), 0)
     assert.ok(!/error|offline|signal/i.test(await page.locator('body').innerText()), 'an error on stream')
@@ -152,17 +157,63 @@ try {
     await until(page, async () => (await page.locator('#root *').count()) === 0, 'nothing without a Match')
     await context.close()
   }
+  // --- Story 7.2: the score bug's futsal layers, power play, contrast and sizes.
+  {
+    const { context, mock, page } = await fresh({ signedIn: false })
+    mock.state = match(0, 0, { running: false, anchor_at: null, elapsed_ms: 0, period: 0 }, { match: { status: 'scheduled' } })
+    await page.goto(`${base}/overlay/${KEY}`)
+    const bug = page.locator('[data-bug]')
+    const text = async () => ((await bug.textContent().catch(() => '')) ?? '')
+    const show = async (s, until_) => { mock.push(s); await until(page, until_, 'state shown') }
+    await until(page, async () => (await text()) !== '', 'first state')
+    // Before kick-off: codes, 0-0, no period, no LIVE.
+    assert.equal(await text(), 'OVA0-0OVB00:00')
+    const now = () => new Date().toISOString()
+    // Futsal rules: fouls with "Limit" at the warning, timeouts; and with no rules neither layer.
+    await show(match(1, 0, { running: false, anchor_at: null, elapsed_ms: 60000, period: 1 }, { match: { rules: futsal, fouls: { home: 5, away: 2 }, timeouts: { home: 0, away: 1 } } }),
+      async () => /Fouls/.test(await text()))
+    assert.equal(await page.locator('[data-layers]').textContent(), 'Fouls OVA 5 Limit · OVB 2Timeouts OVA 0 · OVB 1', 'layers')
+    assert.ok(!/Power play/.test(await text()))
+    await show(match(1, 0, { running: false, anchor_at: null, elapsed_ms: 60000, period: 1 }, { match: { fouls: { home: 5, away: 2 } } }), async () => (await page.locator('[data-layers]').count()) === 0)
+    // Power play: a red for away at 3:00, 2 minutes: counts down, then disappears; an earlier goal-ended one (null) shows nothing.
+    const pp = { short: 'away', period: 1, start_ms: 180000, end_ms: 300000 }
+    await show(match(0, 0, { running: true, anchor_at: now(), elapsed_ms: 297000, period: 1 }, { match: { rules: futsal }, power_play: pp }), async () => /Power play OVB 0:0[1-3]/.test(await text()))
+    await until(page, async () => !/Power play/.test(await text()), 'power play counts down to 0 and goes')
+    await show(match(0, 0, { running: true, anchor_at: now(), elapsed_ms: 200000, period: 1 }, { match: { rules: futsal }, power_play: pp }), async () => /Power play OVB 1:/.test(await text()))
+    await show(match(1, 0, { running: true, anchor_at: now(), elapsed_ms: 240000, period: 1 }, { match: { rules: futsal }, power_play: null }), async () => !/Power play/.test(await text()))
+    // Contrast: pale brand primary and pale kits still give 4.5:1 on every text layer.
+    await show(match(0, 0, { running: true, anchor_at: now(), elapsed_ms: 1000, period: 1 }, { match: { rules: futsal, home: { code: 'OVA', kit: '#ffffcc' }, away: { code: 'OVB', kit: '#202020' } },
+      branding: { primary: '#ffff99' } }), async () => /OVA/.test(await text()) && (await bug.evaluate((e) => getComputedStyle(e.firstChild).backgroundColor)) !== 'rgb(10, 26, 63)')
+    const worst = async () => page.evaluate(() => {
+      const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)') return c } return 'rgb(0, 0, 0)' }
+      return [...document.querySelectorAll('[data-bug] span')].filter((e) => e.textContent.trim()).map((e) => [e.textContent, getComputedStyle(e).color, bgOf(e)])
+    })
+    for (const [what, fg, bg] of await worst()) assert.ok(ratio(rgb(fg), rgb(bg)) >= 4.5, `contrast of "${what}": ${fg} on ${bg}`)
+    // 720p: everything inside the viewport and nothing overlapping; 1080p: text at least 32px.
+    await show(match(2, 3, { running: true, anchor_at: now(), elapsed_ms: 1000, period: 3 }, { match: { rules: futsal, periods: 2, fouls: { home: 5, away: 5 } }, power_play: { short: 'home', period: 3, start_ms: 0, end_ms: 120000 } }),
+      async () => /ET1/.test(await text()) && /Power play/.test(await text()))
+    for (const [w, h] of [[1280, 720], [1920, 1080]]) {
+      await page.setViewportSize({ width: w, height: h })
+      const boxes = await page.evaluate(() => [...document.querySelectorAll('[data-bug] > div:first-child > *, [data-layers] > *')].map((e) => {
+        const r = e.getBoundingClientRect(); return { t: e.textContent, x: r.x, y: r.y, r: r.right, b: r.bottom, f: parseFloat(getComputedStyle(e).fontSize) }
+      }))
+      for (const x of boxes) assert.ok(x.x >= 0 && x.y >= 0 && x.r <= w && x.b <= h, `${x.t} outside ${w}x${h}`)
+      for (const [i, a] of boxes.entries()) for (const c of boxes.slice(i + 1)) assert.ok(a.r <= c.x + 0.5 || c.r <= a.x + 0.5 || a.b <= c.y + 0.5 || c.b <= a.y + 0.5, `${a.t} overlaps ${c.t} at ${w}x${h}`)
+      if (h === 1080) for (const x of boxes) if (x.t) assert.ok(x.f >= 32, `${x.t} is ${x.f}px at 1080p`)
+    }
+    await context.close()
+  }
   // --- Reconnect: a new subscription reads the state again.
   {
     const { context, mock, page } = await fresh({ signedIn: false })
     mock.state = match(3, 1, { running: false, anchor_at: null, elapsed_ms: 125000, period: 2 })
     await page.goto(`${base}/overlay/${KEY}`)
-    const line = page.locator('#root > div')
-    await until(page, async () => (await line.textContent().catch(() => '')) === 'OVA 3 - 1 OVB · 02:05 · 2nd', 'first read')
+    const line = page.locator('[data-bug]')
+    await until(page, async () => (await line.textContent().catch(() => '')) === 'OVA3-1OVB02:052ndLIVE', 'first read')
     const reads = mock.reads
     mock.state = match(4, 1, { running: false, anchor_at: null, elapsed_ms: 130000, period: 2 })
     for (const ws of mock.sockets) ws.close()
-    await until(page, async () => mock.reads > reads && (await line.textContent()) === 'OVA 4 - 1 OVB · 02:10 · 2nd', 'catch-up after reconnect', 20000)
+    await until(page, async () => mock.reads > reads && (await line.textContent()) === 'OVA4-1OVB02:102ndLIVE', 'catch-up after reconnect', 20000)
     await context.close()
   }
   console.log('ok')

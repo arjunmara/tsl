@@ -1,7 +1,7 @@
 import { forwardRef, type CSSProperties } from 'react'
 import { platformName } from '../../domain/env'
 import type { ListData } from '../../domain/listGraphics'
-import { brandDefaults, inkFor, readable, textColours, token } from '../setup/brand'
+import { brandDefaults, inkFor, readable, textColours, token } from '../../ui/brand'
 import { gradientOf } from './Gradient'
 import './graphics.css'
 

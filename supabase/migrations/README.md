@@ -745,3 +745,9 @@ where t.name = 'Tamghas Super League' and s.number = 1;
    The Overlay state fills at once. Settings → Overlay then shows "Copy Overlay link". To take it away, `delete from app.entitlement where season_id = ...`.
 
 `check.sh` stubs `realtime.send` into a table and asserts the topic and payload of each broadcast, the unpaid state `{}`, the exact state keys, goal, foul, timeout, scene, Sponsor, branding and On-air changes, the latest-Season gate, a failing broadcast not blocking a change, and that anon and another Tournament's Organiser can read or write neither table.
+
+## Apply 0047_score_bug_state.sql (Story 7.2)
+
+Apply after 0046 and before the app deploy that has the score bug (test first, then live). It re-creates `app.overlay_refresh` so the Overlay state's `match` also carries `status`, `periods` and the Season's futsal `rules` (`foul_warning`, `timeouts_per_period`, `power_play_minutes`; null where the Format does not use them), and the top-level `power_play` is filled: the latest red card of the On-air Match while the Format has a power play and the other Team has not scored since. Paste the file into the SQL Editor as `postgres` and run it; running it again changes nothing. The state refreshes on the next change to the Match (or run `select app.overlay_refresh(id) from app.tournament;`).
+
+`check.sh` asserts the new keys, a Format without rules (all null, no power play), a red card starting the power play, an opponent goal ending it, and deleting the card clearing it.
