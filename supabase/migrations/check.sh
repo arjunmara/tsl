@@ -118,7 +118,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -3982,6 +3982,90 @@ q "update app.live_state set on_air_match_id = null where tournament_id = '$TO'"
 [ "$(q "select state ? 'branding' from app.overlay_state where tournament_id='$TO'")" = t ] || fail "overlay: paid latest Season, nothing on air"
 q "insert into app.season (id, tournament_id, number, status) values ('$SO2', '$TO', 3, 'setup')" >/dev/null
 [ "$(ovs)" = '{}' ] || fail "overlay: a new unpaid Season did not empty the state: $(ovs)"
+
+# --- Payments (Story 8.3, 0054). A organises TO, B does not. SO2 (Season 3) and SO3 (Season 4) are unpaid. svc runs as the service role, as the Edge Function does.
+SO3=a0540000-0000-4000-8000-000000000003 P1=a0540000-0000-4000-8000-0000000000a1 P2=a0540000-0000-4000-8000-0000000000a2 P3=a0540000-0000-4000-8000-0000000000a3
+P4=a0540000-0000-4000-8000-0000000000a4 P5=a0540000-0000-4000-8000-0000000000a5 P6=a0540000-0000-4000-8000-0000000000a6 P7=a0540000-0000-4000-8000-0000000000a7
+P8=a0540000-0000-4000-8000-0000000000a8 P9=a0540000-0000-4000-8000-0000000000a9 P10=a0540000-0000-4000-8000-0000000000aa
+sp() { tc "$1" "start_payment('$(cmd "$2")', '$3', '${4:-paid_season}', '${5:-esewa}', '$6')"; }
+svc() { psql <<<"begin; set local role service_role; $1; commit;"; }
+pst() { q "select status from app.payment where id = '$1'"; }
+ents() { q "select count(*) from app.entitlement where season_id = '$1'"; }
+palog() { q "select count(*) from app.activity_log where tournament_id = '$TO' and table_name in ('payment', 'entitlement')"; }
+# Start: the amount is the price's, a repeat tap gives the same row, no argument carries an amount, a bad product or provider and a non-member are refused.
+[ "$(sp $A 54001 $SO2 paid_season esewa $P1)" = ok ] || fail "payment: start refused"
+[ "$(q "select status || ' ' || amount_paisa || ' ' || currency || ' ' || provider || ' ' || version from app.payment where id = '$P1'")" = 'pending 500000 NPR esewa 1' ] || fail "payment: row not from the price"
+[ "$(q "select pg_get_function_arguments('app.start_payment(uuid,uuid,text,text,uuid)'::regprocedure) ~* 'amount|currency|price'")" = f ] || fail "payment: start_payment takes an amount"
+[ "$(as $A "select app.start_payment('$(cmd 54002)', '$SO2', 'paid_season', 'esewa', '$P2')->>'payment_id'")|$(q "select count(*) from app.payment where season_id = '$SO2'")" = "$P1|1" ] \
+  || fail "payment: a repeat tap made a second row"
+[ "$(sp $A 54003 $SO2 custom_template esewa $P2)|$(sp $A 54004 $SO2 paid_season stripe $P2)|$(sp $B 54005 $SO2 paid_season esewa $P2)" = 'payment_invalid|payment_invalid|not_authorized' ] \
+  || fail "payment: bad product, provider or non-member"
+out=$(as anon "select app.start_payment('$(cmd 54006)', '$SO2', 'paid_season', 'esewa', '$P2')" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "payment: anon started one: $out"
+[ "$(q "select count(*) from app.payment")" = 1 ] || fail "payment: a refused start wrote a row"
+# A pending payment older than 30 minutes is not reused.
+q "update app.payment set created_at = now() - interval '31 minutes' where id = '$P1'" >/dev/null
+[ "$(sp $A 54007 $SO2 paid_season esewa $P2)|$(pst $P2)" = 'ok|pending' ] || fail "payment: old pending reused"
+q "delete from app.payment where id = '$P2'; update app.payment set created_at = now() where id = '$P1'" >/dev/null
+# Wrong provider, amount, currency or a reused reference: failed, no entitlement.
+svc "select app.payment_confirmed('$P1', 'khalti', 'X1', 500000, 'NPR')" >/dev/null
+[ "$(pst $P1)|$(ents $SO2)" = 'failed|0' ] || fail "payment: wrong provider confirmed"
+[ "$(sp $A 54008 $SO2 paid_season esewa $P3)" = ok ] || fail "payment: start after a failed one"
+svc "select app.payment_confirmed('$P3', 'esewa', 'X2', 400000, 'NPR')" >/dev/null
+[ "$(pst $P3)|$(ents $SO2)" = 'failed|0' ] || fail "payment: wrong amount confirmed"
+[ "$(sp $A 54009 $SO2 paid_season esewa $P4)" = ok ] || fail "payment: start 4"
+svc "select app.payment_confirmed('$P4', 'esewa', 'X3', 500000, 'USD')" >/dev/null
+[ "$(pst $P4)|$(ents $SO2)" = 'failed|0' ] || fail "payment: wrong currency confirmed"
+[ "$(q "select reason from app.activity_log where table_name = 'payment' and row_id = '$P4' and op = 'update'")" = 'Provider answer did not match the payment' ] || fail "payment: failure reason not logged"
+# Pending stays pending until the provider answers; the Overlay is still empty.
+[ "$(sp $A 54010 $SO2 paid_season esewa $P5)" = ok ] || fail "payment: start 5"
+[ "$(pst $P5)|$(ovs)" = 'pending|{}' ] || fail "payment: pending changed the state: $(ovs)"
+# Confirmed: entitlement from the payment, Overlay state filled, Activity log says "Payment".
+[ "$(svc "select app.payment_confirmed('$P5', 'esewa', 'REF-1', 500000, 'NPR')->>'status'")" = confirmed ] || fail "payment: not confirmed"
+[ "$(pst $P5)|$(ents $SO2)|$(q "select source from app.entitlement where season_id = '$SO2'")|$(q "select provider_ref from app.payment where id = '$P5'")" = 'confirmed|1|payment|REF-1' ] || fail "payment: confirmed row"
+[ "$(q "select state ? 'branding' from app.overlay_state where tournament_id = '$TO'")" = t ] || fail "payment: Overlay state not filled"
+[ "$(as $A "select string_agg(distinct who, ',') from app.activity_view where tournament_id = '$TO' and ((table_name = 'payment' and op = 'update' and row_id = '$P5') or (table_name = 'entitlement' and season_id = '$SO2'))")" = Payment ] || fail "payment: Activity log does not say Payment"
+# Replay: the same reference changes nothing; another reference on a confirmed payment changes nothing.
+n=$(palog); v=$(q "select version from app.payment where id = '$P5'")
+[ "$(svc "select app.payment_confirmed('$P5', 'esewa', 'REF-1', 500000, 'NPR')->>'code'")" = replay ] || fail "payment: replay not recognised"
+[ "$(svc "select app.payment_confirmed('$P5', 'esewa', 'REF-2', 500000, 'NPR')->>'code'")" = not_pending ] || fail "payment: second ref accepted"
+svc "select app.payment_failed('$P5', 'late')" >/dev/null
+[ "$(palog)|$(q "select version from app.payment where id = '$P5'")|$(pst $P5)|$(ents $SO2)" = "$n|$v|confirmed|1" ] || fail "payment: replay wrote something"
+# Already Paid: refused, no row.
+[ "$(sp $A 54011 $SO2 paid_season esewa $P6)|$(q "select count(*) from app.payment where id = '$P6'")" = 'already_paid|0' ] || fail "payment: already_paid"
+# A changed price applies to the next payment; a reference another payment holds fails the new one.
+q "insert into app.season (id, tournament_id, number, status) values ('$SO3', '$TO', 4, 'setup')" >/dev/null
+q "update app.price set amount_paisa = 600000 where product = 'paid_season'" >/dev/null
+[ "$(sp $A 54012 $SO3 paid_season esewa $P7)|$(q "select amount_paisa from app.payment where id = '$P7'")" = 'ok|600000' ] || fail "payment: price change not used"
+svc "select app.payment_confirmed('$P7', 'esewa', 'REF-1', 600000, 'NPR')" >/dev/null
+[ "$(pst $P7)|$(ents $SO3)" = 'failed|0' ] || fail "payment: a reused reference confirmed"
+q "update app.price set amount_paisa = 500000 where product = 'paid_season'" >/dev/null
+# payment_failed: pending only.
+[ "$(sp $A 54013 $SO3 paid_season esewa $P8)" = ok ] || fail "payment: start 8"
+# Another provider's pending payment is not reused; the same provider's is.
+[ "$(as $A "select app.start_payment('$(cmd 54014)', '$SO3', 'paid_season', 'khalti', '$P9')->>'payment_id'")" = "$P9" ] || fail "payment: another provider's pending row reused"
+[ "$(svc "select app.payment_failed('$P8', 'CANCELED')->>'status'")|$(pst $P8)|$(ents $SO3)" = 'failed|failed|0' ] || fail "payment: payment_failed"
+[ "$(q "select reason from app.activity_log where table_name = 'payment' and row_id = '$P8' and op = 'update'")" = CANCELED ] || fail "payment: cancel reason not logged"
+# A late correct answer for a failed payment writes nothing.
+svc "select app.payment_confirmed('$P8', 'esewa', 'REF-9', 400000, 'NPR')" >/dev/null
+[ "$(pst $P8)|$(ents $SO3)" = 'failed|0' ] || fail "payment: a failed payment confirmed with a wrong amount"
+# An exact later answer revives a failed payment (money was taken): entitlement and confirmed.
+svc "select app.payment_confirmed('$P8', 'esewa', 'REF-9', 500000, 'NPR')" >/dev/null
+[ "$(pst $P8)|$(ents $SO3)" = 'confirmed|1' ] || fail "payment: a failed payment not revived by an exact answer"
+# Leak: no client role runs the confirmed path or writes a payment; another Tournament reads none.
+for who in anon $A $B; do
+  out=$(as $who "select app.payment_confirmed('$P8', 'esewa', 'REF-9', 500000, 'NPR')" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "payment leak: $who ran payment_confirmed: $out"
+  out=$(as $who "select app.payment_failed('$P8', 'x')" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "payment leak: $who ran payment_failed: $out"
+  for stmt in "insert into app.payment (id, tournament_id, season_id, product, amount_paisa, currency, provider) values (gen_random_uuid(), '$TO', '$SO3', 'paid_season', 1, 'NPR', 'esewa')" "update app.payment set status = 'confirmed'" "delete from app.payment"; do
+    out=$(as $who "$stmt" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "payment leak: $who wrote: $stmt: $out"
+  done
+done
+out=$(as anon "select count(*) from app.payment" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "payment leak: anon read payments: $out"
+[ "$(as $B "select count(*) from app.payment")|$(as $A "select count(*) >= 5 from app.payment")" = '0|t' ] || fail "payment leak: another Tournament reads payments"
+[ "$(as $SCA "select count(*) from app.payment")|$(as $G1 "select count(*) from app.payment")" = '0|0' ] || fail "payment leak: a Scorer device or grant reads payments"
+# The payment-confirmed path is the only writer of an entitlement among the migrations and the app functions.
+[ "$(grep -il 'insert into app\.entitlement' "$dir"/0*.sql | xargs -n1 basename | tr '\n' ' ')" = '0054_payments.sql ' ] || fail "payment: a migration other than 0054 inserts entitlements"
+[ "$(q "select string_agg(proname, ',') from pg_proc where pronamespace = 'app'::regnamespace and prosrc ~* '(insert into|update|delete from) +app\\.entitlement'")" = payment_confirmed ] \
+  || fail "payment: another function writes entitlements"
 
 # --- TSL Season 1 copy (Story 6.5): 0045 ran in both passes above (rerun and refusals are asserted in the loop). The founder stand-in organises it.
 FOUNDER=f0f0f0f0-0000-4000-8000-000000000001

@@ -191,3 +191,17 @@ GitHub > `arjunmara/tsl` > Settings > Rules > Rulesets (or Branches > Branch pro
 ## Templates (Story 5.7)
 
 `tournament.template` (migration 0039, `set_template`, default `classic`) is read with `tournamentSetup` and carried in every Graphic's data (`ResultData`, `PlayerData.base`, `Brand`/`ListData`); no Graphic stores it, so a change shows the next time any Graphic or past pack opens. `features/graphics/templates.tsx` picks Classic, `Split.tsx`, `Minimal.tsx`, `Gradient.tsx` or `Spotlight.tsx` for a Result; `Player.tsx` and `List.tsx` change palette and header by `data.template`. Settings → Graphics (`TemplatePicker.tsx`, "Choose a graphics template") shows scaled real components in a scroll-snap row with arrow keys, a name list and a kind switch; "Use this template" sends `set_template` at once. Gradient and Spotlight (Story 5.8, migration 0040) widen the check and `set_template`; Gradient's root carries its lightest stop as `data-worst-fill` (`gradientOf`, which the contrast audit reads), and Spotlight's Player Graphic puts the cut-out (from `cutOutUrls` only) in a field above a solid panel, with no photo box when there is none. `npm run check:graphic` covers every kind in all five Templates.
+
+## Payments (Story 8.3)
+
+`start_payment` (migration 0054) records a pending `app.payment` with the amount from `app.price`; the Edge Function `supabase/functions/pay-esewa` signs the eSewa ePay v2 form (`/start`) and, when the payer returns to `/pay/return`, asks eSewa's status API and calls `app.payment_confirmed` or `app.payment_failed` (`/confirm`). `payment_confirmed` is callable by the service role only and is the only writer of payment entitlements. `startPayment()` in `src/domain/plans.ts` is the app's entry point. No secret is in `app/`, the repo or Cloudflare; `env.ts` reads only the Supabase URL.
+
+Founder setup (tsl-test first, live later):
+
+1. Live only: move Supabase to the Pro plan before setting live merchant credentials.
+2. Apply `supabase/migrations/0054_payments.sql` in the SQL Editor.
+3. `supabase secrets set ESEWA_PRODUCT_CODE=... ESEWA_SECRET_KEY=... ESEWA_ENV=test APP_URL=https://<the app URL>` (`ESEWA_ENV=live` for the real merchant; the sandbox merchant details are on eSewa's developer site).
+4. `supabase functions deploy pay-esewa --no-verify-jwt`.
+5. Sandbox round on test season 99: start a payment from the app, pay with eSewa's sandbox account, check the return page, the Season's tier and the Activity log ("Payment"); delete the test rows afterwards.
+
+`deno test supabase/functions/pay-esewa` checks signing and the status mapping with `fetch` mocked.

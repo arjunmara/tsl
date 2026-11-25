@@ -1,3 +1,5 @@
+import { send } from './commands'
+import { supabaseUrl, supabasePublishableKey } from './env'
 import type { Money } from './format'
 import { supabase } from './supabase'
 
@@ -13,5 +15,75 @@ export async function prices(): Promise<Record<Product, Money> | 'offline'> {
     return out.paid_season && out.custom_template ? out : 'offline'
   } catch {
     return 'offline'
+  }
+}
+
+export type Provider = 'esewa'
+const fnUrl = (provider: Provider, route: 'start' | 'confirm') => `${supabaseUrl}/functions/v1/pay-${provider}/${route}`
+
+/**
+ * Starts a payment: the `start_payment` command (the server takes the amount from the price table), then the provider function for the signed
+ * form, which is posted from a hidden form so the browser leaves for the provider. Returns a refusal code instead of leaving; never throws.
+ */
+export async function startPayment(seasonId: string, product: Product, provider: Provider): Promise<{ ok: true } | { ok: false; code: string }> {
+  const paymentId = crypto.randomUUID()
+  const r = await send('start_payment', { season_id: seasonId, product, provider, payment_id: paymentId }, { scope: seasonId })
+  if (!r.ok) return { ok: false, code: r.code === 'queued' ? 'offline' : r.code ?? 'failed' } // paying never waits in the outbox
+  try {
+    const id = String((r as { payment_id?: string }).payment_id ?? paymentId)
+    const { data: { session } } = await supabase.auth.getSession()
+    const res = await fetch(fnUrl(provider, 'start'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${session?.access_token ?? ''}`, apikey: supabasePublishableKey },
+      body: JSON.stringify({ payment_id: id }),
+      signal: AbortSignal.timeout(15000),
+    })
+    const form = await res.json().catch(() => ({})) as { ok?: boolean; url?: string; fields?: Record<string, string> }
+    if (!res.ok || !form.url || !form.fields) return { ok: false, code: 'provider_unavailable' }
+    const f = document.createElement('form')
+    f.method = 'POST'
+    f.action = form.url
+    for (const [k, v] of Object.entries(form.fields)) {
+      const i = document.createElement('input')
+      i.type = 'hidden'
+      i.name = k
+      i.value = v
+      f.append(i)
+    }
+    document.body.append(f)
+    f.submit()
+    return { ok: true }
+  } catch {
+    return { ok: false, code: 'offline' }
+  }
+}
+
+export type PaymentOutcome = 'confirmed' | 'failed' | 'pending' | 'unreachable'
+
+/** Asks the provider function to check one payment with the provider. 'unreachable' means nothing changed: ask again later. */
+export async function confirmPayment(provider: Provider, paymentId: string, data?: string): Promise<PaymentOutcome> {
+  try {
+    const res = await fetch(fnUrl(provider, 'confirm'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: supabasePublishableKey },
+      body: JSON.stringify({ payment_id: paymentId, ...(data ? { data } : {}) }),
+      signal: AbortSignal.timeout(15000),
+    })
+    const b = await res.json().catch(() => ({})) as { ok?: boolean; status?: string }
+    if (!res.ok || !b.ok) return 'unreachable'
+    // Only 'failed' says nothing was charged; anything unknown is asked again.
+    return b.status === 'confirmed' ? 'confirmed' : b.status === 'failed' ? 'failed' : b.status === 'pending' ? 'pending' : 'unreachable'
+  } catch {
+    return 'unreachable'
+  }
+}
+
+/** The Tournament a payment belongs to, for the way back to Settings. Null when signed out or not a member. */
+export async function paymentTournament(paymentId: string): Promise<string | null> {
+  try {
+    const { data } = await supabase.schema('app').from('payment').select('tournament_id').eq('id', paymentId).maybeSingle()
+    return data?.tournament_id ?? null
+  } catch {
+    return null
   }
 }

@@ -25,6 +25,7 @@ import { Register } from './features/register/Register'
 import { Score } from './features/score/Score'
 import { OverlayPage } from './features/overlay/Overlay'
 import { OverlaySettings } from './features/home/OverlaySettings'
+import { PayReturn } from './features/plans/PayReturn'
 import { PlanSettings } from './features/home/PlanSettings'
 import { LayoutEditor } from './features/layout/LayoutEditor'
 import { Console } from './features/console/Console'
@@ -100,6 +101,7 @@ export function App() {
           <Route path="/score" element={<Score />} />
           <Route path="/score/:matchId" element={<Console scorer />} />
           <Route path="/overlay/:key" element={<OverlayPage />} />
+          <Route path="/pay/return/:provider/:paymentId" element={<PayReturn />} />
           <Route element={<RequireSession />}>
             <Route path="/" element={<MyTournaments />} />
             <Route element={<RequireVerified />}>

@@ -3,6 +3,7 @@ type Args = Record<string, unknown>
 
 export const commandLabels: Record<string, (args: Args) => string> = {
   create_tournament: (a) => `Create tournament ‘${String(a.name ?? '')}’`,
+  start_payment: () => 'Start a payment for this season',
   discard_command: () => 'Discard a change that was refused',
   set_tournament_branding: (a) =>
     a.name != null ? `Rename tournament to ‘${String(a.name)}’`
