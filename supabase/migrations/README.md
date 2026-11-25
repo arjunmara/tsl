@@ -838,3 +838,15 @@ Refunds are noticed only when `/confirm` is called again for that payment; nothi
 Apply after 0056 (test first, then live). A custom Template is a one-off purchase per Tournament: `start_payment` now accepts product `custom_template` with a brief (1 to 1000 characters, from the "Get a custom template" sheet in Settings → Graphics), in any Season status and on the Free tier; a second request answers `already_requested`. When the payment is confirmed, `payment_confirmed` (still the only writer) adds a Tournament-level `custom_template` entitlement (`season_id` null, one per Tournament) and one `app.custom_template` row, status `in_progress`, holding the brief. The Paid tier of every Season, `season_allows` and the 0056 lock are untouched; a finished Season can still not buy `paid_season`. The same eSewa and Khalti functions serve it; no redeploy is needed.
 
 You see requests in the SQL Editor: `select tournament_id, brief, status, requested_at from app.custom_template where status = 'in_progress';`. Delivery (marking one `delivered` with its `template_key`) is Story 8.8. `check.sh` covers the request, replay, a wrong amount, `already_requested`, no client writes, the other-Tournament leak and the lock. Safe to run twice.
+
+## Apply 0058_deliver_custom_template.sql (Story 8.8)
+
+Apply after 0057 (test first, then live). It adds `app.deliver_custom_template(tournament_id, template_key)` (service role and `postgres` only, never a client), lets `app.tournament.template` be `custom`, and makes `set_template` accept `custom` only for a Tournament whose request is delivered (otherwise `template_unavailable`, for another Tournament too). Safe to run twice.
+
+To deliver one: build the component and add it to the registry (see "Custom templates" in `app/README.md`), deploy the app, then in the SQL Editor:
+
+```sql
+select app.deliver_custom_template('<tournament id>', '<registry key>');  -- {"ok": true, ...}
+```
+
+It needs the Tournament's paid request (`not_entitled` otherwise) and a key of 1 to 40 characters from `a-z 0-9 _ -` (`key_invalid`). The Tournament's Settings → Graphics then shows "Custom" as a sixth template; the Organiser taps "Use this template". A key missing from the registry renders as Classic (with Classic's mark rules). `check.sh` covers: delivery without an entitlement, no client can deliver, `set_template custom` before and after delivery, and another Tournament refused.

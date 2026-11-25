@@ -80,7 +80,7 @@ async function fresh({ viewport = { width: 390, height: 844 }, rows = [] } = {})
     const path = new URL(req.url()).pathname
     if (path === '/rest/v1/tournament') return json(route, [...mock.rows.values()].reverse())
     if (path === '/rest/v1/format_preset') return json(route, PRESETS)
-    if (path === '/rest/v1/sponsor') return json(route, [])
+    if (path === '/rest/v1/sponsor' || path === '/rest/v1/custom_template') return json(route, [])
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
     const name = path.replace('/rest/v1/rpc/', '')
     const a = JSON.parse(req.postData())

@@ -92,7 +92,7 @@ export const Player = forwardRef<HTMLDivElement, { data: PlayerData }>(function 
             ))}
           </div>
         )}
-        <MadeWith paid={b.paid} />
+        <MadeWith paid={b.paid} template={b.template} />
       </div>
       {!split && !min && !grad && !spot && <div className="graphic-frame" style={{ borderColor: accent }} />}
     </div>

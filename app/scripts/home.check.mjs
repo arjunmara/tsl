@@ -60,7 +60,7 @@ async function fresh({ viewport = { width: 390, height: 844 }, setupStep = 3, bl
     if (path === '/rest/v1/tournament') return json(route, mock.rows)
     if (path === '/rest/v1/format_preset') return json(route, [FUTSAL])
     if (mock.read?.[path]) return json(route, mock.read[path](new URL(req.url()).searchParams.get('season_id') ?? ''))
-    if (path === '/rest/v1/sponsor' || path === '/rest/v1/team' || path === '/rest/v1/draw_slot') return json(route, [])
+    if (path === '/rest/v1/sponsor' || path === '/rest/v1/custom_template' || path === '/rest/v1/team' || path === '/rest/v1/draw_slot') return json(route, [])
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
     // Any other read (match, season) has no rows here.
     if (req.method() === 'GET') return json(route, [])

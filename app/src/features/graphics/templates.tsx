@@ -1,5 +1,6 @@
 import { forwardRef } from 'react'
 import type { ResultData } from '../../domain/graphics'
+import { customComponent } from './custom'
 import { Classic } from './Classic'
 import { Gradient } from './Gradient'
 import { Minimal } from './Minimal'
@@ -11,6 +12,6 @@ import { Split } from './Split'
  * component per Template; the Player and list kinds (Player.tsx, List.tsx) read data.template for their palette and header. No Graphic stores its Template.
  */
 export const Result = forwardRef<HTMLDivElement, { data: ResultData }>(function Result({ data }, ref) {
-  const T = { classic: Classic, split: Split, minimal: Minimal, gradient: Gradient, spotlight: Spotlight }[data.template] ?? Classic
+  const T = customComponent(data.template) ?? ({ classic: Classic, split: Split, minimal: Minimal, gradient: Gradient, spotlight: Spotlight } as Record<string, typeof Classic>)[data.template] ?? Classic
   return <T ref={ref} data={data} />
 })

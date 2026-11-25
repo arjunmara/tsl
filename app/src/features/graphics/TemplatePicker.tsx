@@ -16,10 +16,11 @@ import { token } from '../../ui/brand'
 import { CustomTemplateSection } from '../plans/CustomTemplateSheet'
 import { List } from './List'
 import { Player } from './Player'
+import { customComponent, customValue } from './custom'
 import { Result } from './templates'
 import './graphics.css'
 
-const NAMES: Record<Template, string> = { classic: 'Classic', split: 'Split', minimal: 'Minimal', gradient: 'Gradient', spotlight: 'Spotlight' }
+const NAMES: Record<string, string> = { classic: 'Classic', split: 'Split', minimal: 'Minimal', gradient: 'Gradient', spotlight: 'Spotlight' }
 const KINDS = [['result', 'Result'], ['goal', 'Goal'], ['fixtures', 'Fixtures'], ['table', 'Table']] as const
 type Kind = (typeof KINDS)[number][0]
 const W = 1080
@@ -102,6 +103,10 @@ function Load({ tournamentId }: { tournamentId: string }) {
   return <main className="home">{bar}<Picker tournamentId={tournamentId} t={found} chosen={chosen} onChoose={setChosen} /></main>
 }
 
+/** The server stores a delivered custom Template as 'custom'; the key stays in app.custom_template. */
+const wire = (x: Template) => (x.startsWith('custom:') ? 'custom' : x)
+const nameOf = (x: Template) => NAMES[x] ?? 'Custom'
+
 function Picker({ tournamentId, t, chosen, onChoose }: { tournamentId: string; t: TournamentSetup; chosen: Template | null; onChoose: (x: Template) => void }) {
   const season = t.season!
   const { entries } = useOutbox()
@@ -134,7 +139,9 @@ function Picker({ tournamentId, t, chosen, onChoose }: { tournamentId: string; t
     }
   }, [tournamentId, season.id, finished])
 
-  const queued = entries.filter((e) => e.name === 'set_template' && e.args.tournament_id === tournamentId).at(-1)?.args.template as Template | undefined
+  const all: Template[] = [...TEMPLATES, ...(t.delivered && customComponent(customValue(t.delivered)) ? [customValue(t.delivered)] : [])]
+  const queuedWire = entries.filter((e) => e.name === 'set_template' && e.args.tournament_id === tournamentId).at(-1)?.args.template as string | undefined
+  const queued = queuedWire === 'custom' && t.delivered ? customValue(t.delivered) : (queuedWire as Template | undefined)
   const inUse: Template = queued ?? chosen ?? t.template
 
   const previews = useMemo(() => {
@@ -163,11 +170,11 @@ function Picker({ tournamentId, t, chosen, onChoose }: { tournamentId: string; t
     const at = slides().findIndex((s) => s.contains(document.activeElement))
     if (at < 0 || e.target instanceof HTMLButtonElement) return
     e.preventDefault()
-    show(Math.min(Math.max(at + step, 0), TEMPLATES.length - 1))
+    show(Math.min(Math.max(at + step, 0), all.length - 1))
   }
   const use = (x: Template) => {
     onChoose(x)
-    void send('set_template', { tournament_id: tournamentId, template: x }, { scope: tournamentId, versionOf: tournamentId })
+    void send('set_template', { tournament_id: tournamentId, template: wire(x) }, { scope: tournamentId, versionOf: tournamentId })
   }
 
   const draw = (x: Template) => {
@@ -187,13 +194,13 @@ function Picker({ tournamentId, t, chosen, onChoose }: { tournamentId: string; t
       </div>
       <nav aria-label="Templates">
         <ul className="picker-names">
-          {TEMPLATES.map((x, i) => <li key={x}><SecondaryButton label={`Show ${NAMES[x]} template`} onClick={() => show(i)} /></li>)}
+          {all.map((x, i) => <li key={x}><SecondaryButton label={`Show ${nameOf(x)} template`} onClick={() => show(i)} /></li>)}
         </ul>
       </nav>
       <div ref={row} className="picker-row" role="group" aria-label="Template previews. Swipe, or use the left and right arrow keys." onKeyDown={keys}>
-        {TEMPLATES.map((x) => (
-          <section key={x} className="card picker-slide" tabIndex={0} aria-label={`${NAMES[x]} template`} data-template={x}>
-            <h2 className="body-strong">{NAMES[x]}</h2>
+        {all.map((x) => (
+          <section key={x} className="card picker-slide" tabIndex={0} aria-label={`${nameOf(x)} template`} data-template={wire(x)}>
+            <h2 className="body-strong">{nameOf(x)}</h2>
             {draw(x)}
             {inUse === x
               ? <p className="label ui-pill ui-pill-done picker-inuse"><span aria-hidden="true">✓ </span>In use</p>

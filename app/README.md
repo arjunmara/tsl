@@ -192,6 +192,16 @@ GitHub > `arjunmara/tsl` > Settings > Rules > Rulesets (or Branches > Branch pro
 
 `tournament.template` (migration 0039, `set_template`, default `classic`) is read with `tournamentSetup` and carried in every Graphic's data (`ResultData`, `PlayerData.base`, `Brand`/`ListData`); no Graphic stores it, so a change shows the next time any Graphic or past pack opens. `features/graphics/templates.tsx` picks Classic, `Split.tsx`, `Minimal.tsx`, `Gradient.tsx` or `Spotlight.tsx` for a Result; `Player.tsx` and `List.tsx` change palette and header by `data.template`. Settings → Graphics (`TemplatePicker.tsx`, "Choose a graphics template") shows scaled real components in a scroll-snap row with arrow keys, a name list and a kind switch; "Use this template" sends `set_template` at once. Gradient and Spotlight (Story 5.8, migration 0040) widen the check and `set_template`; Gradient's root carries its lightest stop as `data-worst-fill` (`gradientOf`, which the contrast audit reads), and Spotlight's Player Graphic puts the cut-out (from `cutOutUrls` only) in a field above a solid panel, with no photo box when there is none. `npm run check:graphic` covers every kind in all five Templates.
 
+## Custom templates (Story 8.8)
+
+A delivered custom Template is a sixth choice, "Custom", in Settings → Graphics for that Tournament only. The server stores `template = 'custom'` and the key in `app.custom_template`; `tournamentSetup` reads both and carries the Template as `custom:<key>`. To deliver one:
+
+1. Add a component in `src/features/graphics/custom/` (a `forwardRef` taking `{ data: ResultData }`, 1080x1350, the same fixed system elements as the standard Templates: BS and AD date, Team codes and kit dots, `ui/brand` contrast, cut-out rules; copy `Sample.tsx`). It never renders a "Made with" mark.
+2. Add one line to the registry in `custom/index.ts`: `mykey: MyTemplate`.
+3. Deploy the app, then run `select app.deliver_custom_template('<tournament id>', 'mykey');` in the SQL Editor (see `supabase/migrations/README.md`).
+
+A key that is not in the registry renders as Classic, with Classic's mark rules. `Player.tsx` and `List.tsx` keep the Classic palette for a custom Template but print no mark. `sample` is for the checks and as a starting point.
+
 ## Payments (Story 8.3)
 
 `start_payment` (migration 0054) records a pending `app.payment` with the amount from `app.price`; the Edge Function `supabase/functions/pay-esewa` signs the eSewa ePay v2 form (`/start`) and, when the payer returns to `/pay/return`, asks the provider (eSewa status API, or Khalti lookup) and calls `app.payment_confirmed` or `app.payment_failed` (`/confirm`). `payment_confirmed` is callable by the service role only and is the only writer of payment entitlements. `startPayment()` in `src/domain/plans.ts` is the app's entry point. No secret is in `app/`, the repo or Cloudflare; `env.ts` reads only the Supabase URL.

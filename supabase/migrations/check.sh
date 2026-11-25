@@ -120,7 +120,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,entitlement_locked,entitlement_truncate_locked}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -4150,8 +4150,30 @@ out=$(q "delete from app.entitlement where season_id = '$SC2'" 2>&1 || true); [[
 # Any Season status: a finished Season buys one for its Tournament but not a Paid tier.
 [ "$(spc $A 57010 $SD esewa $CP5 "'Green'")|$(sp $A 57011 $SD paid_season esewa $CP5)" = 'ok|season_finished' ] || fail "custom template: finished Season"
 # Only the payment-confirmed path writes the request.
-[ "$(q "select string_agg(proname, ',') from pg_proc where pronamespace = 'app'::regnamespace and prosrc ~* '(insert into|update|delete from) +app\\.custom_template'")" = payment_confirmed ] \
+[ "$(q "select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'app'::regnamespace and prosrc ~* '(insert into|update|delete from) +app\\.custom_template'")" = deliver_custom_template,payment_confirmed ] \
   || fail "custom template: another function writes the request"
+
+# --- Delivered custom Template (Story 8.8, 0058). TC has the entitlement and an in-progress request (above); TD has none; TE is a third Tournament (A organises, no request).
+TE=a0580000-0000-4000-8000-000000000001
+q "insert into app.tournament (id, name) values ('$TE', 'Plain Cup'); insert into app.organiser_membership (tournament_id, user_id) values ('$TE', '$A')" >/dev/null
+dlv() { svc "select app.deliver_custom_template('$1', '$2')->>'code'"; }
+tv() { q "select version from app.tournament where id = '$1'"; }
+# Delivering needs the entitlement; a bad key is refused; no client role can call it.
+[ "$(dlv $TD sample)|$(dlv $TE sample)|$(dlv $TC 'Bad Key')|$(dlv $TC '')|$(q "select count(*) from app.custom_template where status = 'delivered'")" = 'not_entitled|not_entitled|key_invalid|key_invalid|0' ] || fail "deliver: refusals"
+for who in anon $A $B; do
+  out=$(as $who "select app.deliver_custom_template('$TC', 'sample')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "deliver: $who can execute it: $out"
+done
+# Before delivery 'custom' is refused (and so is it for a Tournament with no request); the value is valid in the check.
+v=$(tv $TC)
+[ "$(tpl $A 58001 $TC $v custom)|$(tpl $A 58002 $TE $(tv $TE) custom)|$(q "select template from app.tournament where id = '$TC'")" = 'template_unavailable|template_unavailable|classic' ] || fail "deliver: custom accepted before delivery"
+# Delivered: it is logged, the key reads back for a member only, and set_template accepts it for TC but not for another Tournament.
+[ "$(dlv $TC sample)" = '' ] || fail "deliver: refused"
+[ "$(q "select status || ' ' || template_key || ' ' || (delivered_at is not null)::text from app.custom_template where tournament_id = '$TC'")" = 'delivered sample true' ] || fail "deliver: row"
+[ "$(q "select count(*) from app.activity_log where tournament_id = '$TC' and table_name = 'custom_template' and op = 'update'")" = 1 ] || fail "deliver: not logged"
+[ "$(as $A "select template_key from app.custom_template where tournament_id = '$TC'")|$(as $B "select count(*) from app.custom_template")" = 'sample|0' ] || fail "deliver: read"
+[ "$(tpl $A 58003 $TC $v custom)|$(q "select template from app.tournament where id = '$TC'")|$(tpl $A 58004 $TE $(tv $TE) custom)|$(tpl $B 58005 $TC $(tv $TC) custom)|$(q "select template from app.tournament where id = '$TE'")" = 'ok|custom|template_unavailable|not_authorized|classic' ] || fail "deliver: set_template custom"
+[ "$(tpl $A 58006 $TC $(tv $TC) classic)|$(tpl $A 58007 $TC $(tv $TC) custom)" = 'ok|ok' ] || fail "deliver: switching back and forth"
+[ "$(q "select count(*) from app.activity_log where tournament_id = '$TC' and table_name = 'custom_template' and op = 'update'")" = 1 ] || fail "deliver: set_template wrote the request"
 
 # The payment-confirmed path is the only writer of an entitlement among the migrations and the app functions.
 [ "$(grep -il 'insert into app\.entitlement' "$dir"/0*.sql | xargs -n1 basename | tr '\n' ' ')" = '0054_payments.sql 0057_custom_template.sql ' ] || fail "payment: a migration other than 0054 inserts entitlements"

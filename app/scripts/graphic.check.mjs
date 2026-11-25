@@ -75,7 +75,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const READS = new Set(['console_match', 'server_now', 'standings', 'match_sides', 'season_top_scorers', 'takeover_requests', 'scoring_state', 'finish_check', 'season_paid'])
 
 /** variant 'full': logo, brand colours, two Sponsors and a venue; 'plain': none of them. A Season in the started state. brand: { primary, secondary, kits } overrides the colours. */
-async function open({ variant = 'full', init = '', long = false, brand = null, list = null, template = 'classic', three = false, paid = false } = {}) {
+async function open({ variant = 'full', init = '', long = false, brand = null, list = null, template = 'classic', three = false, paid = false, delivered = null } = {}) {
   const mock = { writes: [], commands: [], signed: [], views: [] }
   let tplNow = template, tplVersion = 1
   const season = { id: S, number: 1, status: 'started', setup_step: 7, version: 3, description: '', rules: '', photo_consent: 'Photos may be posted.',
@@ -113,6 +113,7 @@ async function open({ variant = 'full', init = '', long = false, brand = null, l
       const later = { ...season, id: '22222222-0000-4000-8000-000000000010', number: 2, venue: 'Latest Venue' }
       return json(route, [{ id: T, name: long ? LONG : 'Gulmi Cup', brand_primary: brand?.primary ?? (variant === 'full' ? '#f6c453' : '#0a1a3f'), brand_secondary: brand?.secondary ?? '#f58220', logo_path: variant === 'full' ? `${T}/logo.webp` : null, version: tplVersion, template: tplNow, season: variant === 'full' ? [season, later] : [season] }])
     }
+    if (path === '/rest/v1/custom_template') return json(route, delivered ? [{ status: 'delivered', template_key: delivered }] : [])
     if (path === '/rest/v1/season' && new URL(req.url()).searchParams.get('select') === 'fixtures_published_at') return json(route, [{ fixtures_published_at: list?.published ? '2033-11-01T00:00:00Z' : null }])
     if (path === '/rest/v1/draw_slot') return json(route, list?.slots ?? [])
     if (path === '/rest/v1/season') return json(route, { venue: new URL(req.url()).searchParams.get('id') === `eq.${S}` ? season.venue : 'Latest Venue' })
@@ -1090,6 +1091,44 @@ try {
       assert.equal((await p.locator('.picker-slide .graphic-made').count()) > 0, !paid, `picker previews, paid=${paid}`)
       await p.context().close()
     }
+  }
+
+  // Story 8.8, a delivered custom Template: a sixth choice only for the Tournament it was delivered to, saved at once (no Confirm sheet), never a mark on any tier,
+  // and an unknown key renders as Classic with Classic's mark rules.
+  {
+    const { page: p, mock } = await open({ delivered: 'sample' })
+    await p.goto(`${base}/t/${T}/settings/graphics`)
+    await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-classic').length === 6)
+    const slides = p.locator('.picker-slide')
+    assert.deepEqual(await slides.locator('h2').allTextContents(), ['Classic', 'Split', 'Minimal', 'Gradient', 'Spotlight', 'Custom'])
+    assert.equal(await slides.nth(5).locator('.graphic-classic').getAttribute('data-template'), 'custom')
+    assert.equal(await slides.nth(5).locator('.graphic-made').count(), 0, 'a mark on the custom preview')
+    assert.equal(await p.locator('.picker-slide .graphic-made').count(), 5)
+    assert.match(await slides.nth(5).textContent(), /Red Tigers/)
+    for (const [name, sel] of [['Goal', '.graphic-player'], ['Fixtures', '.graphic-list'], ['Table', '.graphic-list']]) {
+      await p.getByRole('button', { name, exact: true }).click()
+      await p.waitForFunction((x) => document.querySelectorAll(`.picker-slide ${x}`).length === 6, sel)
+      assert.equal(await slides.nth(5).locator('.graphic-made').count(), 0, `a mark on the custom ${name} preview`)
+    }
+    await slides.nth(5).getByRole('button', { name: 'Use this template' }).click()
+    await p.waitForFunction(() => document.querySelectorAll('.picker-slide')[5].querySelector('.picker-inuse'))
+    assert.equal(await p.getByRole('dialog').count(), 0, 'a Confirm sheet')
+    for (let i = 0; i < 40 && !mock.commands.some((c) => c.cmd === 'set_template'); i++) await new Promise((r) => setTimeout(r, 100))
+    assert.deepEqual(mock.commands.filter((c) => c.cmd === 'set_template').map((c) => c.template), ['custom'])
+    await p.context().close()
+    for (const paid of [false, true]) {
+      const { page: q } = await open({ delivered: 'sample', template: 'custom', paid })
+      await ready(q, 5)
+      assert.ok(await q.locator('.graphic-classic[data-template="custom"]').count() > 0, 'custom Graphics not used')
+      assert.equal(await q.locator('.graphic-made').count(), 0, `a mark on a custom Graphic, paid=${paid}`)
+      assert.ok(!(await q.content()).includes('Made with'), 'page says Made with')
+      await q.context().close()
+    }
+    const { page: u } = await open({ delivered: 'nope', template: 'custom' })
+    await ready(u, 5)
+    assert.equal(await u.locator('.graphic-classic[data-template="custom"]').count(), 0, 'an unknown key rendered as custom')
+    assert.ok(await u.locator('.graphic-classic[data-template="classic"]').count() > 0 && await u.locator('.graphic-made').count() > 0, 'an unknown key is not Classic with its mark')
+    await u.context().close()
   }
 
   // Venue: set in Settings → Dates, editable after the Season starts (the dates lock), refused past 80 characters, cleared when blanked.
