@@ -18,6 +18,7 @@ export function PayReturn() {
   const [gaveUp, setGaveUp] = useState(false)
   const [round, setRound] = useState(0)
   const [back, setBack] = useState('/')
+  const [custom, setCustom] = useState<boolean | null>(null) // null until the payment's product is known
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -43,20 +44,24 @@ export function PayReturn() {
   useEffect(() => {
     if (!valid) return
     let live = true
-    void paymentTournament(paymentId).then((t) => live && t && setBack(`/t/${t}/settings/overlay`))
+    void paymentTournament(paymentId).then((t) => {
+      if (!live || !t) return
+      setCustom(t.product === 'custom_template')
+      setBack(`/t/${t.tournamentId}/settings/${t.product === 'custom_template' ? 'graphics' : 'overlay'}`)
+    })
     return () => {
       live = false
     }
   }, [paymentId, valid])
 
-  // A decided payment goes straight to Settings → Overlay, which shows the result and the link.
+  // A decided payment goes straight to Settings → Overlay (Graphics for a custom Template), which shows the result and the link.
   useEffect(() => {
     if (back !== '/' && (outcome === 'confirmed' || outcome === 'failed')) navigate(`${back}?payment=${paymentId}`, { replace: true })
   }, [back, outcome, paymentId, navigate])
 
   const text = !valid ? "This payment link isn't valid."
-    : outcome === 'confirmed' ? 'Payment received. This Season is on the Paid tier.'
-    : outcome === 'failed' ? "Payment didn't go through. Nothing was charged to this Season."
+    : outcome === 'confirmed' ? (custom === null ? 'Payment received.' : custom ? 'Payment received. Your custom template is in progress.' : 'Payment received. This Season is on the Paid tier.')
+    : outcome === 'failed' ? `Payment didn't go through. Nothing was charged${custom === null ? '' : custom ? ' to this Tournament' : ' to this Season'}.`
     : gaveUp ? 'Still waiting. You can leave this page; it updates when the payment confirms.'
     : outcome === 'unreachable' ? `Couldn't reach ${provider === 'khalti' ? 'Khalti' : 'eSewa'}. We'll check again in a few seconds.`
     : 'Waiting for the payment to confirm.'
@@ -65,7 +70,7 @@ export function PayReturn() {
     <Screen title="Payment">
       <p role={failed ? 'alert' : 'status'} className="body-strong">{text}</p>
       {gaveUp && <SecondaryButton label="Check the payment again" onClick={() => { setGaveUp(false); setRound((r) => r + 1) }} />}
-      <Link className="ui-button ui-primary" to={back === '/' ? back : `${back}?payment=${paymentId}`}>{back === '/' ? 'Open my tournaments' : 'Open the Overlay settings'}</Link>
+      <Link className="ui-button ui-primary" to={back === '/' ? back : `${back}?payment=${paymentId}`}>{back === '/' ? 'Open my tournaments' : custom ? 'Open the graphics settings' : custom === null ? 'Open my tournaments' : 'Open the Overlay settings'}</Link>
     </Screen>
   )
 }

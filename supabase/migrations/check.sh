@@ -3997,7 +3997,7 @@ palog() { q "select count(*) from app.activity_log where tournament_id = '$TO' a
 # Start: the amount is the price's, a repeat tap gives the same row, no argument carries an amount, a bad product or provider and a non-member are refused.
 [ "$(sp $A 54001 $SO2 paid_season esewa $P1)" = ok ] || fail "payment: start refused"
 [ "$(q "select status || ' ' || amount_paisa || ' ' || currency || ' ' || provider || ' ' || version from app.payment where id = '$P1'")" = 'pending 500000 NPR esewa 1' ] || fail "payment: row not from the price"
-[ "$(q "select pg_get_function_arguments('app.start_payment(uuid,uuid,text,text,uuid)'::regprocedure) ~* 'amount|currency|price'")" = f ] || fail "payment: start_payment takes an amount"
+[ "$(q "select pg_get_function_arguments('app.start_payment(uuid,uuid,text,text,uuid,text)'::regprocedure) ~* 'amount|currency|price'")" = f ] || fail "payment: start_payment takes an amount"
 [ "$(as $A "select app.start_payment('$(cmd 54002)', '$SO2', 'paid_season', 'esewa', '$P2')->>'payment_id'")|$(q "select count(*) from app.payment where season_id = '$SO2'")" = "$P1|1" ] \
   || fail "payment: a repeat tap made a second row"
 [ "$(sp $A 54003 $SO2 custom_template esewa $P2)|$(sp $A 54004 $SO2 paid_season stripe $P2)|$(sp $B 54005 $SO2 paid_season esewa $P2)" = 'payment_invalid|payment_invalid|not_authorized' ] \
@@ -4096,8 +4096,65 @@ n=$(palog); v=$(q "select version from app.payment where id = '$P13'")
 svc "select app.payment_set_ref('$P13', 'PIDX-3', 'PIDX-9')" >/dev/null
 [ "$(palog)|$(q "select version from app.payment where id = '$P13'")|$(q "select provider_ref from app.payment where id = '$P13'")|$(ents $SO4)" = "$n|$v|PIDX-3|1" ] || fail "khalti: duplicate wrote something"
 
+# --- Buy a custom Template (Story 8.7, 0057). TC (A organises, B does not) has SC1 (setup, Free) and SC2 (started); TD has SD (finished). Tournament-level: no Paid tier needed.
+TC=a0570000-0000-4000-8000-000000000001 SC1=a0570000-0000-4000-8000-000000000011 SC2=a0570000-0000-4000-8000-000000000012
+TD=a0570000-0000-4000-8000-000000000002 SD=a0570000-0000-4000-8000-000000000021
+CP1=a0570000-0000-4000-8000-0000000000a1 CP2=a0570000-0000-4000-8000-0000000000a2 CP3=a0570000-0000-4000-8000-0000000000a3 CP4=a0570000-0000-4000-8000-0000000000a4 CP5=a0570000-0000-4000-8000-0000000000a5
+q "insert into app.tournament (id, name) values ('$TC', 'Custom Cup'), ('$TD', 'Done Cup');
+   insert into app.organiser_membership (tournament_id, user_id) values ('$TC', '$A'), ('$TD', '$A');
+   insert into app.season (id, tournament_id, number, status) values ('$SC1', '$TC', 1, 'setup'), ('$SC2', '$TC', 2, 'started'), ('$SD', '$TD', 1, 'finished')" >/dev/null
+spc() { tc "$1" "start_payment('$(cmd "$2")', '$3', 'custom_template', '${4:-esewa}', '$5', $6)"; }
+cents() { q "select count(*) from app.entitlement where tournament_id = '$1' and kind = 'custom_template' and season_id is null"; }
+crows() { q "select count(*) from app.custom_template where tournament_id = '$1'"; }
+# A brief is required (1 to 1000 characters); a non-member and anonymous are refused; a refused start writes nothing.
+[ "$(spc $A 57001 $SC1 esewa $CP1 null)|$(spc $A 57002 $SC1 esewa $CP1 "'   '")|$(spc $A 57003 $SC1 esewa $CP1 "'$(printf 'x%.0s' $(seq 1001))'")|$(spc $B 57004 $SC1 esewa $CP1 "'Red and gold'")" = 'payment_invalid|payment_invalid|payment_invalid|not_authorized' ] \
+  || fail "custom template: brief or member rules"
+out=$(as anon "select app.start_payment('$(cmd 57005)', '$SC1', 'custom_template', 'esewa', '$CP1', 'x')" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "custom template: anon started one: $out"
+[ "$(q "select count(*) from app.payment where tournament_id = '$TC'")" = 0 ] || fail "custom template: a refused start wrote a row"
+# A Free-tier Season in setup can buy it: the amount is the price's, the brief is kept on the payment, nothing is written before the provider confirms.
+[ "$(spc $A 57006 $SC1 esewa $CP1 "'  Red and gold  '")" = ok ] || fail "custom template: start refused"
+[ "$(q "select status || ' ' || amount_paisa || ' ' || currency || ' ' || product || ' [' || brief || ']' from app.payment where id = '$CP1'")" = 'pending 1500000 NPR custom_template [Red and gold]' ] || fail "custom template: payment row"
+[ "$(spc $A 57007 $SC2 esewa $CP2 "'Red and gold, bolder'")|$(q "select count(*) from app.payment where tournament_id = '$TC'")|$(q "select brief from app.payment where id = '$CP1'")" = 'ok|1|Red and gold, bolder' ] || fail "custom template: a repeat tap made a second payment or kept the old brief"
+out=$(q "insert into app.payment (id, tournament_id, season_id, product, amount_paisa, currency, provider) values ('$CP5', '$TC', '$SC1', 'custom_template', 1500000, 'NPR', 'esewa')" 2>&1 || true); [[ $out == *payment_brief_required* ]] || fail "custom template: a payment without a brief was stored: $out"
+[ "$(cents $TC)|$(crows $TC)" = '0|0' ] || fail "custom template: written before confirmation"
+# A wrong amount fails it and writes nothing; the exact answer later confirms it.
+svc "select app.payment_confirmed('$CP1', 'esewa', 'CT-1', 1400000, 'NPR')" >/dev/null
+[ "$(pst $CP1)|$(cents $TC)|$(crows $TC)" = 'failed|0|0' ] || fail "custom template: wrong amount confirmed"
+# The Tournament-level entitlement does not open the Paid tier of any Season.
+[ "$(svc "select app.payment_confirmed('$CP1', 'esewa', 'CT-1', 1500000, 'NPR')->>'status'")" = confirmed ] || fail "custom template: not confirmed"
+[ "$(cents $TC)|$(crows $TC)|$(q "select source from app.entitlement where tournament_id = '$TC'")|$(q "select status || ' [' || brief || '] ' || coalesce(template_key, 'none') from app.custom_template where tournament_id = '$TC'")" = '1|1|payment|in_progress [Red and gold, bolder] none' ] \
+  || fail "custom template: confirmed rows"
+[ "$(q "select app.season_allows('$SC1', 'overlay', null, false)|| '|' || app.season_allows('$SC2', 'overlay', null, false)")" = 'not_paid|not_paid' ] || fail "custom template: opened the Paid tier"
+[ "$(as $A "select (app.overlay_link('$TC')->>'paid')")" = false ] || fail "custom template: Overlay link is paid"
+# Replay writes nothing; a second request is refused (already_requested) and makes no payment.
+n=$(palog)
+[ "$(svc "select app.payment_confirmed('$CP1', 'esewa', 'CT-1', 1500000, 'NPR')->>'code'")|$(palog)|$(cents $TC)|$(crows $TC)" = "replay|$n|1|1" ] || fail "custom template: replay wrote something"
+[ "$(spc $A 57008 $SC2 khalti $CP3 "'Another'")|$(q "select count(*) from app.payment where tournament_id = '$TC'")" = 'already_requested|1' ] || fail "custom template: second request"
+# The request, and the entitlement, show in the Activity log.
+[ "$(q "select count(*) from app.activity_log where tournament_id = '$TC' and table_name in ('custom_template', 'entitlement') and op = 'insert'")" = 2 ] || fail "custom template: not logged"
+# Leaks: no client role writes the request or its entitlement; another Tournament's Organiser reads neither.
+for who in anon $B $A; do
+  for stmt in "insert into app.custom_template (tournament_id, brief) values ('$TD', 'x')" "update app.custom_template set status = 'delivered'" "delete from app.custom_template" \
+    "insert into app.entitlement (tournament_id, kind, source) values ('$TD', 'custom_template', 'payment')" "update app.entitlement set source = 'payment' where kind = 'custom_template'" "delete from app.entitlement where kind = 'custom_template'"; do
+    out=$(as $who "$stmt" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "custom template leak: $who wrote: $stmt: $out"
+  done
+done
+[ "$(as $B "select count(*) from app.custom_template")|$(as $B "select count(*) from app.entitlement where kind = 'custom_template'")|$(as $A "select count(*) from app.custom_template where tournament_id = '$TC'")" = '0|0|1' ] || fail "custom template leak: read"
+out=$(as anon "select count(*) from app.custom_template" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "custom template leak: anon read: $out"
+# The 8.6 lock is unaffected: a Paid tier still locks next to the Tournament-level row, and the Tournament-level row is not a Season's.
+[ "$(sp $A 57009 $SC2 paid_season esewa $CP4)" = ok ] || fail "custom template: paid_season start next to it"
+svc "select app.payment_confirmed('$CP4', 'esewa', 'CT-2', 500000, 'NPR')" >/dev/null
+[ "$(q "select app.season_allows('$SC2', 'overlay', null, false) is null")|$(q "select app.season_allows('$SC1', 'overlay', null, false)")" = 't|not_paid' ] || fail "custom template: paid_season tier"
+out=$(q "update app.entitlement set source = 'payment' where season_id = '$SC2'" 2>&1 || true); [[ $out == *entitlement_locked* ]] || fail "custom template: lock lost: $out"
+out=$(q "delete from app.entitlement where season_id = '$SC2'" 2>&1 || true); [[ $out == *entitlement_locked* ]] || fail "custom template: delete lock lost: $out"
+# Any Season status: a finished Season buys one for its Tournament but not a Paid tier.
+[ "$(spc $A 57010 $SD esewa $CP5 "'Green'")|$(sp $A 57011 $SD paid_season esewa $CP5)" = 'ok|season_finished' ] || fail "custom template: finished Season"
+# Only the payment-confirmed path writes the request.
+[ "$(q "select string_agg(proname, ',') from pg_proc where pronamespace = 'app'::regnamespace and prosrc ~* '(insert into|update|delete from) +app\\.custom_template'")" = payment_confirmed ] \
+  || fail "custom template: another function writes the request"
+
 # The payment-confirmed path is the only writer of an entitlement among the migrations and the app functions.
-[ "$(grep -il 'insert into app\.entitlement' "$dir"/0*.sql | xargs -n1 basename | tr '\n' ' ')" = '0054_payments.sql ' ] || fail "payment: a migration other than 0054 inserts entitlements"
+[ "$(grep -il 'insert into app\.entitlement' "$dir"/0*.sql | xargs -n1 basename | tr '\n' ' ')" = '0054_payments.sql 0057_custom_template.sql ' ] || fail "payment: a migration other than 0054 inserts entitlements"
 [ "$(q "select string_agg(proname, ',') from pg_proc where pronamespace = 'app'::regnamespace and prosrc ~* '(insert into|update|delete from) +app\\.entitlement'")" = payment_confirmed ] \
   || fail "payment: another function writes entitlements"
 

@@ -135,7 +135,7 @@ export function LockedPanel({ tournamentId, paymentId, onPaid }: { tournamentId:
 }
 
 /** A Primary that is disabled, with its reason beneath, while the phone has no signal (paying can't queue) or the price isn't shown yet. */
-function PayButton({ online, wait, label, onClick }: { online: boolean; wait: string; label: string; onClick: () => void }) {
+export function PayButton({ online, wait, label, onClick }: { online: boolean; wait: string; label: string; onClick: () => void }) {
   if (!online) return <PrimaryButton label={label} disabled disabledReason="Connect to the internet to pay." />
   if (wait) return <PrimaryButton label={label} disabled disabledReason={wait} />
   return <PrimaryButton label={label} onClick={onClick} />

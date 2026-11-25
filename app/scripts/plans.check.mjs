@@ -16,11 +16,12 @@ assert.equal(formatPrice(1000000000, 'NPR'), 'Rs 1,00,00,000')
 assert.equal(formatPrice(500000, 'USD'), 'USD 5,000')
 assert.equal(formatPrice(150000000, 'USD'), 'USD 1,500,000')
 
-// --- Elsewhere: no upgrade prompt or price anywhere but the Locked panel and Settings -> Overlay.
+// --- Elsewhere: no upgrade prompt or price anywhere but the Locked panel and Settings -> Overlay (and the custom template sheet, Settings -> Graphics).
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]))
 for (const f of walk('src/features').filter((f) => /\.tsx$/.test(f))) {
   const src = readFileSync(f, 'utf8')
-  if (/Unlock for this Season|formatPrice|prices\(/.test(src)) assert.ok(/plans\/LockedPanel\.tsx$/.test(f), `${f} shows an upgrade prompt or price`)
+  if (/Unlock for this Season/.test(src)) assert.ok(/plans\/LockedPanel\.tsx$/.test(f), `${f} shows an upgrade prompt`)
+  if (/formatPrice|prices\(/.test(src)) assert.ok(/plans\/(LockedPanel|CustomTemplateSheet)\.tsx$/.test(f), `${f} shows a price`)
 }
 
 const SUPA = 'https://fake.supabase.co'
@@ -46,7 +47,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const browser = await chromium.launch({ channel: 'chrome' })
 
 async function fresh() {
-  const mock = { paid: false, status: 'pending', starts: 0, posted: 0, khaltiStarts: 0, configured: { esewa: true, khalti: false } }
+  const mock = { paid: false, status: 'pending', starts: 0, posted: 0, khaltiStarts: 0, custom: 'none', lastStart: null, configured: { esewa: true, khalti: false } }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 360, height: 740 } })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
   const json = (route, data) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) })
@@ -73,6 +74,9 @@ async function fresh() {
     if (path === '/rest/v1/tournament') return json(route, [tournament])
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
     if (path === '/rest/v1/rpc/overlay_link') return json(route, { key: KEY, paid: mock.paid })
+    if (path === '/rest/v1/custom_template' && mock.custom === 'error') return route.fulfill({ status: 500, headers: cors, body: '' })
+    if (path === '/rest/v1/custom_template') return json(route, mock.custom === 'none' ? [] : [{ status: mock.custom }])
+    if (path === '/rest/v1/rpc/start_payment') mock.lastStart = req.postDataJSON()
     if (path === '/rest/v1/rpc/start_payment') return json(route, { ok: true, code: null, payment_id: P })
     if (path === '/rest/v1/price') return json(route, [{ product: 'paid_season', amount_paisa: 500000, currency: 'NPR' }, { product: 'custom_template', amount_paisa: 800000, currency: 'NPR' }])
     if (path === '/rest/v1/season') return json(route, [{ id: S, number: 7 }])
@@ -225,6 +229,81 @@ try {
     await text(page, 'Connect to the internet to pay.').waitFor()
     assert.equal(await unlock.isDisabled(), true)
     assert.equal(mock.starts, 0)
+    await context.close()
+  }
+  // --- Custom template (Story 8.7): Settings -> Graphics, Free tier. One sheet with the price and a brief; Pay stays disabled until there is a brief.
+  {
+    const { context, mock, page } = await fresh()
+    await page.goto(`${base}/t/${T}/settings/graphics`)
+    const get = page.getByRole('button', { name: 'Get a custom template', exact: true })
+    await get.click()
+    assert.equal(await page.locator('dialog[open]').count(), 1)
+    await text(page, 'Rs 8,000').waitFor()
+    const pay = page.getByRole('button', { name: 'Pay for the custom template', exact: true })
+    await page.getByRole('button', { name: 'Cancel', exact: true }).waitFor()
+    await text(page, 'Write a brief to pay.').waitFor()
+    assert.equal(await pay.isDisabled(), true)
+    assert.ok((await page.getByRole('button', { name: 'Cancel', exact: true }).boundingBox()).height >= 48)
+    await page.getByLabel('Brief').fill('Red and gold, bold')
+    await pay.click()
+    await page.waitForURL('https://esewa.test/form')
+    assert.deepEqual([mock.starts, mock.lastStart.product, mock.lastStart.brief, mock.lastStart.provider], [1, 'custom_template', 'Red and gold, bold', 'esewa'])
+    await context.close()
+  }
+  // --- Custom template with both providers: the choice, then Khalti. Cancel closes the sheet and the button is back.
+  {
+    const { context, mock, page } = await fresh()
+    mock.configured.khalti = true
+    await page.goto(`${base}/t/${T}/settings/graphics`)
+    await page.getByRole('button', { name: 'Get a custom template', exact: true }).click()
+    await page.getByLabel('Brief').fill('Green')
+    await page.getByRole('button', { name: 'Pay for the custom template', exact: true }).click()
+    await page.getByRole('button', { name: 'Pay with eSewa', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Pay with Khalti', exact: true }).click()
+    await page.waitForURL('https://khalti.test/**')
+    assert.deepEqual([mock.khaltiStarts, mock.starts, mock.lastStart.product], [1, 0, 'custom_template'])
+    await context.close()
+  }
+  {
+    const { context, page } = await fresh()
+    await page.goto(`${base}/t/${T}/settings/graphics`)
+    await page.getByRole('button', { name: 'Get a custom template', exact: true }).click()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('button', { name: 'Get a custom template', exact: true }).waitFor()
+    assert.equal(await page.locator('dialog[open]').count(), 0)
+    await context.close()
+  }
+  // --- Requested: "Custom template: in progress", no button, and the 5 standard Templates unchanged.
+  {
+    const { context, mock, page } = await fresh()
+    mock.custom = 'in_progress'
+    await page.goto(`${base}/t/${T}/settings/graphics?payment=${P}`)
+    const st = text(page, 'Custom template: in progress')
+    await st.waitFor()
+    assert.equal(await st.getAttribute('role'), 'status')
+    assert.equal(await page.getByRole('button', { name: 'Get a custom template' }).count(), 0)
+    assert.equal(await page.locator('section[data-template]').count(), 5)
+    await context.close()
+  }
+  // --- A failed status read is unknown, not "none": no Get button, a way to check again.
+  {
+    const { context, mock, page } = await fresh()
+    mock.custom = 'error'
+    await page.goto(`${base}/t/${T}/settings/graphics`)
+    await text(page, "Couldn't check the custom template.").waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Get a custom template' }).count(), 0)
+    mock.custom = 'none'
+    await page.getByRole('button', { name: 'Check the custom template again', exact: true }).click()
+    await page.getByRole('button', { name: 'Get a custom template', exact: true }).waitFor()
+    await context.close()
+  }
+  // --- Back from a failed payment: the alert, and the button to ask again.
+  {
+    const { context, mock, page } = await fresh()
+    mock.status = 'failed'
+    await page.goto(`${base}/t/${T}/settings/graphics?payment=${P}`)
+    await text(page, "Payment didn't go through. Nothing was charged to this Tournament.").waitFor()
+    await page.getByRole('button', { name: 'Get a custom template', exact: true }).waitFor()
     await context.close()
   }
   // --- Both themes and 200% text: no horizontal scroll, every button 48 px, text contrast on the page's own tokens already checked by check:a11y.

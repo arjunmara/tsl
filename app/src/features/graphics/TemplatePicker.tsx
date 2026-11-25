@@ -13,6 +13,7 @@ import { useTeams } from '../home/Teams'
 import { SaveStatusBar } from '../save-status/SaveStatusBar'
 import { Unavailable, UUID } from '../setup/Setup'
 import { token } from '../../ui/brand'
+import { CustomTemplateSection } from '../plans/CustomTemplateSheet'
 import { List } from './List'
 import { Player } from './Player'
 import { Result } from './templates'
@@ -178,6 +179,7 @@ function Picker({ tournamentId, t, chosen, onChoose }: { tournamentId: string; t
 
   return (
     <>
+      <CustomTemplateSection tournamentId={tournamentId} />
       <div className="tab-bar picker-kinds" role="group" aria-label="Graphic to preview">
         {KINDS.map(([k, label]) => (
           <button key={k} type="button" className="tab body-strong" aria-pressed={kind === k} onClick={() => setKind(k)}>{label}</button>

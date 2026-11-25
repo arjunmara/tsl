@@ -25,9 +25,9 @@ const fnUrl = (provider: Provider, route: 'start' | 'confirm' | 'configured') =>
  * Starts a payment: the `start_payment` command (the server takes the amount from the price table), then the provider function for the signed
  * form, which is posted from a hidden form so the browser leaves for the provider. Returns a refusal code instead of leaving; never throws.
  */
-export async function startPayment(seasonId: string, product: Product, provider: Provider): Promise<{ ok: true } | { ok: false; code: string }> {
+export async function startPayment(seasonId: string, product: Product, provider: Provider, brief?: string): Promise<{ ok: true } | { ok: false; code: string }> {
   const paymentId = crypto.randomUUID()
-  const r = await send('start_payment', { season_id: seasonId, product, provider, payment_id: paymentId }, { scope: seasonId })
+  const r = await send('start_payment', { season_id: seasonId, product, provider, payment_id: paymentId, ...(brief ? { brief } : {}) }, { scope: seasonId })
   if (!r.ok) return { ok: false, code: r.code === 'queued' ? 'offline' : r.code ?? 'failed' } // paying never waits in the outbox
   try {
     const id = String((r as { payment_id?: string }).payment_id ?? paymentId)
@@ -85,11 +85,11 @@ export async function confirmPayment(provider: Provider, paymentId: string, data
   }
 }
 
-/** The Tournament a payment belongs to, for the way back to Settings. Null when signed out or not a member. */
-export async function paymentTournament(paymentId: string): Promise<string | null> {
+/** The Tournament and product of a payment, for the way back to Settings. Null when signed out or not a member. */
+export async function paymentTournament(paymentId: string): Promise<{ tournamentId: string; product: Product } | null> {
   try {
-    const { data } = await supabase.schema('app').from('payment').select('tournament_id').eq('id', paymentId).maybeSingle()
-    return data?.tournament_id ?? null
+    const { data } = await supabase.schema('app').from('payment').select('tournament_id, product').eq('id', paymentId).maybeSingle()
+    return data?.tournament_id ? { tournamentId: data.tournament_id, product: data.product === 'custom_template' ? 'custom_template' : 'paid_season' } : null
   } catch {
     return null
   }
@@ -135,5 +135,16 @@ export async function paymentStatus(paymentId: string): Promise<'pending' | 'con
     return (data?.status as 'pending' | 'confirmed' | 'failed' | 'reversed' | undefined) ?? null
   } catch {
     return null
+  }
+}
+
+/** The Tournament's custom Template request (app.custom_template, members only): its status, or 'none'. 'unknown' when it could not be read. */
+export async function customTemplateStatus(tournamentId: string): Promise<'none' | 'in_progress' | 'delivered' | 'unknown'> {
+  try {
+    const { data, error } = await supabase.schema('app').from('custom_template').select('status').eq('tournament_id', tournamentId).maybeSingle()
+    if (error) return 'unknown'
+    return data?.status === 'in_progress' || data?.status === 'delivered' ? data.status : 'none'
+  } catch {
+    return 'unknown'
   }
 }
