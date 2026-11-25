@@ -1,6 +1,7 @@
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { serverNow, syncClock } from '../../domain/clock'
+import { formatDate, inZone } from '../../domain/format'
 import { logoUrl, watchOverlay, type OverlayState } from '../../domain/overlay'
 import { brandDefaults, inkFor, textColours, token } from '../../ui/brand'
 
@@ -60,9 +61,13 @@ export function Overlay() {
     }
   }, [key])
 
-  const m = state?.match
-  if (!m) return null
-  return <ScoreBug m={m} state={state} />
+  if (!state) return null
+  // The scene is derived in the database; a state with no scene (before 0048) is the score bug.
+  const scene = state.scene ?? 'score_bug'
+  const m = state.match
+  if (scene === 'starting_soon') return <StartingSoon state={state} />
+  if (!m || scene === 'none') return null
+  return scene === 'break' ? <Break m={m} state={state} /> : <ScoreBug m={m} state={state} />
 }
 
 const hex = /^#[0-9a-f]{6}$/i
@@ -71,8 +76,8 @@ const FONT = { fontFamily: 'var(--graphic-score-font-family)', fontWeight: 'var(
 const SIZE = 3.2
 const PX = (SIZE * 1080) / 100
 
-/** The designed score bug. Every text layer's ink comes from inkFor against the fill behind it, as for Graphics. */
-function ScoreBug({ m, state }: { m: Match; state: OverlayState }) {
+/** The brand colours of a state and the ink on them. Every text layer's ink comes from inkFor against the fill behind it, as for Graphics. */
+function look(state: OverlayState) {
   const t = textColours()
   const d = brandDefaults()
   const b = state.branding
@@ -84,6 +89,78 @@ function ScoreBug({ m, state }: { m: Match; state: OverlayState }) {
     const r = inkFor([fill], PX, t)
     return { background: r.fill ?? fill, color: r.text }
   }
+  return { t, primary, secondary, bar, chip }
+}
+
+/** A centred card in the brand colours for the break and starting-soon screens. */
+function Card({ state, children }: { state: OverlayState; children: ReactNode }) {
+  const { bar, primary, secondary } = look(state)
+  return (
+    <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div data-card style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.6vh', maxWidth: '80vw', textAlign: 'center', ...FONT, fontSize: `${SIZE}vh`, lineHeight: 1.25,
+        background: bar.fill ?? primary, color: bar.text, borderBottom: `0.8vh solid ${secondary}`, borderRadius: '1.2vh', padding: '3vh 5vh' }}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** The Season's ad images, one at a time on a light plate, a new one every 10 seconds. A plain swap, so reduced motion needs nothing more. */
+function Ads({ paths }: { paths: string[] }) {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    if (paths.length < 2) return
+    const t = setInterval(() => setN((i) => i + 1), 10_000)
+    return () => clearInterval(t)
+  }, [paths.length])
+  // An image that fails to load is skipped; with none left the plate is hidden.
+  const [bad, setBad] = useState<string[]>([])
+  const ok = paths.filter((p) => !bad.includes(p))
+  const path = ok[n % ok.length]
+  if (!path) return null
+  return (
+    <div data-ads style={{ background: textColours().white, padding: '1.2vh', borderRadius: '0.8vh' }}>
+      <img key={path} src={logoUrl(path)} alt="" style={{ display: 'block', maxHeight: '30vh', maxWidth: '60vw', width: 'auto', height: 'auto' }} onError={() => setBad((b) => [...b, path])} />
+    </div>
+  )
+}
+
+/** Half-time, full time or a break: the Teams and the score, with the ads below. */
+function Break({ m, state }: { m: Match; state: OverlayState }) {
+  const { chip } = look(state)
+  const word = m.status === 'finished' ? 'Full time' : m.clock.interval && m.periods === 2 && m.period === 1 ? 'Half-time' : 'Break'
+  return (
+    <Card state={state}>
+      <span data-scene="break" style={{ fontSize: `${SIZE * 1.4}vh` }}>{word}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '1.6vh', fontSize: `${SIZE * 1.8}vh` }}>
+        <span data-team="home" style={{ ...chip(m.home.kit), padding: '0 1.2vh', borderRadius: '0.6vh' }}>{m.home.code}</span>
+        <span data-score style={{ fontVariantNumeric: 'tabular-nums' }}>{m.score.home}</span>
+        <span aria-hidden="true">-</span>
+        <span data-score style={{ fontVariantNumeric: 'tabular-nums' }}>{m.score.away}</span>
+        <span data-team="away" style={{ ...chip(m.away.kit), padding: '0 1.2vh', borderRadius: '0.6vh' }}>{m.away.code}</span>
+      </div>
+      {state.ads && state.ads.length > 0 && <Ads paths={state.ads} />}
+    </Card>
+  )
+}
+
+/** Before a Match: "Starting soon", the Teams and the kick-off in BS and AD with the time in Nepal, or "Time to be announced". */
+function StartingSoon({ state }: { state: OverlayState }) {
+  const f = state.next_fixture
+  const at = f?.kickoff_at ? inZone(f.kickoff_at) : null
+  return (
+    <Card state={state}>
+      <span data-scene="starting_soon" style={{ fontSize: `${SIZE * 1.4}vh` }}>Starting soon</span>
+      {f && <span data-fixture style={{ fontSize: `${SIZE * 1.4}vh` }}>{f.home_name ?? f.home} v {f.away_name ?? f.away}</span>}
+      {f && <span data-kickoff>{at ? `${formatDate(at.date)} · ${at.time} Nepal time` : 'Time to be announced'}</span>}
+    </Card>
+  )
+}
+
+/** The designed score bug. */
+function ScoreBug({ m, state }: { m: Match; state: OverlayState }) {
+  const { t, primary, secondary, bar, chip } = look(state)
+  const b = state.branding
   const live = inkFor([token('--live')], PX, t)
   const rules = m.rules
   const ms = elapsedMs(m.clock)

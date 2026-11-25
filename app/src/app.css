@@ -1245,6 +1245,19 @@ html:has(.console) {
   background: var(--action);
   color: var(--on-action);
 }
+.stream-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.scene-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: var(--spacing-2);
+}
+.scene-tile {
+  min-height: 4rem;
+}
 .undo-toast {
   position: fixed;
   left: var(--spacing-4);

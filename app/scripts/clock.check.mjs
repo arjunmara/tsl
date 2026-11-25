@@ -69,6 +69,7 @@ function step(m, cmd, a) {
     if (c.period === 0) { m.status = 'live'; m.clock = to({ running: true, elapsed_ms: 0, period: 1 }); ev('period_start', 1, 0) } else m.clock = to({ running: true })
   } else if (cmd === 'pause_clock') m.clock = to({ running: false, elapsed_ms: el })
   else if (cmd === 'set_clock') { m.clock = to({ elapsed_ms: a.elapsed_ms }); ev('clock_set', c.period, a.elapsed_ms) }
+  else if (cmd === 'undo_period') { m.clock = to({ running: a.resume, interval: false }); const i = mock.events[m.id].findIndex((e) => e.kind === 'period_end'); mock.events[m.id].splice(i, 1) }
   else if (cmd === 'end_match') { m.status = 'finished'; m.clock = to({ running: false, elapsed_ms: el }); ev('match_end', c.period, el) }
   else if (c.interval || (c.period === 2 && m.et)) { m.clock = to({ running: true, elapsed_ms: 0, period: c.period + 1, interval: false }); ev('period_start', c.period + 1, 0) }
   else { m.clock = to({ running: false, elapsed_ms: el, interval: true }); ev('period_end', c.period, el) }
@@ -90,7 +91,7 @@ async function ctx() {
     const a = JSON.parse(req.postData())
     const cmd = path.replace('/rest/v1/rpc/', '')
     if (cmd === 'console_match') return json(route, consoleFor(a.p_match_id))
-    if (/^(take_scoring|start_clock|pause_clock|next_period|set_clock|end_match)$/.test(cmd)) {
+    if (/^(take_scoring|start_clock|pause_clock|next_period|set_clock|end_match|undo_period)$/.test(cmd)) {
       mock.calls.push({ ...a, cmd, seen: Date.now() })
       if (cmd !== 'take_scoring') {
         const m = matches.find((x) => x.id === a.match_id)
@@ -182,6 +183,24 @@ try {
   assert.equal(await button(op, 'Start extra time').count(), 0)
   await button(op, 'Start half-time').click()
   await button(op, 'Start 2nd half').waitFor()
+  // Story 7.3: half-time shows the Undo toast (no assist button) for 8 seconds; Undo restores the clock through undo_period and drops the divider.
+  const toast = op.getByRole('group', { name: 'Half-time started' })
+  await toast.waitFor()
+  assert.equal(await toast.getByRole('button').count(), 1, 'the half-time toast has more than Undo')
+  await toast.getByRole('button', { name: 'Undo', exact: true }).click()
+  await sent('undo_period', 1)
+  assert.equal(calls('undo_period')[0].resume, true, 'the clock was running before half-time')
+  assert.equal(matches[0].clock.interval, false)
+  assert.equal(matches[0].clock.running, true)
+  assert.equal(await button(op, 'Start 2nd half').count(), 0)
+  await button(op, 'Start half-time').waitFor()
+  assert.equal(await op.locator('.event-log li', { hasText: 'Half-time started' }).count(), 0, 'the half-time divider stayed after Undo')
+  assert.equal(await op.getByRole('group', { name: 'Half-time started' }).count(), 0)
+  await button(op, 'Start half-time').click()
+  await button(op, 'Start 2nd half').waitFor()
+  // Left alone, the toast goes after 8 seconds.
+  await toast.waitFor()
+  await toast.waitFor({ state: 'detached', timeout: 10000 })
   assert.equal(await button(op, 'Pause clock').count() + (await button(op, 'Resume clock').count()), 0, 'clock controls in an interval')
   await text(op, 'Half-time').first().waitFor()
   await button(op, 'Start 2nd half').click()

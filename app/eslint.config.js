@@ -68,8 +68,8 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [supabase,
-          { group: ['**/outbox', '**/outbox/**', '**/domain/*', '!**/domain/overlay', '!**/domain/clock', '**/ui/*', '!**/ui/brand'],
-            message: 'the Overlay imports only domain/overlay, domain/clock and ui/brand' }],
+          { group: ['**/outbox', '**/outbox/**', '**/domain/*', '!**/domain/overlay', '!**/domain/clock', '!**/domain/format', '**/ui/*', '!**/ui/brand'],
+            message: 'the Overlay imports only domain/overlay, domain/clock, domain/format and ui/brand' }],
       }],
     },
   },

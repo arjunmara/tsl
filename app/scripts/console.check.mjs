@@ -40,7 +40,7 @@ const browser = await chromium.launch({ channel: 'chrome' })
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 
 // M1 and M2 scheduled, M3 live. holders: who holds each Match ('org', 'phone', 'other'); lineups: confirmed per Match.
-const mock = { calls: [], holders: {}, lineups: {}, onAir: null }
+const mock = { calls: [], holders: {}, lineups: {}, onAir: null, scene: 'auto' }
 const matches = [
   { id: mid(1), stage: 'group', round: 'Group A', label: null, ord: 1, home_team_id: tid(1), away_team_id: tid(2), status: 'scheduled', kick_off: '2026-10-31T10:00:00Z' },
   { id: mid(2), stage: 'group', round: 'Group A', label: null, ord: 2, home_team_id: tid(1), away_team_id: tid(3), status: 'scheduled', kick_off: null },
@@ -96,6 +96,8 @@ async function ctx(who) {
       return json(route, { ok: true, code: null, message: 'ok' })
     }
     if (cmd === 'confirm_lineups') return (mock.lineups[a.match_id] = [a.home, a.away], json(route, { ok: true, code: null, message: 'ok' }))
+    if (cmd === 'live_scene') return json(route, mock.scene)
+    if (cmd === 'set_scene') return a.scene === 'bogus' ? json(route, { ok: false, code: 'scene_invalid', message: 'x' }) : (mock.scene = a.scene, json(route, { ok: true, code: null, message: 'ok' }))
     if (cmd === 'show_on_stream') return (mock.onAir = a.match_id, json(route, { ok: true, code: null, message: 'ok' }))
     return json(route, { ok: true, code: null, message: 'ok' })
   })
@@ -108,6 +110,9 @@ async function ctx(who) {
 const text = (page, t) => page.getByText(t, { exact: true })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const calls = (name) => mock.calls.filter((c) => c.cmd === name)
+const until = async (page, fn, what, ms = 8000) => {
+  for (const t = Date.now(); !(await fn()); await page.waitForTimeout(50)) if (Date.now() - t > ms) assert.fail(`timed out: ${what}`)
+}
 
 try {
   // --- Organiser: "Score this match" on the next scheduled Match and the live one only.
@@ -195,6 +200,28 @@ try {
   assert.equal(await button(op, 'Show on stream').count(), 0)
   const live = await op.evaluate(() => getComputedStyle(document.querySelector('.console-air')).color)
   assert.equal(live, 'rgb(215, 25, 32)')
+
+  // Story 7.3: the stream menu. Auto is pressed; four 64 px choices; no sheet; one set_scene per pick; the pressed one follows the server.
+  await button(op, 'Open stream menu').click()
+  const scenes = op.getByRole('group', { name: 'Scene' })
+  assert.deepEqual(await scenes.getByRole('button').allInnerTexts(), ['Auto', 'Score bug', 'Break', 'Starting soon'])
+  const pressed = async () => scenes.locator('[aria-pressed="true"]').allInnerTexts()
+  assert.deepEqual(await pressed(), ['Auto'])
+  for (const b of await scenes.getByRole('button').all()) assert.ok((await b.boundingBox()).height >= 64, 'a scene target under 64px')
+  await scenes.getByRole('button', { name: 'Break', exact: true }).click()
+  await until(op, async () => (await pressed()).join() === 'Break', 'Break pressed')
+  await until(op, async () => calls('set_scene').length === 1, 'one set_scene')
+  assert.deepEqual([calls('set_scene')[0].scene, calls('set_scene')[0].season_id], ['break', S])
+  assert.equal(await op.getByRole('dialog').count(), 0, 'a sheet for a scene')
+  // Reopened, the control reads the scene in force.
+  await op.reload()
+  await text(op, 'RE8 v RTM').waitFor()
+  await button(op, 'Open stream menu').click()
+  await until(op, async () => (await pressed()).join() === 'Break', 'Break read back on load')
+  await scenes.getByRole('button', { name: 'Auto', exact: true }).click()
+  await until(op, async () => (await pressed()).join() === 'Auto', 'Auto pressed')
+  await until(op, async () => calls('set_scene').length === 2, 'two set_scene')
+  assert.equal(calls('set_scene')[1].scene, 'auto')
 
   // Leave: back on the Matches tab with the polite note; nothing else changes.
   const before = mock.calls.length

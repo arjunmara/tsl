@@ -192,6 +192,7 @@ export const messages = {
   scorer_unknown: "Couldn't ask for approval. Try the link again.",
   scoring_elsewhere: 'Another phone is scoring this match.',
   not_scoring_device: 'Another phone is scoring this match.',
+  scene_invalid: "That scene isn't available. Pick another scene.",
   lineup_invalid: "The line-ups aren't valid. Check the Players and the kit colours.",
   match_started: 'The Match has kicked off, so the line-ups are fixed.',
   match_finished: 'This Match is finished.',

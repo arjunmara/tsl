@@ -163,7 +163,7 @@ export async function discard(seq: number, reason: string) {
 /** Drops this user's still-queued clock commands for one Match (after one was refused, the rest would only fail too). */
 export const dropQueuedClock = (matchId: string) =>
   db.entries.filter((e) => e.state === 'pending' && e.args.match_id === matchId
-    && ['start_clock', 'pause_clock', 'next_period', 'set_clock', 'end_match'].includes(e.name)).delete()
+    && ['start_clock', 'pause_clock', 'next_period', 'set_clock', 'end_match', 'undo_period'].includes(e.name)).delete()
 
 /**
  * Drops a goal's record_goal and its chained changes still waiting to send. True when the insert was still queued (the goal never reached the

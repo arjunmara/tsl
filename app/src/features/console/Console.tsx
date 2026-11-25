@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { serverNow } from '../../domain/clock'
 import { dropQueuedClock, dropQueuedGoal, forgetRefused, keepConsole, keptConsole, myQueued, noteVersion, send, useOutbox } from '../../domain/commands'
-import { applyQueued, askTakeOver, benchFor, clockCommand, elapsedAt, eventText, goalMinute, handOverScoring, playerNames, goalsOf, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type ScoringState } from '../../domain/console'
+import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventText, goalMinute, handOverScoring, playerNames, goalsOf, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
 import { messageFor, messages } from '../../domain/messages'
 import { DestructiveButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
@@ -21,6 +21,7 @@ import { Picker, type PickGroup } from './Picker'
 import { PreMatch, startDraft, type Drafts } from './PreMatch'
 import { SaveStatusBar } from '../save-status/SaveStatusBar'
 import { Scoreboard } from './Scoreboard'
+import { StreamMenu } from './StreamMenu'
 import { UndoToast } from './UndoToast'
 
 const LEFT = 'The clock keeps running.'
@@ -61,6 +62,10 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   // The open picker: a goal's scorer, a goal's assist, or the steps of an event (card colour, Player off, ...).
   const [picker, setPicker] = useState<{ team: string } | { assist: string } | { ev: EventKind; card?: 'yellow' | 'red'; off?: string } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  // "Start half-time" can be taken back for 8 seconds (Story 7.3); resume: the clock was running before it.
+  const [half, setHalf] = useState<{ resume: boolean; text: string } | null>(null)
+  // The Overlay's manual scene ('auto' when none), read from the server.
+  const [scene, setScene] = useState<Scene | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [ask, setAsk] = useState<{ title: string; before: string; after: string; action: string; destructive?: boolean; run: () => void } | null>(null)
   const [announce, setAnnounce] = useState('')
@@ -82,6 +87,19 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     setConsoleMode(onAirNow ? 'on-air' : 'console')
     return () => setConsoleMode(null)
   }, [onAirNow])
+
+  const streamOk = typeof c === 'object' && !!c && c.match.seasonStatus === 'started' && c.teams.length === 2 && (scorer ? c.holder && c.onAir : true)
+  const sceneSeason = typeof c === 'object' && c ? c.match.seasonId : ''
+  const sceneKey = typeof c === 'object' && c ? `${c.clock.period}:${c.clock.interval}` : ''
+  useEffect(() => {
+    if (!streamOk) return
+    let live = true
+    void readScene(sceneSeason).then((s) => live && s && setScene(s))
+    return () => {
+      live = false
+    }
+  // The server resets a manual scene on a period change and on Undo, so the control reads it again then.
+  }, [streamOk, sceneSeason, onAirNow, sceneKey])
 
   // Reads the console again, keeping the changes still in the outbox (waiting or held for the hand-back) as they are shown here.
   async function reread(full = false, hadScoring = true) {
@@ -263,8 +281,13 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   async function clockStep(op: ClockOp, ms?: number, end?: { at: string; args: Record<string, unknown> }) {
     if (!c || typeof c === 'string') return
     const at = end ? new Date(end.at) : serverNow()
-    const step = stepClock(c.clock, op, at, c.rules, ms)
+    // For undo, ms is the resume flag: 1 when the clock was running before the half-time began.
+    const step = stepClock(c.clock, op, at, c.rules, ms, op === 'undo' ? ms === 1 : undefined)
     if (!step) return
+    // The toast shows once the command is accepted or queued.
+    const pending = op === 'next' && step.clock.interval && !c.clock.interval
+      ? { resume: c.clock.running, text: `${periodName(c.clock.period, c.rules).replace(/^./, (x) => x.toUpperCase())} ended` } : null
+    setHalf(null)
     const expected = version.current++
     const cid = crypto.randomUUID()
     appliedIds.push(cid)
@@ -272,8 +295,10 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     setNotice('')
     setC((x) => x && typeof x === 'object' ? { ...x, clock: step.clock, match: { ...x.match, status: step.status ?? x.match.status },
       events: step.event ? [{ id: cid, kind: step.event, period: step.clock.period, minute: Math.floor(step.clock.elapsedMs / 60000), enteredAt: at.toISOString(),
-        home: view.score.home, away: view.score.away }, ...x.events] : x.events } : x)
-    const r = await send(clockCommand[op], { season_id: scope, match_id: matchId, expected_version: expected, at: at.toISOString(), ...(op === 'set' ? { elapsed_ms: ms } : {}), ...end?.args }, { scope: matchId, commandId: cid })
+        home: view.score.home, away: view.score.away }, ...x.events] : step.undo ? dropPeriodEnd(x.events, step.clock.period) : x.events } : x)
+    const r = await send(clockCommand[op], { season_id: scope, match_id: matchId, expected_version: expected, at: at.toISOString(), ...(op === 'set' ? { elapsed_ms: ms } : {}),
+      ...(op === 'undo' ? { resume: ms === 1 } : {}), ...end?.args }, { scope: matchId, commandId: cid })
+    if (r.ok || r.code === 'queued') setHalf(pending)
     // Finish match (Organiser): on to the Post-match pack, whether it went through or is waiting for a signal.
     const toPack = () => end && !scorer && navigate(`/t/${tournamentId}/m/${matchId}/pack`)
     if (r.ok) return (setFin(null), toPack())
@@ -335,6 +360,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     setNotice('')
     setC({ ...c, events })
     setToast(id)
+    setHalf(null)
     setAnnounce(`Goal for ${t.code}, ${own ? 'own goal' : player ? scorerName(e, t) : 'unknown scorer'}, ${e.minute} minute${e.minute === 1 ? '' : 's'}. ${home.code} ${goalsOf(events, home.teamId)}, ${away.code} ${goalsOf(events, away.teamId)}.`)
     // The goal's version is 1 until its changes come back; each change replays from the outbox's base version for the goal.
     void noteVersion(id, 1)
@@ -354,6 +380,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     setNotice('')
     setC({ ...c, events: [e, ...c.events] })
     setToast(id)
+    setHalf(null)
     void noteVersion(id, 1)
     void send('record_event', { season_id: scope, match_id: matchId, kind, team_id: t.teamId, player_id: player, player_on_id: on, card, period: e.period, minute: e.minute,
       clock_ms: e.clockMs, at: e.enteredAt }, { scope: matchId, commandId: id }).then(settle)
@@ -429,6 +456,20 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   })
   const takeOver = () => void moveScoring(() => takeOverScoring(scope, matchId))
 
+  // A scene is sent at once (queued offline), with no sheet; the control then shows what the server holds.
+  async function pickScene(next: Scene) {
+    setScene(next)
+    setProblem(null)
+    const r = await send('set_scene', { season_id: scope, scene: next }, { scope: matchId })
+    if (r.ok) {
+      const now = await readScene(scope)
+      if (now) setScene(now)
+    } else if (r.code !== 'queued') {
+      setProblem(messageFor(r.code))
+      setScene(await readScene(scope))
+    }
+  }
+
   async function show() {
     if (busy) return
     setBusy(true)
@@ -481,7 +522,10 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
           {toastEvent && live && <UndoToast key={toastEvent.id} label={toastEvent.kind === 'goal' ? 'Goal recorded' : 'Event recorded'} text={toastText ?? ''}
             onUndo={() => void takeAway(toastEvent.id)}
             onAddAssist={toastEvent.kind !== 'goal' || toastEvent.ownGoal ? null : () => (setToast(null), setPicker({ assist: toastEvent.id }))} onExpire={() => setToast(null)} />}
+          {half && live && !fin && <UndoToast key="half" label="Half-time started" text={half.text} onAddAssist={null} onExpire={() => setHalf(null)}
+            onUndo={() => (setHalf(null), void clockStep('undo', half.resume ? 1 : 0))} />}
           {live && !fin && <EventButtons rules={c.rules} onPick={(ev) => setPicker({ ev })} />}
+          {streamOk && c.match.status !== 'finished' && !fin && <StreamMenu scene={scene} onPick={(s) => void pickScene(s)} />}
           <SaveStatusBar />
           </div>
           <EventLog c={c} waiting={waiting} onEdit={live ? (e) => setEditing(e.id) : null} />

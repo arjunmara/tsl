@@ -176,8 +176,8 @@ export function periodName(n: number, rules: Console['rules']): string {
   return rules.periods === 2 ? ['1st half', '2nd half'][n - 1]! : `period ${n}`
 }
 
-export type ClockOp = 'start' | 'pause' | 'next' | 'set' | 'end'
-export const clockCommand: Record<ClockOp, string> = { start: 'start_clock', pause: 'pause_clock', next: 'next_period', set: 'set_clock', end: 'end_match' }
+export type ClockOp = 'start' | 'pause' | 'next' | 'set' | 'end' | 'undo'
+export const clockCommand: Record<ClockOp, string> = { start: 'start_clock', pause: 'pause_clock', next: 'next_period', set: 'set_clock', end: 'end_match', undo: 'undo_period' }
 
 /** The period button(s) now: what each does and the command it sends, as the server decides it. None before kick-off. */
 export function periodButtons(c: ClockState, rules: Console['rules'], level = false): { label: string; op: 'next' | 'end' }[] {
@@ -190,7 +190,7 @@ export function periodButtons(c: ClockState, rules: Console['rules'], level = fa
 }
 
 /** What a clock command does to the clock and the Match status on this phone, mirroring the server; null when the server would refuse it. */
-export function stepClock(c: ClockState, op: ClockOp, at: Date, rules: Console['rules'], ms?: number): { clock: ClockState; status?: string; event?: MatchEvent['kind'] } | null {
+export function stepClock(c: ClockState, op: ClockOp, at: Date, rules: Console['rules'], ms?: number, resume?: boolean): { clock: ClockState; status?: string; event?: MatchEvent['kind']; undo?: boolean } | null {
   const stamp = at.toISOString()
   const el = elapsedAt(c, at)
   const to = (p: Partial<ClockState>): ClockState => ({ ...c, anchorAt: stamp, ...p })
@@ -200,12 +200,20 @@ export function stepClock(c: ClockState, op: ClockOp, at: Date, rules: Console['
   }
   if (op === 'pause') return c.running ? { clock: to({ running: false, elapsedMs: el }) } : null
   if (c.period === 0) return null
+  // Undo of an interval ("Start half-time"): the clock leaves it, running or paused as it was; the period_end divider goes (see dropPeriodEnd).
+  if (op === 'undo') return c.interval ? { clock: to({ running: !!resume, interval: false, elapsedMs: resume ? el : c.elapsedMs }), undo: true } : null
   if (op === 'set') return ms == null || ms < 0 ? null : { clock: to({ elapsedMs: ms }), event: 'clock_set' }
   if (op === 'end') return { clock: to({ running: false, elapsedMs: el }), status: 'finished', event: 'match_end' }
   const btn = periodButtons(c, rules)[0]
   if (!btn || btn.op !== 'next') return null
   if (c.interval || (c.period === rules.periods && rules.extraTimePeriods > 0)) return { clock: to({ running: true, elapsedMs: 0, period: c.period + 1, interval: false }), event: 'period_start' }
   return { clock: to({ running: false, elapsedMs: el, interval: true }), event: 'period_end' }
+}
+
+/** The events without the newest divider that ended `period`: what undo_period takes back. */
+export function dropPeriodEnd(events: MatchEvent[], period: number): MatchEvent[] {
+  const i = events.findIndex((e) => e.kind === 'period_end' && e.period === period)
+  return i < 0 ? events : events.filter((_, j) => j !== i)
 }
 
 /**
@@ -222,12 +230,12 @@ export function applyQueued(c: Console, queued: { name: string; args: Record<str
     if (op) {
       // Its divider (the command id) is already in the read: the server applied it and the reply was lost.
       if (x.events.some((e) => e.id === id)) continue
-      const step = stepClock(x.clock, op, new Date(at), x.rules, a.elapsed_ms as number | undefined)
+      const step = stepClock(x.clock, op, new Date(at), x.rules, a.elapsed_ms as number | undefined, a.resume as boolean | undefined)
       if (!step) continue
       const [h, w] = x.teams
       x = { ...x, clock: step.clock, match: { ...x.match, status: step.status ?? x.match.status, version: Math.max(x.match.version, Number(a.expected_version) + 1) },
         events: step.event ? [{ id, kind: step.event, period: step.clock.period, minute: Math.floor(step.clock.elapsedMs / 60000), enteredAt: at,
-          home: h ? goalsOf(x.events, h.teamId) : 0, away: w ? goalsOf(x.events, w.teamId) : 0 }, ...x.events] : x.events }
+          home: h ? goalsOf(x.events, h.teamId) : 0, away: w ? goalsOf(x.events, w.teamId) : 0 }, ...x.events] : step.undo ? dropPeriodEnd(x.events, step.clock.period) : x.events }
     } else if ((name === 'record_goal' || name === 'record_event') && !x.events.some((e) => e.id === id)) {
       const goal = name === 'record_goal'
       x = { ...x, events: [{ id, kind: goal ? 'goal' : a.kind as EventKind, period: a.period as number, minute: a.minute as number, enteredAt: at, home: null, away: null, version: 1,
@@ -370,3 +378,16 @@ export function eventText(e: MatchEvent, team: ConsoleTeam | undefined): string 
   if (e.kind === 'timeout') return `Timeout · ${team?.code}`
   return `Missed penalty · ${name(e.playerId)}`
 }
+
+/** The scene control's value: 'auto' or the manual scene in force; null when this caller may not read it or there is no signal. */
+export async function readScene(seasonId: string): Promise<Scene | null> {
+  try {
+    const { data, error } = await supabase.schema('app').rpc('live_scene', { p_season_id: seasonId })
+    return error || typeof data !== 'string' || !(scenes as readonly string[]).includes(data) ? null : (data as Scene)
+  } catch {
+    return null
+  }
+}
+export const scenes = ['auto', 'score_bug', 'break', 'starting_soon'] as const
+export type Scene = (typeof scenes)[number]
+export const sceneLabels: Record<Scene, string> = { auto: 'Auto', score_bug: 'Score bug', break: 'Break', starting_soon: 'Starting soon' }

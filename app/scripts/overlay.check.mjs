@@ -1,4 +1,4 @@
-// Story 7.1 + 7.2 overlay check: Settings -> Overlay (paid and unpaid) and the public /overlay/:key page in real Chrome.
+// Story 7.1 + 7.2 + 7.3 overlay check: Settings -> Overlay (paid and unpaid) and the public /overlay/:key page in real Chrome.
 // Supabase is mocked by route interception (rest) and routeWebSocket (the Broadcast channel). The app is built with a fake
 // Supabase URL into node_modules/.overlay-dist. `npm run check:overlay`. Needs Google Chrome.
 import assert from 'node:assert/strict'
@@ -31,7 +31,7 @@ const tournament = { id: T, name: 'Gulmi Cup', brand_primary: '#0a1a3f', brand_s
 const noRules = { foul_warning: null, timeouts_per_period: null, power_play_minutes: null }
 const futsal = { foul_warning: 5, timeouts_per_period: 1, power_play_minutes: 2 }
 const match = (home, away, clock, x = {}) => ({ match: { id: 'm1', status: 'live', periods: 2, rules: noRules, home: { code: 'OVA', kit: '#ff0000' }, away: { code: 'OVB', kit: '#0000ff' },
-  score: { home, away }, clock, period: clock.period, fouls: { home: 0, away: 0 }, timeouts: { home: 0, away: 0 }, ...x.match }, scene: null, next_fixture: null,
+  score: { home, away }, clock, period: clock.period, fouls: { home: 0, away: 0 }, timeouts: { home: 0, away: 0 }, ...x.match }, scene: x.scene ?? null, next_fixture: x.next ?? null, ads: x.ads ?? [],
   power_play: x.power_play ?? null, layout: null, branding: { primary: '#0a1a3f', secondary: '#f58220', logo_path: null, template: 'classic', ...x.branding }, sponsor: null })
 
 const lum = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0)
@@ -47,6 +47,9 @@ async function fresh({ signedIn = true } = {}) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 720 } })
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
+  // Ad and logo images: a real 1x1 PNG, so a failed image (which the Overlay skips) is not what the checks see.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+  await context.route(`${SUPA}/storage/v1/object/public/**`, (r) => r.fulfill({ status: 200, headers: cors, contentType: 'image/png', body: png }))
   const json = (route, data) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) })
   await context.route(`${SUPA}/auth/v1/**`, (route) =>
     route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : json(route, session()))
@@ -201,6 +204,56 @@ try {
       for (const [i, a] of boxes.entries()) for (const c of boxes.slice(i + 1)) assert.ok(a.r <= c.x + 0.5 || c.r <= a.x + 0.5 || a.b <= c.y + 0.5 || c.b <= a.y + 0.5, `${a.t} overlaps ${c.t} at ${w}x${h}`)
       if (h === 1080) for (const x of boxes) if (x.t) assert.ok(x.f >= 32, `${x.t} is ${x.f}px at 1080p`)
     }
+    await context.close()
+  }
+  // --- Story 7.3: the scenes the database derives: break (half-time, full time, a plain break) with ads, starting soon, none, and back to the score bug.
+  {
+    const { context, mock, page } = await fresh({ signedIn: false })
+    mock.state = match(1, 2, { running: false, anchor_at: null, elapsed_ms: 1200000, period: 1, interval: true }, { scene: 'break', ads: ['ads/a.png', 'ads/b.png'] })
+    await page.goto(`${base}/overlay/${KEY}`)
+    const card = page.locator('[data-card]')
+    const words = async () => ((await card.textContent().catch(() => '')) ?? '')
+    const show = async (st, until_) => { mock.push(st); await until(page, until_, 'scene shown') }
+    await until(page, async () => /Half-time/.test(await words()), 'half-time card')
+    assert.match(await words(), /^Half-timeOVA1-2OVB$/, await words())
+    assert.equal(await page.locator('[data-bug]').count(), 0)
+    // Ads on a light plate, one at a time, the next after 10 seconds.
+    const ad = () => page.locator('[data-ads] img').getAttribute('src')
+    await until(page, async () => (await page.locator('[data-ads] img').count()) === 1, 'an ad')
+    assert.match(await ad(), /\/ads\/a\.png$/)
+    assert.equal(await page.locator('[data-ads]').evaluate((e) => getComputedStyle(e).backgroundColor), 'rgb(255, 255, 255)', 'ads are not on a light plate')
+    await until(page, async () => /\/ads\/b\.png$/.test((await ad()) ?? ''), 'the next ad', 12000)
+    // Contrast and size: every text layer 4.5:1 on its fill, at least 32px at 1080p, inside the frame at 720p and 1080p.
+    for (const [w, h] of [[1280, 720], [1920, 1080]]) {
+      await page.setViewportSize({ width: w, height: h })
+      const boxes = await page.evaluate(() => {
+        const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)') return c } return 'rgb(0, 0, 0)' }
+        return [...document.querySelectorAll('[data-card] span')].filter((e) => e.textContent.trim() && e.textContent !== '-').map((e) => {
+          const r = e.getBoundingClientRect(); return { t: e.textContent, x: r.x, y: r.y, r: r.right, b: r.bottom, f: parseFloat(getComputedStyle(e).fontSize), fg: getComputedStyle(e).color, bg: bgOf(e) }
+        })
+      })
+      for (const x of boxes) {
+        assert.ok(x.x >= 0 && x.y >= 0 && x.r <= w && x.b <= h, `${x.t} outside ${w}x${h}`)
+        assert.ok(ratio(rgb(x.fg), rgb(x.bg)) >= 4.5, `contrast of "${x.t}": ${x.fg} on ${x.bg}`)
+        if (h === 1080) assert.ok(x.f >= 32, `${x.t} is ${x.f}px at 1080p`)
+      }
+    }
+    // Full time, and a plain break (a manual scene mid-period).
+    await show(match(2, 2, { running: false, anchor_at: null, elapsed_ms: 2400000, period: 2, interval: false }, { scene: 'break', match: { status: 'finished' } }), async () => /Full time/.test(await words()))
+    await show(match(2, 2, { running: true, anchor_at: new Date().toISOString(), elapsed_ms: 100000, period: 2 }, { scene: 'break' }), async () => /^BreakOVA2-2OVB$/.test(await words()))
+    // Starting soon: the Teams, the kick-off in BS and AD and the time in Nepal; no kick-off says so; no Match needed.
+    const soon = (x) => ({ ...match(0, 0, { running: false, anchor_at: null, elapsed_ms: 0, period: 0 }), match: null, scene: 'starting_soon', next_fixture: { home: 'OVA', away: 'OVC', home_name: 'Ov A FC', away_name: 'Ov C FC', kickoff_at: null, ...x } })
+    await show(soon({ kickoff_at: '2026-10-31T10:00:00+00:00' }), async () => /Starting soon/.test(await words()))
+    assert.equal(await words(), 'Starting soonOv A FC v Ov C FCSaturday · Kartik 14, 2083 BS (31 Oct 2026) · 15:45 Nepal time')
+    await show(soon({}), async () => /Time to be announced/.test(await words()))
+    assert.equal(await words(), 'Starting soonOv A FC v Ov C FCTime to be announced')
+    // None: transparent. Then the score bug returns with the scene.
+    await show({ ...soon({}), scene: 'none', next_fixture: null }, async () => (await page.locator('#root *').count()) === 0)
+    await show(match(1, 0, { running: true, anchor_at: new Date().toISOString(), elapsed_ms: 1000, period: 1 }, { scene: 'score_bug' }), async () => (await page.locator('[data-bug]').count()) === 1)
+    assert.equal(await page.locator('[data-card]').count(), 0)
+    // A manual scene with no Match shows nothing for the score bug and the break.
+    await show({ ...soon({}), scene: 'score_bug' }, async () => (await page.locator('#root *').count()) === 0)
+    assert.equal(await page.locator('a, button, nav, [role=alert]').count(), 0, 'controls on a scene')
     await context.close()
   }
   // --- Reconnect: a new subscription reads the state again.

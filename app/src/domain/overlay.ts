@@ -10,14 +10,17 @@ export type OverlayState = {
     home: { code: string; kit: string | null }
     away: { code: string; kit: string | null }
     score: { home: number; away: number }
-    clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number }
+    clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number; interval?: boolean }
     period: number
     fouls: { home: number; away: number }
     timeouts: { home: number; away: number }
   } | null
   power_play?: { short: 'home' | 'away'; period: number; start_ms: number; end_ms: number } | null
-  scene?: string | null
-  next_fixture?: { home: string; away: string; kickoff_at: string | null } | null
+  /** Derived in the database (0048): score_bug, break, starting_soon or none. Missing or null: the score bug. */
+  scene?: 'score_bug' | 'break' | 'starting_soon' | 'none' | null
+  /** The Season's ad images (paths in the tournament-assets bucket), in Sponsor order. */
+  ads?: string[]
+  next_fixture?: { home: string; away: string; home_name?: string; away_name?: string; kickoff_at: string | null } | null
   branding?: { primary: string; secondary: string; logo_path: string | null; template: string }
   sponsor?: { name: string; logo_path: string } | null
 }

@@ -118,7 +118,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,legacy_mirror_push,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link}"
+helpers="{is_member,legacy_mirror_push,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -3751,7 +3751,7 @@ sent() { q "select count(*) from realtime.sent where topic = 'overlay:$(ovk)'"; 
 q "insert into app.entitlement (season_id, kind, source) select s.id, 'paid_season', 'complimentary' from app.season s join app.tournament t on t.id = s.tournament_id
    where t.name = 'Overlay Cup' and s.number = 1" >/dev/null
 [ "$(q "select tournament_id from app.entitlement where season_id = '$SO'")" = $TO ] || fail "overlay: entitlement tournament not set from the Season"
-[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state from app.overlay_state where tournament_id='$TO')) k")" = 'branding,layout,match,next_fixture,power_play,scene,sponsor' ] \
+[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state from app.overlay_state where tournament_id='$TO')) k")" = 'ads,branding,layout,match,next_fixture,power_play,scene,sponsor' ] \
   || fail "overlay: state keys: $(ovs)"
 [ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state->'match' from app.overlay_state where tournament_id='$TO')) k")" = 'away,clock,fouls,home,id,period,periods,rules,score,status,timeouts' ] \
   || fail "overlay: match keys"
@@ -3802,9 +3802,70 @@ q "update app.match_event set deleted_at = now() where id = '$OR1'" >/dev/null
 q "update app.season set foul_warning = null, timeouts_per_period = null, power_play_minutes = null where id = '$SO'" >/dev/null
 # Scene override and the Sponsor pop-up; the link (key) never changes.
 k=$(ovk)
-q "insert into app.sponsor (id, tournament_id, season_id, logo_path, caption) values ('$OSP', '$TO', '$SO', '$TO/logo.png', 'Big Sponsor');
-   update app.live_state set scene_override = 'break', popup_sponsor_id = '$OSP' where tournament_id = '$TO'" >/dev/null
-[ "$(q "select (state->>'scene') || '|' || (state->'sponsor')::text from app.overlay_state where tournament_id='$TO'")" = "break|{\"name\": \"Big Sponsor\", \"logo_path\": \"$TO/logo.png\"}" ] || fail "overlay: scene or sponsor: $(ovs)"
+OSP2=a0480000-0000-4000-8000-0000000000c2
+q "insert into app.sponsor (id, tournament_id, season_id, logo_path, caption, sort, ad_paths) values ('$OSP', '$TO', '$SO', '$TO/logo.png', 'Big Sponsor', 1, array['$TO/ad1.png', '$TO/ad2.png']),
+     ('$OSP2', '$TO', '$SO', '$TO/logo2.png', 'First Sponsor', 0, array['$TO/ad3.png']);
+   update app.live_state set popup_sponsor_id = '$OSP' where tournament_id = '$TO'" >/dev/null
+[ "$(q "select (state->'sponsor')::text from app.overlay_state where tournament_id='$TO'")" = "{\"name\": \"Big Sponsor\", \"logo_path\": \"$TO/logo.png\"}" ] || fail "overlay: sponsor: $(ovs)"
+
+# --- Scenes (Story 7.3, 0048), through the real commands. OM1 is on air at period 1, clock running; A scores it for now.
+scn() { q "select state->>'scene' from app.overlay_state where tournament_id='$TO'"; }
+mver() { q "select version from app.match where id='$1'"; }
+ssc() { tc "$1" "set_scene('$(cmd "$2")', '$SO', '$3')"; }
+lsc() { as "$1" "select coalesce(app.live_scene('$SO'), 'null')"; }
+np() { tc "$1" "next_period('$(cmd "$2")', '$SO', '$OM1', $(mver $OM1))"; }
+q "update app.match set scoring_device = '$A' where id = '$OM1'" >/dev/null
+[ "$(scn)|$(lsc $A)" = 'score_bug|auto' ] || fail "scene: a live period is the score bug: $(scn)"
+[ "$(q "select string_agg(x, ',' order by n) from jsonb_array_elements_text((select state->'ads' from app.overlay_state where tournament_id='$TO')) with ordinality t(x, n)")" = "$TO/ad3.png,$TO/ad1.png,$TO/ad2.png" ] \
+  || fail "scene: ads in Sponsor order: $(ovs)"
+[ "$(q "select state#>>'{next_fixture,home_name}' || ' v ' || (state#>>'{next_fixture,away_name}') from app.overlay_state where tournament_id='$TO'")" = 'Ov A FC v Ov C FC' ] || fail "scene: next fixture names"
+# Override: holds until Auto; it is logged; a bad scene changes nothing; an unknown one is scene_invalid.
+[ "$(ssc $A 4801 starting_soon)|$(scn)|$(lsc $A)" = 'ok|starting_soon|starting_soon' ] || fail "scene: override starting_soon: $(scn)"
+[ "$(as $A "select count(*) from app.activity_view where command_id = '$(cmd 4801)' and table_name = 'live_state'")" = 1 ] || fail "scene: the change is not in the Activity log"
+[ "$(ssc $A 4802 bogus)|$(ssc $A 4803 '')|$(scn)" = 'scene_invalid|scene_invalid|starting_soon' ] || fail "scene: an unknown scene was accepted"
+[ "$(ssc $A 4804 auto)|$(scn)|$(lsc $A)" = 'ok|score_bug|auto' ] || fail "scene: Auto"
+[ "$(ssc $A 4805 break)|$(scn)|$(ssc $A 4805 break)" = 'ok|break|ok' ] || fail "scene: break (and a replay)"
+[ "$(q "select count(*) from app.activity_log where command_id = '$(cmd 4805)' and table_name = 'live_state'")" = 1 ] || fail "scene: a replay logged twice"
+# Reset: an override lasts until the next period change. Override score_bug, half-time starts: Auto rules (break) apply, live_scene is Auto again.
+[ "$(ssc $A 4806 score_bug)|$(scn)" = 'ok|score_bug' ] || fail "scene: override score_bug"
+[ "$(np $A 4807)|$(scn)|$(lsc $A)|$(q "select state#>>'{match,clock,interval}' from app.overlay_state where tournament_id='$TO'")" = 'ok|break|auto|true' ] || fail "scene: half-time did not reset to Auto: $(scn)"
+# Undo half-time: the clock leaves the interval running, the divider is gone, the Overlay is the score bug. Resuming adds the 10 seconds spent in half-time.
+q "update app.match set clock = jsonb_set(clock, '{anchor_at}', to_jsonb(now() - interval '10 seconds')) where id='$OM1'" >/dev/null
+[ "$(tc $A "undo_period('$(cmd 4808)', '$SO', '$OM1', $(mver $OM1), true)")|$(scn)|$(q "select clock->>'running' || (clock->>'interval') || (clock->>'period') || ((clock->>'elapsed_ms')::int between 14900 and 17000) from app.match where id='$OM1'")|$(q "select count(*) from app.match_event where match_id='$OM1' and kind='period_end' and deleted_at is null")" = 'ok|score_bug|truefalse1true|0' ] \
+  || fail "scene: undo half-time: $(scn)"
+[ "$(q "select scene_override is null from app.live_state where tournament_id='$TO'")|$(ssc $A 4809 score_bug)|$(ssc $A 4810 auto)" = 't|ok|ok' ] || fail "scene: undo left an override"
+[ "$(tc $A "undo_period('$(cmd 4811)', '$SO', '$OM1', $(mver $OM1), true)")" = clock_invalid ] || fail "scene: undo outside an interval"
+[ "$(tc $A "undo_period('$(cmd 4812)', '$SO', '$OM1', 1, true)")" = version_conflict ] || fail "scene: undo with a stale version"
+[ "$(tc $B "undo_period('$(cmd 4813)', '$SO', '$OM1', $(mver $OM1), true)")" = not_authorized ] || fail "leak: another Organiser undid a period"
+out=$(as anon "select app.undo_period('$(cmd 4814)', '$SO', '$OM1', 1, true)" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "anon: can execute undo_period: $out"
+# Resume: half-time, then the second half is the score bug again; the override of the half is gone.
+[ "$(np $A 4815)|$(scn)|$(np $A 4816)|$(scn)" = 'ok|break|ok|score_bug' ] || fail "scene: half-time then resume"
+# Who may change the scene: an Organiser, or the phone scoring the On-air Match; not another Match's phone, a revoked phone, another Tournament, anon.
+SCA=a0480000-0000-4000-8000-0000000000e1 SCB=a0480000-0000-4000-8000-0000000000e2 SCR=a0480000-0000-4000-8000-0000000000e3
+q "insert into auth.users (id, is_anonymous) values ('$SCA', true), ('$SCB', true), ('$SCR', true);
+   insert into app.scorer_device (tournament_id, season_id, user_id, label, status, number_hash, expires_at, revoked_at) values
+   ('$TO', '$SO', '$SCA', 'Pitch phone', 'approved', repeat('0', 64), now() + interval '1 hour', null), ('$TO', '$SO', '$SCB', 'Other phone', 'approved', repeat('0', 64), now() + interval '1 hour', null),
+   ('$TO', '$SO', '$SCR', 'Old phone', 'revoked', repeat('0', 64), now() + interval '1 hour', now() - interval '2 hours');
+   update app.match set scoring_device = '$SCA' where id = '$OM1'; update app.match set scoring_device = '$SCB' where id = '$OM3'" >/dev/null
+[ "$(ssc $SCA 4817 break)|$(scn)|$(lsc $SCA)" = 'ok|break|break' ] || fail "scene: the scoring phone could not set the scene: $(scn)"
+[ "$(ssc $SCB 4818 starting_soon)|$(lsc $SCB)|$(ssc $SCR 4819 starting_soon)|$(lsc $SCR)|$(ssc $B 4820 starting_soon)|$(lsc $B)|$(scn)" = 'not_scoring_device|null|not_authorized|null|not_authorized|null|break' ] \
+  || fail "leak: set_scene or live_scene: $(ssc $SCB 4818 starting_soon)|$(lsc $SCB)|$(ssc $SCR 4819 starting_soon)|$(lsc $SCR)|$(ssc $B 4820 starting_soon)|$(lsc $B)|$(scn)"
+for stmt in "select app.set_scene('$(cmd 4821)', '$SO', 'break')" "select app.live_scene('$SO')"; do
+  out=$(as anon "$stmt" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "anon: ran: $stmt: $out"
+done
+[ "$(q "select count(*) from app.command_result where command_id in ('$(cmd 4818)', '$(cmd 4819)', '$(cmd 4820)') and result->>'ok' = 'true'")" = 0 ] || fail "scene: a refused command succeeded"
+[ "$(ssc $A 4822 auto)|$(lsc $A)" = 'ok|auto' ] || fail "scene: the Organiser clears a phone's override"
+# Full time: finished is break, with no override.
+[ "$(tc $SCA "end_match('$(cmd 4823)', '$SO', '$OM1', $(mver $OM1))")|$(scn)|$(q "select state#>>'{match,status}' from app.overlay_state where tournament_id='$TO'")" = 'ok|break|finished' ] || fail "scene: full time is not break: $(scn)"
+# Nothing on air: starting soon names the next Fixture (Teams and kick-off). An On-air Match not yet started is announced itself. With none scheduled, none.
+q "update app.live_state set on_air_match_id = null where tournament_id = '$TO'" >/dev/null
+[ "$(scn)|$(q "select concat_ws('|', state#>>'{next_fixture,home_name}', state#>>'{next_fixture,away_name}', state#>>'{next_fixture,kickoff_at}') from app.overlay_state where tournament_id='$TO'")" = 'starting_soon|Ov A FC|Ov C FC|2030-01-01T10:00:00+00:00' ] \
+  || fail "scene: no On-air Match: $(ovs)"
+q "update app.live_state set on_air_match_id = '$OM2' where tournament_id = '$TO'" >/dev/null
+[ "$(scn)|$(q "select (state#>>'{next_fixture,home_name}') || (state#>>'{match,period}') from app.overlay_state where tournament_id='$TO'")" = 'starting_soon|Ov A FC0' ] || fail "scene: an unstarted On-air Match: $(ovs)"
+q "update app.live_state set on_air_match_id = null where tournament_id = '$TO'; update app.match set status = 'live' where id = '$OM2'" >/dev/null
+[ "$(scn)|$(q "select state->'next_fixture' from app.overlay_state where tournament_id='$TO'")" = 'none|null' ] || fail "scene: nothing next is not none: $(ovs)"
+q "update app.live_state set on_air_match_id = '$OM1' where tournament_id = '$TO'" >/dev/null
 # Branding and Team changes show; the On-air Match changes without a new link.
 q "update app.tournament set brand_primary = '#112233', template = 'split' where id = '$TO'; update app.team set code = 'OVX' where id = '$OB';
    update app.live_state set on_air_match_id = '$OM3' where tournament_id = '$TO'" >/dev/null
@@ -3814,7 +3875,7 @@ q "update app.tournament set brand_primary = '#112233', template = 'split' where
 # No personal field or photo path anywhere in state.
 [ "$(q "select state::text ~* 'player|photo|birth|eligib|scan' from app.overlay_state where tournament_id='$TO'")" = f ] || fail "overlay: a personal field in state"
 # Reads: anon gets the row of its key, nothing for any other key; no client lists either table or runs the internals.
-[ "$(as anon "select (app.overlay_by_key('$k'))->>'scene'")|$(as anon "select app.overlay_by_key('x') is null")|$(as $B "select app.overlay_by_key('$k')->>'scene'")" = 'break|t|break' ] || fail "overlay: read by key"
+[ "$(as anon "select (app.overlay_by_key('$k'))->>'scene'")|$(as anon "select app.overlay_by_key('x') is null")|$(as $B "select app.overlay_by_key('$k')->>'scene'")" = 'starting_soon|t|starting_soon' ] || fail "overlay: read by key"
 [ "$(as anon "select app.overlay_by_key('x') is null")" = t ] || fail "overlay: wrong key"
 for who in anon $B $A; do
   for stmt in "select count(*) from app.overlay_state" "insert into app.overlay_state (tournament_id) values (gen_random_uuid())" "update app.overlay_state set state = '{}'" "delete from app.overlay_state" \
