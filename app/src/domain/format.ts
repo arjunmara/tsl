@@ -120,3 +120,12 @@ export function inZone(ts: string | number | Date, timeZone = 'Asia/Kathmandu'):
 
 /** "Kartik 14, 2083 BS (31 Oct 2026)": formatDate without the weekday, for sentences such as the Deadline banner. */
 export const formatDay = (ad: string) => formatDate(ad).replace(/^\w+ · /, '')
+
+/** "Rs 5,000" (Indian digit grouping, "Rs 1,50,000"; paisa only when non-zero, "Rs 5,000.50") for NPR, else "USD 5,000". Every price on screen goes through this. */
+export function formatPrice(paisa: number, currency: string): string {
+  const whole = Math.trunc(paisa / 100)
+  const minor = paisa % 100
+  const digits = String(whole)
+  const grouped = currency === 'NPR' ? digits.replace(/\B(?=(\d{2})*\d{3}(?!\d))/g, ',') : digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return `${currency === 'NPR' ? 'Rs' : currency} ${grouped}${minor ? `.${String(minor).padStart(2, '0')}` : ''}`
+}

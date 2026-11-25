@@ -946,7 +946,7 @@ r=$(as $G1 "select app.redeem_registration_link('$(cmd 501)', '$TX')")
 [ "$(seen $G1)|$(form $G1)" = "$X|Grant Cup|1|registration|2099-11-20" ] || fail "grant: G1's reads"
 tables=$(q "select string_agg(table_name, ' ' order by table_name) from information_schema.role_table_grants
              where grantee = 'authenticated' and table_schema = 'app' and privilege_type = 'SELECT'
-               and table_name not in ('team', 'format_preset', 'season_transition', 'season_action')")
+               and table_name not in ('team', 'format_preset', 'price', 'season_transition', 'season_action')")
 [[ " $tables " == *" registration_grant "*" season "* ]] || fail "grant: leak table list: $tables"
 for t in $tables; do
   [ "$(as $G1 "select count(*) from app.$t")" = 0 ] || fail "leak: grant holder reads $t"
@@ -3843,6 +3843,22 @@ sl() { as "$1" "select coalesce(string_agg(x->>'caption', ',' order by n), 'none
 # A Season with no Sponsors: sponsors is [] and no pop-up.
 q "update app.live_state set popup_until = null where tournament_id = '$TO'; delete from app.sponsor where season_id = '$SO'" >/dev/null
 [ "$(q "select (state->'sponsors')::text || '|' || coalesce(state->'sponsor', 'null'::jsonb)::text from app.overlay_state where tournament_id='$TO'")" = '[]|null' ] || fail "ticker: no Sponsors: $(ovs)"
+
+# --- Prices (Story 8.1, 0052): anyone reads the two seeded rows; no client role writes; re-running keeps the founder's figure.
+[ "$(as anon "select string_agg(product || ' ' || amount_paisa || ' ' || currency, ',' order by product) from app.price")" = 'custom_template 1500000 NPR,paid_season 500000 NPR' ] || fail "price: anon seed"
+[ "$(as $A "select count(*) from app.price")" = 2 ] || fail "price: authenticated cannot read"
+for who in $A anon; do
+  for w in "update app.price set amount_paisa = 1" "insert into app.price (product, amount_paisa, currency) values ('paid_season', 1, 'NPR')" "delete from app.price"; do
+    as "$who" "$w" >/dev/null 2>&1 && fail "price: $who ran: $w"
+  done
+done
+q "update app.price set amount_paisa = 777700 where product = 'paid_season'" >/dev/null
+psql < "$dir/0052_prices.sql" || fail "price: 0052 re-run failed"
+[ "$(q "select amount_paisa from app.price where product = 'paid_season'")" = 777700 ] || fail "price: re-run overwrote the founder's figure"
+q "update app.price set amount_paisa = 500000 where product = 'paid_season'" >/dev/null
+for bad in "('paid_season', 0, 'NPR')" "('other', 1, 'NPR')" "('paid_season', 1, 'npr')"; do
+  q "insert into app.price (product, amount_paisa, currency) values $bad on conflict do nothing" >/dev/null 2>&1 && fail "price: accepted $bad"
+done
 
 # --- Layout (Story 7.5, 0050), through the real command. A is an Organiser of TO, B of another Tournament, SCA is a Scorer phone.
 LAY() { printf '{"layers":{"score_bug":{"x":%s,"y":5,"w":30,"visible":true},"ticker":{"x":5,"y":20,"w":30,"visible":%s},"popup":{"x":60,"y":60,"w":30,"visible":true},"break":{"x":10,"y":10,"w":80,"visible":true},"starting_soon":{"x":10,"y":10,"w":80,"visible":true}}}' "$1" "${2:-true}"; }

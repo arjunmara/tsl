@@ -788,3 +788,18 @@ Before step 4, confirm the grant is on the Season that is playing: `select s.num
 To go back to the old overlay: note the switch row first (`select * from app.legacy_mirror`); re-running `0036_legacy_mirror.sql` and inserting that row again restores the mirror.
 
 Check: `select count(*) from pg_trigger where tgname = 'legacy_mirror'` is 0 and `select to_regclass('app.legacy_mirror')` is null. Re-running 0051 does nothing.
+
+## Apply 0052_prices.sql (Story 8.1)
+
+Apply after 0051 (test first, then live). It adds `app.price`: one row per product (`paid_season`, `custom_template`) with `amount_paisa` (integer, never a float) and an ISO `currency`. Anyone, signed in or not, can read it; no client role can write it. It is not in the Activity log (a price belongs to no Tournament). It seeds the recommended defaults, Rs 5,000 for a Paid Season and Rs 15,000 for a custom Template; running the file again keeps any figure you have set.
+
+Set a figure after you have measured the running costs (paisa: Rs 5,000 is 500000), in the SQL Editor as `postgres`:
+
+```sql
+update app.price set amount_paisa = 500000, currency = 'NPR', updated_at = now() where product = 'paid_season';
+update app.price set amount_paisa = 1500000, currency = 'NPR', updated_at = now() where product = 'custom_template';
+```
+
+Then write the measured figures into the architecture spine's Deferred section, replacing the "measure at setup" note (that stays until you do). The app shows prices only through `formatPrice` on what `prices()` reads.
+
+`check.sh` asserts both rows readable by anonymous and signed-in users, insert, update and delete refused for both, the seed values, the bad rows refused, and a re-run keeping an edited price.
