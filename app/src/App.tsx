@@ -23,6 +23,8 @@ import { TakeoverPrompt } from './features/home/TakeoverPrompt'
 import { Invite } from './features/auth/Invite'
 import { Register } from './features/register/Register'
 import { Score } from './features/score/Score'
+import { OverlayPage } from './features/overlay/Overlay'
+import { OverlaySettings } from './features/home/OverlaySettings'
 import { Console } from './features/console/Console'
 import { SaveStatusBar } from './features/save-status/SaveStatusBar'
 import { PrimaryButton } from './ui/Button'
@@ -60,7 +62,7 @@ const crashTest = import.meta.env.DEV || new URLSearchParams(location.search).ha
  * the Registration link form (only while it's open) and the scoring console (inside it, before the Event log).
  */
 function PageSaveStatus() {
-  return /^\/(t\/[^/]+(\/settings|\/teams\/[^/]+|\/score\/[^/]+)?|register|score(\/[^/]+)?)\/?$/.test(useLocation().pathname) ? null : <SaveStatusBar />
+  return /^\/(t\/[^/]+(\/settings|\/teams\/[^/]+|\/score\/[^/]+)?|register|score(\/[^/]+)?|overlay\/[^/]+)\/?$/.test(useLocation().pathname) ? null : <SaveStatusBar />
 }
 
 /** Every Organiser page of a Tournament (the scoring console too): the pages and, over them, a Scorer phone's ask to take over scoring (Story 4.8). */
@@ -95,6 +97,7 @@ export function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/score" element={<Score />} />
           <Route path="/score/:matchId" element={<Console scorer />} />
+          <Route path="/overlay/:key" element={<OverlayPage />} />
           <Route element={<RequireSession />}>
             <Route path="/" element={<MyTournaments />} />
             <Route element={<RequireVerified />}>
@@ -112,6 +115,7 @@ export function App() {
                 <Route path="/t/:tournamentId/settings/scorers" element={<Scorers />} />
                 <Route path="/t/:tournamentId/settings/seasons" element={<SeasonsPage />} />
                 <Route path="/t/:tournamentId/settings/graphics" element={<TemplatePicker />} />
+                <Route path="/t/:tournamentId/settings/overlay" element={<OverlaySettings />} />
                 <Route path="/t/:tournamentId/settings/:section" element={<SettingsSection />} />
               </Route>
             </Route>

@@ -62,6 +62,10 @@ function SettingsList({ tournamentId }: { tournamentId: string }) {
           <SecondaryButton label="Choose a graphics template" onClick={() => navigate(`/t/${tournamentId}/settings/graphics`)} />
         </li>
         <li className="card">
+          <h2 className="body-strong">Overlay</h2>
+          <SecondaryButton label="Open the Overlay link" onClick={() => navigate(`/t/${tournamentId}/settings/overlay`)} />
+        </li>
+        <li className="card">
           <h2 className="body-strong">Activity log</h2>
           <SecondaryButton label="Open the Activity log" onClick={() => navigate(`/t/${tournamentId}/settings/activity`)} />
         </li>

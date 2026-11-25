@@ -61,6 +61,11 @@ create schema extensions;
 set client_min_messages = error;
 create publication supabase_realtime;
 reset client_min_messages;
+-- Story 7.1: realtime.send stand-in; every broadcast lands in realtime.sent so the checks can assert topic and payload.
+create schema realtime;
+create table realtime.sent (id bigserial primary key, payload jsonb, event text, topic text, private boolean);
+create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql as
+  $$ insert into realtime.sent (payload, event, topic, private) values (payload, event, topic, private) $$;
 insert into auth.users (id, email) values ('f0f0f0f0-0000-4000-8000-000000000001', 'founder@example.test');
 drop table public.live;
 SQL
@@ -113,7 +118,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,legacy_mirror_push,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history}"
+helpers="{is_member,legacy_mirror_push,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -215,7 +220,7 @@ q "create table app.probe_person (id uuid primary key, tournament_id uuid, email
 # its log_change trigger (second argument, real columns only); a trigger without the declaration refuses to log.
 decl_sql=$(cat <<'SQL'
 select coalesce(string_agg(c.relname, ', ' order by c.relname), '') from pg_class c
-where c.relnamespace = 'app'::regnamespace and c.relkind in ('r', 'p') and c.relname <> 'activity_log'
+where c.relnamespace = 'app'::regnamespace and c.relkind in ('r', 'p') and c.relname not in ('activity_log', 'overlay_state')  -- overlay_state is derived, never logged (it would put the key and every score into the log)
   and (c.relname = 'tournament' or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'tournament_id' and not a.attisdropped))
   and not exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgfoid = 'app.log_change'::regproc and t.tgnargs = 2
     and not exists (select 1 from unnest((string_to_array(encode(t.tgargs, 'escape'), '\000'))[2]::text[]) f
@@ -3714,6 +3719,111 @@ for pass in 1 2; do
   copy_sql | psql >/dev/null || fail "pass $pass: $(basename "$f") did not apply"
   [ $pass = 1 ] || [ "$(tsl_rows)" = "$copy_before" ] || fail "copy: running it again changed rows: $copy_before -> $(tsl_rows)"
 done
+
+# --- Overlay state (Story 7.1). TO (A organises it; B does not) has SO (started): OA v OB in OM1 (live, on air), OA v OC in OM2 (scheduled, kick-off set), OB v OC in OM3 (live).
+# No paid_season row: state is {}. The founder's grant fills it, broadcasts it and shows in the Activity log. Direct writes as postgres stand in for the commands (the 4.x checks above cover those).
+TO=a0460000-0000-4000-8000-000000000001 SO=a0460000-0000-4000-8000-000000000002 SO2=a0460000-0000-4000-8000-000000000003
+OA=a0460000-0000-4000-8000-0000000000a1 OB=a0460000-0000-4000-8000-0000000000a2 OC=a0460000-0000-4000-8000-0000000000a3
+OM1=a0460000-0000-4000-8000-0000000000b1 OM2=a0460000-0000-4000-8000-0000000000b2 OM3=a0460000-0000-4000-8000-0000000000b3 OSP=a0460000-0000-4000-8000-0000000000c1
+q "insert into app.tournament (id, name) values ('$TO', 'Overlay Cup');
+   insert into app.organiser_membership (tournament_id, user_id) values ('$TO', '$A');
+   insert into app.season (id, tournament_id, number, status, starters, max_bench, periods, period_minutes, extra_time) values ('$SO', '$TO', 1, 'started', 2, 2, 2, 20, false);
+   insert into app.team (id, tournament_id, season_id, name, code, kit_colour, status) values
+     ('$OA', '$TO', '$SO', 'Ov A FC', 'OVA', '#ff0000', 'approved'), ('$OB', '$TO', '$SO', 'Ov B FC', 'OVB', '#0000ff', 'approved'), ('$OC', '$TO', '$SO', 'Ov C FC', 'OVC', '#00ff00', 'approved');
+   insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id, status, kick_off) values
+     ('$OM1', '$TO', '$SO', 'group', 'Group A', 1, '$OA', '$OB', 'scheduled', null), ('$OM2', '$TO', '$SO', 'group', 'Group A', 2, '$OA', '$OC', 'scheduled', '2030-01-01 10:00+00'),
+     ('$OM3', '$TO', '$SO', 'group', 'Group A', 3, '$OB', '$OC', 'scheduled', null);
+   update app.match set status = 'live', clock = '{\"running\": true, \"anchor_at\": \"2030-01-01T09:00:00Z\", \"elapsed_ms\": 5000, \"period\": 1, \"interval\": false}' where id = '$OM1';
+   update app.match set status = 'live' where id = '$OM3';
+   insert into app.live_state (tournament_id, on_air_match_id) values ('$TO', '$OM1');
+   insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id) values (gen_random_uuid(), '$TO', '$SO', '$OM1', 'goal', 1, 1, now(), '$OA')" >/dev/null
+ovs() { q "select state from app.overlay_state where tournament_id='$TO'"; }
+ovk() { q "select key from app.overlay_state where tournament_id='$TO'"; }
+sent() { q "select count(*) from realtime.sent where topic = 'overlay:$(ovk)'"; }
+# A row for every Tournament; keys are at least 43 characters and differ.
+[ "$(q "select (select count(*) from app.tournament) = (select count(*) from app.overlay_state) and (select count(distinct key) from app.overlay_state) = (select count(*) from app.overlay_state)
+  and (select min(length(key)) >= 43 from app.overlay_state)")" = t ] || fail "overlay: a row per Tournament with its own long key"
+[ "$(q "select app.season_allows('$SO', 'overlay')|| '|' || coalesce(app.season_allows('$SO', 'edit_description'), 'null')")" = 'not_paid|null' ] || fail "overlay: unpaid gate"
+# Unpaid: nothing in state, nothing broadcast.
+[ "$(ovs)|$(sent)" = '{}|0' ] || fail "overlay: unpaid state is not {}: $(ovs)"
+[ "$(as $A "select app.overlay_link('$TO')->>'paid'")" = false ] || fail "overlay: unpaid link says paid"
+# Grant (the founder's SQL Editor snippet): same transaction fills state, broadcasts, and the Activity log names it.
+q "insert into app.entitlement (season_id, kind, source) select s.id, 'paid_season', 'complimentary' from app.season s join app.tournament t on t.id = s.tournament_id
+   where t.name = 'Overlay Cup' and s.number = 1" >/dev/null
+[ "$(q "select tournament_id from app.entitlement where season_id = '$SO'")" = $TO ] || fail "overlay: entitlement tournament not set from the Season"
+[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state from app.overlay_state where tournament_id='$TO')) k")" = 'branding,layout,match,next_fixture,power_play,scene,sponsor' ] \
+  || fail "overlay: state keys: $(ovs)"
+[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state->'match' from app.overlay_state where tournament_id='$TO')) k")" = 'away,clock,fouls,home,id,period,score,timeouts' ] \
+  || fail "overlay: match keys"
+[ "$(q "select concat_ws('|', state#>>'{match,home,code}', state#>>'{match,home,kit}', state#>>'{match,away,code}', state#>>'{match,score,home}', state#>>'{match,score,away}',
+   state#>>'{match,period}', state#>>'{match,clock,running}', state#>>'{match,clock,elapsed_ms}', state#>>'{match,clock,anchor_at}', state#>>'{next_fixture,home}', state#>>'{next_fixture,away}',
+   state#>>'{branding,primary}', state#>>'{branding,template}') from app.overlay_state where tournament_id='$TO'")" \
+  = 'OVA|#ff0000|OVB|1|0|1|true|5000|2030-01-01T09:00:00Z|OVA|OVC|#0a1a3f|classic' ] || fail "overlay: filled state: $(ovs)"
+[ "$(q "select count(*) || '|' || min(event) || '|' || bool_or(private)::text from realtime.sent where topic = 'overlay:$(ovk)'")|$(q "select payload = (select state from app.overlay_state where tournament_id='$TO') from realtime.sent where topic = 'overlay:$(ovk)' order by id desc limit 1")" \
+  = "$(sent)|state|false|t" ] || fail "overlay: broadcast topic or payload"
+[ "$(sent)" -ge 1 ] || fail "overlay: grant sent nothing"
+[ "$(as $A "select who||'|'||op from app.activity_view where tournament_id='$TO' and table_name='entitlement'")" = 'Complimentary grant|insert' ] || fail "overlay: grant not named in the Activity log"
+[ "$(as $A "select app.overlay_link('$TO')->>'paid'")" = true ] || fail "overlay: paid link"
+# A goal changes the score and broadcasts in the same transaction; fouls and timeouts count the current period's undeleted events.
+n=$(sent)
+q "insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id) values (gen_random_uuid(), '$TO', '$SO', '$OM1', 'goal', 1, 2, now(), '$OB')" >/dev/null
+[ "$(q "select state#>>'{match,score,home}' || '-' || (state#>>'{match,score,away}') from app.overlay_state where tournament_id='$TO'")|$(( $(sent) - n ))" = '1-1|1' ] || fail "overlay: goal score or broadcast"
+q "insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, deleted_at) values
+     (gen_random_uuid(), '$TO', '$SO', '$OM1', 'foul', 1, 3, now(), '$OA', null), (gen_random_uuid(), '$TO', '$SO', '$OM1', 'foul', 1, 4, now(), '$OA', null),
+     (gen_random_uuid(), '$TO', '$SO', '$OM1', 'foul', 1, 5, now(), '$OA', now()), (gen_random_uuid(), '$TO', '$SO', '$OM1', 'foul', 2, 6, now(), '$OA', null),
+     (gen_random_uuid(), '$TO', '$SO', '$OM1', 'foul', 1, 7, now(), '$OB', null), (gen_random_uuid(), '$TO', '$SO', '$OM1', 'timeout', 1, 8, now(), '$OB', null)" >/dev/null
+[ "$(q "select (state#>'{match,fouls}')::text || (state#>'{match,timeouts}')::text from app.overlay_state where tournament_id='$TO'")" = '{"away": 1, "home": 2}{"away": 1, "home": 0}' ] || fail "overlay: fouls and timeouts: $(ovs)"
+# Scene override and the Sponsor pop-up; the link (key) never changes.
+k=$(ovk)
+q "insert into app.sponsor (id, tournament_id, season_id, logo_path, caption) values ('$OSP', '$TO', '$SO', '$TO/logo.png', 'Big Sponsor');
+   update app.live_state set scene_override = 'break', popup_sponsor_id = '$OSP' where tournament_id = '$TO'" >/dev/null
+[ "$(q "select (state->>'scene') || '|' || (state->'sponsor')::text from app.overlay_state where tournament_id='$TO'")" = "break|{\"name\": \"Big Sponsor\", \"logo_path\": \"$TO/logo.png\"}" ] || fail "overlay: scene or sponsor: $(ovs)"
+# Branding and Team changes show; the On-air Match changes without a new link.
+q "update app.tournament set brand_primary = '#112233', template = 'split' where id = '$TO'; update app.team set code = 'OVX' where id = '$OB';
+   update app.live_state set on_air_match_id = '$OM3' where tournament_id = '$TO'" >/dev/null
+[ "$(q "select concat_ws('|', state#>>'{branding,primary}', state#>>'{branding,template}', state#>>'{match,id}', state#>>'{match,home,code}', state#>>'{match,clock,period}', state#>>'{match,clock,running}') from app.overlay_state where tournament_id='$TO'")" \
+  = "#112233|split|$OM3|OVX|0|false" ] || fail "overlay: branding, Team code or On-air change: $(ovs)"
+[ "$(ovk)" = "$k" ] || fail "overlay: the key changed"
+# No personal field or photo path anywhere in state.
+[ "$(q "select state::text ~* 'player|photo|birth|eligib|scan' from app.overlay_state where tournament_id='$TO'")" = f ] || fail "overlay: a personal field in state"
+# Reads: anon gets the row of its key, nothing for any other key; no client lists either table or runs the internals.
+[ "$(as anon "select (app.overlay_by_key('$k'))->>'scene'")|$(as anon "select app.overlay_by_key('x') is null")|$(as $B "select app.overlay_by_key('$k')->>'scene'")" = 'break|t|break' ] || fail "overlay: read by key"
+[ "$(as anon "select app.overlay_by_key('x') is null")" = t ] || fail "overlay: wrong key"
+for who in anon $B $A; do
+  for stmt in "select count(*) from app.overlay_state" "insert into app.overlay_state (tournament_id) values (gen_random_uuid())" "update app.overlay_state set state = '{}'" "delete from app.overlay_state" \
+      "select app.overlay_refresh('$TO')" "select app.overlay_after()"; do
+    out=$(as $who "$stmt" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "overlay leak: $who ran: $stmt: $out"
+  done
+done
+out=$(as anon "select app.overlay_link('$TO')" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "overlay leak: anon ran overlay_link"
+[ "$(as $B "select app.overlay_link('$TO') is null")" = t ] || fail "overlay leak: B got A's link"
+[ "$(as $B "select count(*) from app.entitlement")|$(as $A "select count(*) from app.entitlement")" = '0|1' ] || fail "overlay leak: entitlement rows"
+for who in anon $B $A; do
+  for stmt in "insert into app.entitlement (season_id, kind, source) values ('$SO', 'paid_season', 'payment')" "update app.entitlement set source = 'payment'" "delete from app.entitlement"; do
+    out=$(as $who "$stmt" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "overlay leak: $who wrote: $stmt: $out"
+  done
+done
+# Gate Season: with no On-air Match it is the latest Season. A later unpaid Season takes the link and the state back.
+q "insert into app.season (id, tournament_id, number, status) values ('$SO2', '$TO', 2, 'setup')" >/dev/null
+[ "$(as $A "select app.overlay_link('$TO')->>'paid'")|$(q "select state ? 'match' from app.overlay_state where tournament_id='$TO'")" = 'false|t' ] || fail "overlay: latest Season in the link"
+q "update app.live_state set on_air_match_id = null where tournament_id = '$TO'" >/dev/null
+[ "$(ovs)" = '{}' ] || fail "overlay: no On-air Match gates on the latest Season: $(ovs)"
+q "delete from app.season where id = '$SO2'; update app.live_state set on_air_match_id = '$OM1' where tournament_id = '$TO'" >/dev/null
+[ "$(q "select state ? 'match' from app.overlay_state where tournament_id='$TO'")" = t ] || fail "overlay: back on air"
+# Revoking the entitlement empties the state at once (and broadcasts it).
+n=$(sent)
+q "delete from app.entitlement where season_id = '$SO'" >/dev/null
+[ "$(ovs)|$(( $(sent) - n ))|$(q "select payload from realtime.sent where topic = 'overlay:$k' order by id desc limit 1")" = '{}|1|{}' ] || fail "overlay: revoke"
+# A failing broadcast never blocks the change that caused it.
+q "alter function realtime.send(jsonb, text, text, boolean) rename to send_gone" >/dev/null
+q "insert into app.entitlement (season_id, kind, source) values ('$SO', 'paid_season', 'payment')" >/dev/null
+[ "$(q "select state ? 'match' from app.overlay_state where tournament_id='$TO'")" = t ] || fail "overlay: state not written when the broadcast fails"
+q "alter function realtime.send_gone(jsonb, text, text, boolean) rename to send" >/dev/null
+# A new unpaid Season with no On-air Match empties the state by itself (the Season trigger; live_state is not touched).
+q "update app.live_state set on_air_match_id = null where tournament_id = '$TO'" >/dev/null
+[ "$(q "select state ? 'branding' from app.overlay_state where tournament_id='$TO'")" = t ] || fail "overlay: paid latest Season, nothing on air"
+q "insert into app.season (id, tournament_id, number, status) values ('$SO2', '$TO', 3, 'setup')" >/dev/null
+[ "$(ovs)" = '{}' ] || fail "overlay: a new unpaid Season did not empty the state: $(ovs)"
 
 # --- TSL Season 1 copy (Story 6.5): 0045 ran in both passes above (rerun and refusals are asserted in the loop). The founder stand-in organises it.
 FOUNDER=f0f0f0f0-0000-4000-8000-000000000001

@@ -726,3 +726,22 @@ and that every legacy table (except `live`, which the mirror checks write) has t
 
 Exit codes: 0 all equal; 1 differences, or "Season 1 copy not found" (run 0045 first); 2 it could not connect (missing or wrong `TSL_DB_URL`, or Docker not running).
 `check.sh` runs it against its local container: clean, then with a changed goal minute, an extra goal, a changed Match result, no copy and a bad connection string (on clones of the database), and asserts that every legacy and app table has the same row count and checksum before and after.
+
+## Apply 0046_overlay_state.sql (Story 7.1)
+
+Apply after 0045 and before the app deploy that has Settings → Overlay (test first, then live). It adds `app.entitlement` (what a Season has paid for: `paid_season`), `app.overlay_state` (one row per Tournament: a server-made key and the public state the stream reads), the `overlay` rule in `app.season_allows` (the one place the Paid gate is decided), and `app.overlay_by_key(key)` for the public Overlay page and `app.overlay_link(tournament)` for Organisers. Triggers rewrite the state in the same transaction as any goal, clock, On-air Match, Team, branding, Sponsor or entitlement change and send it on the Realtime Broadcast channel `overlay:<key>`. Nothing in the state names a Player. The Activity log shows a grant as "Complimentary grant".
+
+1. In the Supabase dashboard check Realtime is on and public channels are allowed (Realtime > Settings > "Allow public access"), or the Overlay page gets no live updates (it still reads the state on load).
+2. Paste the file into the SQL Editor as `postgres` and run it. Running it again changes nothing.
+3. Grant a Season the Paid tier (until payments exist). In the SQL Editor, change the two names and run:
+
+```sql
+insert into app.entitlement (season_id, kind, source)
+select s.id, 'paid_season', 'complimentary'
+from app.season s join app.tournament t on t.id = s.tournament_id
+where t.name = 'Tamghas Super League' and s.number = 1;
+```
+
+   The Overlay state fills at once. Settings → Overlay then shows "Copy Overlay link". To take it away, `delete from app.entitlement where season_id = ...`.
+
+`check.sh` stubs `realtime.send` into a table and asserts the topic and payload of each broadcast, the unpaid state `{}`, the exact state keys, goal, foul, timeout, scene, Sponsor, branding and On-air changes, the latest-Season gate, a failing broadcast not blocking a change, and that anon and another Tournament's Organiser can read or write neither table.
