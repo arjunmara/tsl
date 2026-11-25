@@ -603,7 +603,9 @@ earlier changes), raises the Match's version by one and closes the Match's other
 the phones it can hand over to) and `app.takeover_requests(tournament)` (pending asks, Organisers only). Steps: paste `0035_handover.sql` into the SQL
 Editor and run it. Check: `select app.takeover_requests('<tournament id>')` runs as an Organiser and answers `[]`.
 
-## Apply 0036_legacy_mirror.sql (Story 4.10)
+## Apply 0036_legacy_mirror.sql (Story 4.10) - dropped by 0051
+
+Dropped by 0051 (see "Switch TSL to the new Overlay (0051)" below); the notes here are history.
 
 Apply after 0035 and before TSL Season 2 goes on air (test first, then live). It adds the switch table `app.legacy_mirror` (Tournament, Season; no client
 access, you fill it by hand) and triggers on `app.live_state`, `app.match` and `app.match_lineup`. While a switch row names a Season, its On-air Match is
@@ -767,3 +769,22 @@ Apply after 0048 and before the app deploy that has the sponsor ticker and ad po
 Apply after 0049 and before the app deploy that has Settings → Overlay → "Edit layout" (test first, then live). It adds `app.overlay_layout` (one row per Tournament: the Layout, a version and `updated_at`; Organisers of the Tournament read it, no client role writes it, every change shows in the Activity log), the command `save_layout` (an Organiser only, Paid Seasons only, expected version; `layout = null` resets to the default) and `app.layout_valid`, and re-creates `app.overlay_refresh` so the Overlay state's `layout` is the saved Layout (null: the Overlay uses its default places). A Layout is `{"layers": {score_bug, ticker, popup, break, starting_soon}}`, each `{x, y, w, visible}` in % of the stage (x, y the top-left corner, 0 to 100; w 5 to 100). Paste the file into the SQL Editor as `postgres` and run it; running it again changes nothing. It refreshes every Tournament's state itself.
 
 `check.sh` asserts a save (state, public read, Activity log), a stale version returning the conflict envelope, an unknown base version, a repeated command id, fifteen invalid shapes refused with `layout_invalid`, the edge values accepted, a reset, an unpaid Season refused with `not_paid`, another Tournament's Organiser and a Scorer phone refused, anonymous unable to run it, and no client able to write or list the table.
+
+## Switch TSL to the new Overlay (0051)
+
+`0051_drop_legacy_mirror.sql` drops the 0036 mirror (the three `legacy_mirror` triggers, `app.legacy_mirror_push()` and `app.legacy_mirror`). Legacy tables, `public.live` and the TSL pages are untouched; their retirement is AR-48 (later). Apply it only after step 2 passed. In order:
+
+1. Grant TSL's current Season the complimentary entitlement (the 7.1 snippet; ids from `select id, number, tournament_id from app.season`):
+
+```sql
+insert into app.entitlement (season_id, kind, source) values ('<season id>', 'paid_season', 'complimentary') on conflict do nothing;
+```
+
+2. On tsl-test, stream a full Match on season 99 with the Overlay link (Settings, Overlay, "Copy Overlay link") in OBS or PRISM. The score bug, the break screen and the ticker must all look right.
+3. Apply 0051 on test. Record a goal: the Overlay moves and `select state from public.live` is unchanged.
+4. Then apply 0051 on live, when no Match is being scored (dropping a trigger briefly locks `app.match`), and switch the stream to the Overlay link.
+
+Before step 4, confirm the grant is on the Season that is playing: `select s.number, s.status from app.entitlement e join app.season s on s.id = e.season_id where e.kind = 'paid_season'` shows TSL's current Season.
+To go back to the old overlay: note the switch row first (`select * from app.legacy_mirror`); re-running `0036_legacy_mirror.sql` and inserting that row again restores the mirror.
+
+Check: `select count(*) from pg_trigger where tgname = 'legacy_mirror'` is 0 and `select to_regclass('app.legacy_mirror')` is null. Re-running 0051 does nothing.
