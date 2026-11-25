@@ -822,3 +822,13 @@ Founder setup (tsl-test first, live later):
 4. Sandbox round on test season 99: Unlock for this Season, choose Khalti, pay with a sandbox account (test MPIN and OTP are on Khalti's docs), check the return page, the Season's tier and the Activity log ("Payment"); cancel one payment to see the "Payment didn't go through." message; delete the test rows afterwards.
 
 `deno test supabase/functions` checks the Khalti requests and the status mapping with `fetch` mocked. `check.sh` runs the Khalti rows (wrong amount, cancelled, confirmed, duplicate, leaks).
+
+## Apply 0056_payment_reversals.sql (Story 8.6)
+
+Apply after 0055 (test first, then live). It adds `app.payment_reversed(payment_id, provider_ref, reason)`, callable by the service role only: a confirmed payment becomes `reversed` and the Activity log shows "Payment reversed"; the entitlement is never touched, so the Paid tier stays. The eSewa and Khalti `/confirm` routes call it when the provider reports a refund (eSewa `FULL_REFUND`/`PARTIAL_REFUND`, Khalti `Refunded`/`Partially Refunded`) on a confirmed payment; redeploy `pay-esewa` and `pay-khalti`.
+
+It also adds the trigger `entitlement_locked`: a `paid_season` entitlement cannot be changed or deleted, by any role including `postgres`, while its Season is not finished (error `entitlement_locked`). Inserts are unaffected. To remove one on purpose (a wrongly granted row, test clean-up on season 99), either finish the Season or run `alter table app.entitlement disable trigger entitlement_locked;` first and enable it again afterwards. Safe to run twice.
+
+`check.sh` proves it: with a pending, a failed and a reversed payment on a Season, a setup step, a registration save, the Draw, publishing Fixtures, a console goal, a typed result and the Post-match pack and Graphics reads all work; a reversal keeps the entitlement, the tier and the Overlay state; update and delete of an unfinished Season's entitlement raise; after `finish_season` the delete works; no function or migration deletes an entitlement.
+
+Refunds are noticed only when `/confirm` is called again for that payment; nothing polls confirmed payments. To re-check one by hand, POST its id to the provider's function, e.g. `curl -X POST https://<project>.supabase.co/functions/v1/pay-esewa/confirm -H 'content-type: application/json' -d '{"payment_id":"<payment id>"}'` (or `pay-khalti/confirm`). A refund answers `{"ok":true,"status":"reversed"}`; the lock also refuses `TRUNCATE app.entitlement` while an unfinished Season is Paid.

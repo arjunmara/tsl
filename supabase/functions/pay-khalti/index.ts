@@ -5,11 +5,12 @@
 //   (409 khalti_open), anything else starts anew. Then it initiates at Khalti, stores the pidx as provider_ref (app.payment_set_ref, a compare-and-set
 //   against the old one) and returns {url}, Khalti's payment page.
 // - POST /confirm {payment_id}: no JWT. Looks up the stored pidx at Khalti; the answer alone decides:
-//   Completed with the stored amount -> app.payment_confirmed, User canceled / Expired / Refunded -> app.payment_failed, Pending -> nothing.
+//   Completed with the stored amount -> app.payment_confirmed, User canceled / Expired -> app.payment_failed, Pending -> nothing;
+//   Refunded / Partially Refunded -> app.payment_reversed for a confirmed payment (the entitlement stays), payment_failed for a pending one.
 //   A Khalti 4xx (unknown or expired pidx) fails the payment; a network error or 5xx is a 502 and changes nothing.
 // Secrets come only from the environment: KHALTI_SECRET_KEY, KHALTI_ENV (test|live), APP_URL.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
-import { decide, envValid, initiate, KhaltiError, lookup, returnUrl } from './khalti.ts'
+import { decide, effect, envValid, initiate, KhaltiError, lookup, returnUrl } from './khalti.ts'
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, apikey', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: CORS })
@@ -80,25 +81,40 @@ Deno.serve(async (req) => {
     const db = sb.schema('app')
     const { data: pay } = await db.from('payment').select('id, amount_paisa, currency, provider, status, provider_ref').eq('id', id).maybeSingle()
     if (!pay || pay.provider !== 'khalti') return json({ ok: false, code: 'not_found' }, 404)
-    if (pay.status !== 'pending') return json({ ok: true, status: pay.status })
-    if (!pay.provider_ref) return json({ ok: true, status: 'pending' }) // never reached Khalti: nothing to ask
+    if (pay.status !== 'pending' && pay.status !== 'confirmed') return json({ ok: true, status: pay.status })
+    if (!pay.provider_ref) return json({ ok: true, status: pay.status }) // never reached Khalti: nothing to ask
     let d: ReturnType<typeof decide>
     try {
       d = decide(await lookup(pay.provider_ref, cfg), pay, pay.provider_ref)
     } catch (e) {
+      // A confirmed payment is only asked about to learn of a refund: any failure to ask changes nothing and is no error.
+      if (pay.status === 'confirmed') return json({ ok: true, status: 'confirmed' })
       if (e instanceof KhaltiError && e.status < 500) d = { action: 'fail', reason: `Khalti refused the lookup (${e.status})` } // unknown or expired pidx
       else {
         console.error('pay-khalti: Khalti not reachable', (e as Error).message)
         return json({ ok: false, code: 'provider_unreachable' }, 502)
       }
     }
-    if (d.action === 'wait') return json({ ok: true, status: 'pending' })
-    const { data, error } = d.action === 'confirm'
+    const todo = effect(d, pay.status)
+    if (todo === 'none') return json({ ok: true, status: pay.status })
+    if (todo === 'wait') return json({ ok: true, status: 'pending' })
+    const { data, error } = d.action === 'confirm' && todo === 'confirm'
       ? await db.rpc('payment_confirmed', { p_payment_id: id, p_provider: 'khalti', p_provider_ref: d.ref, p_amount_paisa: d.amountPaisa, p_currency: pay.currency })
-      : await db.rpc('payment_failed', { p_payment_id: id, p_reason: d.reason })
+      : todo === 'reverse'
+        ? await db.rpc('payment_reversed', { p_payment_id: id, p_provider_ref: pay.provider_ref, p_reason: (d as { reason: string }).reason })
+        : await db.rpc('payment_failed', { p_payment_id: id, p_reason: (d as { reason: string }).reason })
     if (error) {
       console.error('pay-khalti: database refused', error.message)
       return json({ ok: false, code: 'database' }, 500)
+    }
+    if (data && data.ok === false && (data.code === 'not_pending' || data.code === 'replay')) {
+      // Already settled (a repeat call): answer with the payment's current status, re-read.
+      const { data: now } = await db.from('payment').select('status').eq('id', id).maybeSingle()
+      return json({ ok: true, status: now?.status ?? data.status ?? pay.status })
+    }
+    if (data && data.ok === false) {
+      console.error('pay-khalti: database answered', data.code)
+      return json({ ok: false, code: data.code, status: data.status }, 409)
     }
     return json({ ok: true, status: data?.status ?? 'pending' })
   }

@@ -75,6 +75,8 @@ export function activityLines(r: ActivityRow, label: (k: string) => string, show
   const b = r.before ?? {}
   const a = r.after ?? {}
   const lines: ActivityLine[] = []
+  // A refund after the payment confirmed: the Paid tier stays, the log says so in words.
+  if (r.table === 'payment' && a.status === 'reversed' && b.status !== 'reversed') return [{ key: 'status', label: 'Status', text: 'Payment reversed' }]
   // A Season award changes its Player (an id, so never shown): say so in words.
   if (r.table === 'season_awards') return [{ key: 'player', label: 'Player', text: 'Player changed' }]
   for (const k of Object.keys(a)) {

@@ -1,5 +1,5 @@
 // deno test supabase/functions/pay-khalti. Khalti is never called: fetch is mocked.
-import { decide, envValid, initiate, KhaltiError, lookup, returnUrl } from './khalti.ts'
+import { decide, effect, envValid, initiate, KhaltiError, lookup, returnUrl } from './khalti.ts'
 
 const eq = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
 const C = { secret: 'test-secret', env: 'test', appUrl: 'https://app.example.test/' }
@@ -57,7 +57,8 @@ Deno.test('every status maps as the matrix says', () => {
   eq(decide({ ...ok, total_amount: 'abc' }, PAY, 'P1').action, 'wait')
   eq(decide({ ...ok, total_amount: '' }, PAY, 'P1').action, 'wait')
   eq(decide({ ...ok, total_amount: undefined }, PAY, 'P1').action, 'wait')
-  for (const status of ['User canceled', 'Expired', 'Refunded', 'Partially Refunded']) eq(decide({ status, pidx: 'P1' }, PAY, 'P1').action, 'fail')
+  for (const status of ['User canceled', 'Expired']) eq(decide({ status, pidx: 'P1' }, PAY, 'P1').action, 'fail')
+  for (const status of ['Refunded', 'Partially Refunded']) eq(decide({ status, pidx: 'P1' }, PAY, 'P1').action, 'reverse')
   for (const status of ['Pending', 'Initiated', 'SOMETHING_NEW', undefined]) eq(decide({ status, pidx: 'P1' }, PAY, 'P1').action, 'wait')
 })
 
@@ -77,4 +78,12 @@ Deno.test('a Khalti 4xx throws a KhaltiError with its status (the caller fails t
   } finally {
     globalThis.fetch = real
   }
+})
+
+Deno.test('a refund reverses a confirmed payment and never revokes it', () => {
+  const refund = decide({ status: 'Refunded', pidx: 'P1' }, PAY, 'P1')
+  eq(effect(refund, 'confirmed'), 'reverse')
+  eq(effect(refund, 'pending'), 'fail')
+  eq(effect(refund, 'reversed'), 'none')
+  for (const status of ['Completed', 'Pending', 'User canceled', 'Expired']) eq(effect(decide({ status, pidx: 'P1', total_amount: 500000 }, PAY, 'P1'), 'confirmed'), 'none')
 })

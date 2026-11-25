@@ -66,9 +66,10 @@ export async function fetchStatus(pay: { id: string; amount_paisa: number }, c: 
 export type Decision =
   | { action: 'confirm'; ref: string; amountPaisa: number }
   | { action: 'fail'; reason: string }
+  | { action: 'reverse'; reason: string }
   | { action: 'wait' }
 
-/** What the status answer means for a payment. COMPLETE confirms (the database still compares the amount); PENDING and AMBIGUOUS wait. */
+/** What the status answer means for a payment. COMPLETE confirms (the database still compares the amount); a refund reverses; PENDING and AMBIGUOUS wait. */
 export function decide(s: EsewaStatus, pay: { id: string }, c: Pick<EsewaConfig, 'productCode'>): Decision {
   switch (s.status) {
     case 'COMPLETE': {
@@ -82,10 +83,19 @@ export function decide(s: EsewaStatus, pay: { id: string }, c: Pick<EsewaConfig,
       return { action: 'wait' }
     case 'NOT_FOUND':
     case 'CANCELED':
-    case 'FULL_REFUND':
-    case 'PARTIAL_REFUND':
       return { action: 'fail', reason: `eSewa status ${s.status}` }
+    case 'FULL_REFUND':
+    case 'PARTIAL_REFUND': // a refund fails a payment that never confirmed and reverses one that did: the caller picks by the stored status
+      return { action: 'reverse', reason: `eSewa ${s.status}` }
     default:
       return { action: 'wait' }
   }
+}
+
+/** What to do with a payment in this stored status: a pending one follows the answer (a refund of a payment that never confirmed fails it); a confirmed one
+ *  only ever reacts to a refund (reversed, never revoked); anything else is left alone. */
+export function effect(d: Decision, status: string): 'confirm' | 'fail' | 'reverse' | 'wait' | 'none' {
+  if (status === 'confirmed') return d.action === 'reverse' ? 'reverse' : 'none'
+  if (status !== 'pending') return 'none'
+  return d.action === 'reverse' ? 'fail' : d.action
 }

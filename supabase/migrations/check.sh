@@ -103,6 +103,8 @@ after=$(docker exec "$name" pg_dump -h 127.0.0.1 -U postgres -n public --restric
 [ "$before" = "$after" ] || { diff <(echo "$before") <(echo "$after") >&2; fail "public changed"; }
 
 q() { psql -c "$1"; }
+# rm_ent <season>: the founder's deliberate removal of an entitlement (0056 locks it while the Season runs), so the lock is lifted for this one statement.
+rm_ent() { q "alter table app.entitlement disable trigger entitlement_locked; delete from app.entitlement where season_id = '$1'; alter table app.entitlement enable trigger entitlement_locked" >/dev/null; }
 acl_after=$(psql -c "$acl_sql")
 [ "$acl_before" = "$acl_after" ] || { diff <(echo "$acl_before") <(echo "$acl_after") >&2; fail "default privileges outside app changed"; }
 [ "$(q "select string_agg(defaclobjtype::text, '') from pg_default_acl where defaclnamespace = 0")" = f ] \
@@ -118,7 +120,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,entitlement_locked,entitlement_truncate_locked}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -3343,7 +3345,7 @@ mirror_before=$(mirror_sums); ov_before=$(q "select state from app.overlay_state
 [ "$(tc $D31 "record_goal('$(cmd 3804)', '$S27', '$ML1', '$X21', null, false, 1, 3, now())")" = ok ] || fail "mirror: goal"
 [ "$(q "select state#>>'{match,score,home}' from app.overlay_state where tournament_id = '$T51'")|$(q "select state <> '$ov_before'::jsonb from app.overlay_state where tournament_id = '$T51'")" = '1|t' ] || fail "mirror: a goal did not move the Overlay"
 [ "$(mirror_sums)" = "$mirror_before" ] || fail "mirror: a goal changed a legacy table: $(mirror_sums)"
-q "delete from app.entitlement where season_id = '$S27'" >/dev/null
+rm_ent $S27
 # No file still installed writes a public table (0036 stays for history; 0051 undoes it).
 if grep -rEin "(insert into|update|delete from|truncate)[[:space:]]+(only[[:space:]]+)?public\." "$dir"/*.sql "$dir/../../app/src" 2>/dev/null | grep -v "^$dir/0036_legacy_mirror.sql" | grep -v "^[^:]*:[0-9]*:[[:space:]]*--"; then
   fail "mirror: a file writes a public table"
@@ -3861,7 +3863,7 @@ for bad in "('paid_season', 0, 'NPR')" "('other', 1, 'NPR')" "('paid_season', 1,
 done
 
 # --- Season tier (Story 8.2, 0053): season_paid answers for members only; no client role writes an entitlement; an Organiser reads only their own Tournaments'.
-q "delete from app.entitlement where season_id = '$SO'" >/dev/null
+rm_ent $SO
 tier="$(as $A "select app.season_paid('$SO')")|$(as $B "select app.season_paid('$SO') is null")|$(as $A "select app.season_paid(gen_random_uuid()) is null")"
 [ "$tier" = 'f|t|t' ] || fail "tier: Free Season or a non-member read: $tier"
 out=$(as anon "select app.season_paid('$SO')" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "tier: anon ran season_paid: $out"
@@ -3920,7 +3922,7 @@ bad 5032 "'${L/\"x\":5,\"y\":5,\"w\":30/\"x\":80,\"y\":5,\"w\":30}'::jsonb" 'x +
 [ "$(sly $A 5027 'null::jsonb' 4)|$(lyv)|$(lys)" = 'ok|5|null' ] || fail "layout: reset: $(lys)"
 # Unpaid: refused, nothing written, and the state is empty until the Season is paid again.
 src=$(q "select source from app.entitlement where season_id = '$SO'")
-q "delete from app.entitlement where season_id = '$SO'" >/dev/null
+rm_ent $SO
 [ "$(sly $A 5028 "'$(LAY 9)'::jsonb" 5)|$(lyv)" = 'not_paid|5' ] || fail "layout: unpaid"
 q "insert into app.entitlement (season_id, kind, source) values ('$SO', 'paid_season', '$src')" >/dev/null
 # Refused: another Tournament's Organiser, a Scorer phone, anonymous; nothing changes.
@@ -3970,7 +3972,7 @@ q "delete from app.season where id = '$SO2'; update app.live_state set on_air_ma
 [ "$(q "select state ? 'match' from app.overlay_state where tournament_id='$TO'")" = t ] || fail "overlay: back on air"
 # Revoking the entitlement empties the state at once (and broadcasts it).
 n=$(sent)
-q "delete from app.entitlement where season_id = '$SO'" >/dev/null
+rm_ent $SO
 [ "$(ovs)|$(( $(sent) - n ))|$(q "select payload from realtime.sent where topic = 'overlay:$k' order by id desc limit 1")" = '{}|1|{}' ] || fail "overlay: revoke"
 # A failing broadcast never blocks the change that caused it.
 q "alter function realtime.send(jsonb, text, text, boolean) rename to send_gone" >/dev/null
@@ -4098,6 +4100,97 @@ svc "select app.payment_set_ref('$P13', 'PIDX-3', 'PIDX-9')" >/dev/null
 [ "$(grep -il 'insert into app\.entitlement' "$dir"/0*.sql | xargs -n1 basename | tr '\n' ' ')" = '0054_payments.sql ' ] || fail "payment: a migration other than 0054 inserts entitlements"
 [ "$(q "select string_agg(proname, ',') from pg_proc where pronamespace = 'app'::regnamespace and prosrc ~* '(insert into|update|delete from) +app\\.entitlement'")" = payment_confirmed ] \
   || fail "payment: another function writes entitlements"
+
+# --- Payment problems never stop a Season (Story 8.6, 0056). TG (A organises it) has ZS0 (setup), ZS1 (registration, Teams ZA and ZB, a Match with a kick-off) and
+# ZS2 (started, one phone ZD, matches ZM1 live and ZM2 scheduled). Every Season carries a pending and a failed payment first, then a confirmed one that is reversed.
+TG=a0560000-0000-4000-8000-000000000001 ZS0=a0560000-0000-4000-8000-000000000010 ZS1=a0560000-0000-4000-8000-000000000011 ZS2=a0560000-0000-4000-8000-000000000012
+ZA=a0560000-0000-4000-8000-0000000000a1 ZB=a0560000-0000-4000-8000-0000000000a2 ZC=a0560000-0000-4000-8000-0000000000a3 ZE=a0560000-0000-4000-8000-0000000000a4
+ZM0=a0560000-0000-4000-8000-0000000000b0 ZM1=a0560000-0000-4000-8000-0000000000b1 ZM2=a0560000-0000-4000-8000-0000000000b2 ZD=a0560000-0000-4000-8000-0000000000d1
+q "insert into auth.users (id, is_anonymous) values ('$ZD', true);
+   insert into app.tournament (id, name) values ('$TG', 'Gate Cup');
+   insert into app.organiser_membership (tournament_id, user_id) values ('$TG', '$A');
+   insert into app.season (id, tournament_id, number, status, starters, max_bench, periods, period_minutes, extra_time) values ('$ZS0', '$TG', 1, 'setup', 2, 2, 2, 20, false);
+   insert into app.season (id, tournament_id, number, status, starters, max_bench, periods, period_minutes, extra_time, structure, group_count, teams_per_group, qualifiers_per_group)
+     values ('$ZS1', '$TG', 2, 'registration', 2, 2, 2, 20, false, 'groups_knockout', 2, 2, 1);
+   insert into app.season (id, tournament_id, number, status, starters, max_bench, periods, period_minutes, extra_time) values ('$ZS2', '$TG', 3, 'started', 2, 2, 2, 20, false);
+   insert into app.team (id, tournament_id, season_id, name, code, kit_colour, status) values
+     ('$ZA', '$TG', '$ZS1', 'Gate A FC', 'GTA', '#ff0000', 'approved'), ('$ZB', '$TG', '$ZS1', 'Gate B FC', 'GTB', '#0000ff', 'approved'),
+     ('$ZC', '$TG', '$ZS2', 'Gate C FC', 'GTC', '#ff0000', 'approved'), ('$ZE', '$TG', '$ZS2', 'Gate E FC', 'GTE', '#0000ff', 'approved');
+   insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id, status, kick_off) values
+     ('$ZM0', '$TG', '$ZS1', 'group', 'Group A', 1, '$ZA', '$ZB', 'scheduled', '2030-01-01 10:00+00'),
+     ('$ZM1', '$TG', '$ZS2', 'group', 'Group A', 1, '$ZC', '$ZE', 'scheduled', null), ('$ZM2', '$TG', '$ZS2', 'group', 'Group A', 2, '$ZC', '$ZE', 'scheduled', null);
+   insert into app.scorer_device (tournament_id, season_id, user_id, label, status, number_hash, expires_at) values ('$TG', '$ZS2', '$ZD', 'Gate phone', 'approved', repeat('0', 64), now() + interval '1 hour')" >/dev/null
+for t in 91 92; do for n in 1 2 3 4; do
+  q "insert into app.player (id, tournament_id, name, date_of_birth) values ('$(pl $t $n)', '$TG', 'Player $t-$n', '2000-01-01');
+     insert into app.squad_entry (tournament_id, team_id, player_id, shirt_number) values ('$TG', '$([ $t = 91 ] && echo $ZC || echo $ZE)', '$(pl $t $n)', $n)" >/dev/null
+done; done
+X91=$ZC X92=$ZE
+ZL1=$(lu 91 '1 2' '3 4' '#ff0000') ZL2=$(lu 92 '1 2' '3 4' '#0000ff')
+[ "$(tc $ZD "take_scoring('$(cmd 5600)', '$ZS2', '$ZM1')")|$(tc $ZD "confirm_lineups('$(cmd 5601)', '$ZS2', '$ZM1', '$ZL1'::jsonb, '$ZL2'::jsonb)")|$(tc $ZD "start_clock('$(cmd 5602)', '$ZS2', '$ZM1', $(mver $ZM1))")" = 'ok|ok|ok' ] || fail "gate: set up"
+zid() { printf 'a0560000-0000-4000-8000-%012d' "$1"; }
+zpay() { q "insert into app.payment (id, tournament_id, season_id, product, amount_paisa, currency, provider, status) values ('$1', '$TG', '$2', 'paid_season', 500000, 'NPR', 'esewa', '$3')" >/dev/null; }
+zents() { q "select count(*) from app.entitlement where tournament_id = '$TG'"; }
+# One Free command of each feature; round 1 runs before any entitlement, round 2 with a reversed payment (fresh command ids, other values).
+zrun() {
+  local k=$((5600 + $1 * 20)) out=
+  out+="$(tc $A "set_season_rules('$(cmd $k)', '$ZS0', $(q "select version from app.season where id = '$ZS0'"), description => 'Round $1')")|"
+  out+="$(tc $A "edit_team('$(cmd $((k + 1)))', '$ZA', $(ver $ZA), name => 'Gate A $1')")|"
+  if [ "$1" = 1 ]; then
+    out+="$(tc $A "place_team_in_draw('$(cmd $((k + 2)))', '$ZS1', '$(zid $((k + 2)))', '$ZA', 1, 1)")|$(tc $A "place_team_in_draw('$(cmd $((k + 3)))', '$ZS1', '$(zid $((k + 3)))', '$ZB', 1, 2)")|"
+    out+="$(tc $A "publish_fixtures('$(cmd $((k + 4)))', '$ZS1')")|"
+    out+="$(tc $ZD "record_goal('$(cmd $((k + 5)))', '$ZS2', '$ZM1', '$ZC', '$(pl 91 1)', false, 1, 3)")|"
+  else
+    out+="$(tc $ZD "record_goal('$(cmd $((k + 5)))', '$ZS2', '$ZM1', '$ZE', '$(pl 92 1)', false, 1, 4)")|"
+    out+="$(tc $A "type_result('$(cmd $((k + 6)))', '$ZS2', '$ZM2', $(mver $ZM2), 3, 0)")|"
+  fi
+  # Post-match pack read (the Match's goals and the standings) and Graphics read (Template, Teams, Sponsors): all readable by the Organiser.
+  out+="$(as $A "select (select count(*) from app.match_event where match_id = '$ZM1' and kind = 'goal' and deleted_at is null) >= 1 and (select count(*) from app.standings('$ZS2')) >= 0")|"
+  out+="$(as $A "select (select count(*) from app.team where season_id = '$ZS2') = 2 and (select template from app.tournament where id = '$TG') is not null and (select count(*) from app.sponsor where tournament_id = '$TG') >= 0")"
+  echo "$out"
+}
+for s in 10 11 12; do zpay "$(zid $((s * 10 + 1)))" a0560000-0000-4000-8000-0000000000$s pending; zpay "$(zid $((s * 10 + 2)))" a0560000-0000-4000-8000-0000000000$s failed; done
+# Pending and failed: every Free feature works, and the Season stays Free.
+r1=$(zrun 1)
+[ "$r1|$(zents)" = 'ok|ok|ok|ok|ok|ok|t|t|0' ] || fail "gate: a Free command failed with a pending and a failed payment: $r1"
+# A confirmed payment that the provider then refunds: reversed and logged, nothing else changes. Paid stays and the Overlay state follows it.
+for s in 10 11 12; do
+  zpay "$(zid $((s * 10 + 3)))" a0560000-0000-4000-8000-0000000000$s pending
+  svc "select app.payment_confirmed('$(zid $((s * 10 + 3)))', 'esewa', 'ZREF-$s', 500000, 'NPR')" >/dev/null
+done
+[ "$(zents)|$(q "select count(*) from app.payment where tournament_id = '$TG' and status = 'confirmed'")" = '3|3' ] || fail "gate: confirm made no entitlements"
+for s in 10 11 12; do
+  p=$(zid $((s * 10 + 3)))
+  [ "$(svc "select app.payment_reversed('$p', 'ZREF-$s', 'eSewa FULL_REFUND')->>'status'")|$(pst $p)" = 'reversed|reversed' ] || fail "gate: reversal $s"
+done
+[ "$(zents)|$(q "select string_agg(distinct source, ',') from app.entitlement where tournament_id = '$TG'")|$(as $A "select app.season_paid('$ZS2')")|$(q "select state ? 'branding' from app.overlay_state where tournament_id = '$TG'")" = '3|payment|t|t' ] \
+  || fail "gate: a reversal changed the entitlement, the tier or the Overlay"
+# A repeat, an unknown id and a payment that is not confirmed change nothing; a reversed payment is never confirmed again; no client role runs it.
+n=$(q "select count(*) from app.activity_log where tournament_id = '$TG'"); p=$(zid 123)
+[ "$(svc "select app.payment_reversed('$p', 'ZREF-12', 'again')->>'code'")|$(svc "select app.payment_reversed('$(zid 1)', null, 'x')->>'code'")|$(svc "select app.payment_reversed('$(zid 121)', null, 'x')->>'code'")|$(svc "select app.payment_confirmed('$p', 'esewa', 'ZREF-12', 500000, 'NPR')->>'code'")" = 'replay|not_found|not_confirmed|not_pending' ] \
+  || fail "gate: reversal edge cases"
+[ "$(q "select count(*) from app.activity_log where tournament_id = '$TG'")|$(pst $p)" = "$n|reversed" ] || fail "gate: a refused or repeated reversal wrote"
+for who in $A $B anon; do
+  out=$(as $who "select app.payment_reversed('$p', null, 'x')" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "gate leak: $who ran payment_reversed: $out"
+done
+# The reversal is in the Activity log, with its reason.
+[ "$(as $A "select string_agg(distinct who || ':' || coalesce(reason, ''), ',') from app.activity_view where tournament_id = '$TG' and table_name = 'payment' and row_id = '$p' and op = 'update' and after->>'status' = 'reversed'")" = 'Payment:eSewa FULL_REFUND' ] \
+  || fail "gate: the reversal is not in the Activity log"
+# With the payment reversed (Paid tier kept), every Free command still works.
+r2=$(zrun 2)
+[ "$r2|$(zents)" = 'ok|ok|ok|ok|t|t|3' ] || fail "gate: a Free command failed with a reversed payment: $r2"
+# The lock (postgres; the service role has no write grant at all): nothing changes or removes a paid_season entitlement while its Season is not finished.
+for stmt in "delete from app.entitlement where season_id = '$ZS2'" "update app.entitlement set source = 'complimentary' where season_id = '$ZS2'" "update app.entitlement set granted_at = now() where season_id = '$ZS0'" "delete from app.entitlement"; do
+  out=$(psql -c "$stmt" 2>&1 || true); [[ $out == *entitlement_locked* ]] || fail "gate: '$stmt' was not refused: $out"
+done
+out=$(psql -c "truncate app.entitlement" 2>&1 || true); [[ $out == *entitlement_locked* ]] || fail "gate: truncate was not refused: $out"
+[ "$(zents)" = 3 ] || fail "gate: an entitlement went"
+# After finish_season the same delete works; the other Seasons keep theirs.
+[ "$(tc $ZD "end_match('$(cmd 5680)', '$ZS2', '$ZM1', $(mver $ZM1), now(), null, null, null, null)")|$(tc $A "finish_season('$(cmd 5681)', '$ZS2')")|$(q "select status from app.season where id = '$ZS2'")" = 'ok|ok|finished' ] \
+  || fail "gate: finish_season"
+[ "$(psql -c "delete from app.entitlement where season_id = '$ZS2'; select count(*) from app.entitlement where tournament_id = '$TG'" | tail -1)" = 2 ] || fail "gate: a finished Season's entitlement could not be deleted"
+# No SQL function removes an entitlement, and no migration deletes one.
+[ "$(q "select count(*) from pg_proc where pronamespace = 'app'::regnamespace and prosrc ~* 'delete +from +app\\.entitlement'")" = 0 ] || fail "gate: a function deletes entitlements"
+[ "$(grep -il 'delete from app\.entitlement' "$dir"/0*.sql | wc -l)" = 0 ] || fail "gate: a migration deletes entitlements"
 
 # --- TSL Season 1 copy (Story 6.5): 0045 ran in both passes above (rerun and refusals are asserted in the loop). The founder stand-in organises it.
 FOUNDER=f0f0f0f0-0000-4000-8000-000000000001

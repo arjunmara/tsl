@@ -1,5 +1,5 @@
 // deno test supabase/functions/pay-esewa. The signing vector and the sandbox merchant are eSewa's published ePay v2 test values.
-import { dataValid, decide, fetchStatus, redirectForm, rupees, sign, toPaisa } from './esewa.ts'
+import { dataValid, decide, effect, fetchStatus, redirectForm, rupees, sign, toPaisa } from './esewa.ts'
 
 const eq = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} !== ${JSON.stringify(b)}`) }
 const C = { productCode: 'EPAYTEST', secret: '8gBm/:&EnhH.1/q', env: 'test', appUrl: 'https://app.example.test/' }
@@ -42,7 +42,8 @@ Deno.test('every status maps as the matrix says', () => {
   eq(decide({ ...ok, total_amount: 'x' }, { id: ID }, C).action, 'wait')
   eq(decide({ ...ok, product_code: 'OTHER' }, { id: ID }, C).action, 'fail')
   eq(decide({ ...ok, transaction_uuid: 'other' }, { id: ID }, C).action, 'fail')
-  for (const status of ['NOT_FOUND', 'CANCELED', 'FULL_REFUND', 'PARTIAL_REFUND']) eq(decide({ status }, { id: ID }, C).action, 'fail')
+  for (const status of ['NOT_FOUND', 'CANCELED']) eq(decide({ status }, { id: ID }, C).action, 'fail')
+  for (const status of ['FULL_REFUND', 'PARTIAL_REFUND']) eq(decide({ status }, { id: ID }, C).action, 'reverse')
   for (const status of ['PENDING', 'AMBIGUOUS', 'SOMETHING_NEW', undefined]) eq(decide({ status }, { id: ID }, C).action, 'wait')
 })
 
@@ -64,4 +65,12 @@ Deno.test('status API: queried with the stored amount; network and HTTP errors t
   } finally {
     globalThis.fetch = real
   }
+})
+
+Deno.test('a refund reverses a confirmed payment and never revokes it', () => {
+  const refund = decide({ status: 'FULL_REFUND' }, { id: ID }, C)
+  eq(effect(refund, 'confirmed'), 'reverse')
+  eq(effect(refund, 'pending'), 'fail')
+  eq(effect(refund, 'reversed'), 'none')
+  for (const status of ['COMPLETE', 'PENDING', 'CANCELED', 'NOT_FOUND']) eq(effect(decide({ status, ref_id: 'R', total_amount: '5000', transaction_uuid: ID, product_code: C.productCode }, { id: ID }, C), 'confirmed'), 'none')
 })
