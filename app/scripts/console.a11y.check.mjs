@@ -247,7 +247,7 @@ async function open(page, width, height, scheme, opts = {}) {
   mock.events[mid(1)] = seed()
   mock.calls.length = 0
   await page.goto(`${base}/t/${T}/score/${opts.match ?? mid(1)}`)
-  if (!opts.state) await page.getByText(opts.title ?? 'RTM v RE8', { exact: true }).waitFor()
+  if (!opts.state) await page.getByText(opts.title ?? 'Group A · RTM v RE8', { exact: true }).waitFor()
   if (scheme === 'attr-dark') await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
   if (opts.zoom) await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
 }
@@ -323,7 +323,7 @@ try {
       assert.deepEqual(await page.evaluate(measure), [], `${where}: card picker`)
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => !document.querySelector('dialog[open]'))
-      assert.equal(await page.evaluate(() => document.activeElement?.textContent.includes('Record card')), true, `${where}: focus returns to Record card`)
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Record card'), true, `${where}: focus returns to Record card`)
 
       // Enter and Space on anything that is not a button record nothing.
       const before = mock.calls.length

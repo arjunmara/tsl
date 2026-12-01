@@ -40,7 +40,7 @@ const browser = await chromium.launch({ channel: 'chrome' })
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 
 // M1 and M2 scheduled, M3 live. holders: who holds each Match ('org', 'phone', 'other'); lineups: confirmed per Match.
-const mock = { calls: [], holders: {}, lineups: {}, onAir: null, scene: 'auto' }
+const mock = { calls: [], holders: {}, lineups: {}, onAir: null, scene: 'auto', paid: false }
 const matches = [
   { id: mid(1), stage: 'group', round: 'Group A', label: null, ord: 1, home_team_id: tid(1), away_team_id: tid(2), status: 'scheduled', kick_off: '2026-10-31T10:00:00Z' },
   { id: mid(2), stage: 'group', round: 'Group A', label: null, ord: 2, home_team_id: tid(1), away_team_id: tid(3), status: 'scheduled', kick_off: null },
@@ -62,6 +62,7 @@ function consoleFor(who, id) {
 async function ctx(who) {
   const organiser = who === 'org'
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 900 } })
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
   const json = (route, data) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) })
   await context.route(`${SUPA}/auth/v1/**`, (route) => route.request().method() === 'OPTIONS'
@@ -71,6 +72,7 @@ async function ctx(who) {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const path = new URL(req.url()).pathname
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
+    if (path === '/rest/v1/rpc/overlay_link') return json(route, { key: 'console-key', paid: mock.paid })
     if (path === '/rest/v1/tournament') {
       return json(route, [{ id: T, name: 'Gulmi Cup', brand_primary: '#0a1a3f', brand_secondary: '#f58220', logo_path: null, version: 1,
         season: [{ id: S, number: 1, status: 'started', setup_step: 7, version: 3, description: '', rules: '', photo_consent: 'x', starts_on: '2026-10-01', ends_on: '2026-12-21',
@@ -91,6 +93,7 @@ async function ctx(who) {
     if (cmd === 'console_match') return json(route, consoleFor(who, a.p_match_id))
     if (cmd === 'take_scoring') {
       const h = mock.holders[a.match_id]
+      if (mock.refuseTake) return json(route, { ok: false, code: 'request_failed', message: 'x' })
       if (h && h !== who) return json(route, { ok: false, code: 'scoring_elsewhere', message: 'Another phone is scoring this match.' })
       mock.holders[a.match_id] = who
       return json(route, { ok: true, code: null, message: 'ok' })
@@ -130,14 +133,20 @@ try {
   // Open the console: full screen, this phone holds scoring, strip with the title and the BS and AD date.
   await op.locator('li', { hasText: /RTM\s*v\s*RE8/  }).getByRole('button', { name: 'Score this match' }).click()
   await op.waitForURL(`**/t/${T}/score/${mid(1)}`)
-  await text(op, 'RTM v RE8').waitFor()
+  await text(op, 'Group A · RTM v RE8').waitFor()
   assert.equal(calls('take_scoring').length, 1)
   assert.equal(await op.getByRole('tablist').count(), 0, 'Tab bar in the console')
   assert.equal(await op.locator('header.home-bar').count(), 0, 'App bar in the console')
   await button(op, 'Leave console').waitFor()
   assert.match(await op.locator('.console-date').innerText(), /Saturday · Kartik 14, 2083 BS \(31 Oct 2026\)/)
-  assert.equal(await text(op, '● On the stream').count(), 0)
+  assert.equal(await op.locator('.console-air').count(), 0)
   assert.equal(await op.evaluate(() => document.documentElement.scrollWidth), 390, 'horizontal scroll')
+
+  // UX-1: Pre-match first. "Show on stream" precedes the first squad and both sit in the first screen; no clock, scoreboard or Event row yet.
+  const ys = async (loc) => (await loc.first().boundingBox()).y
+  assert.ok(await ys(button(op, 'Show on stream')) < await ys(op.getByLabel(/^Start /)), 'Show on stream before the line-ups')
+  assert.ok(await ys(op.getByLabel(/^Start /)) < 844, 'first tick within the first screen')
+  assert.equal(await button(op, 'Start clock').count() + await button(op, 'Record card').count() + await op.locator('.scoreboard').count(), 0, 'live controls before Confirm')
 
   // Counters and reasons.
   await text(op, 'Starting 0 of 5 · Bench 0 of 9').first().waitFor()
@@ -180,7 +189,7 @@ try {
 
   // Swap: the sides exchange in the title and the order.
   await button(op, 'Swap home and away').click()
-  await text(op, 'RE8 v RTM').waitFor()
+  await text(op, 'Group A · RE8 v RTM').waitFor()
   assert.equal(await op.locator('.prematch-head .meta').first().innerText(), 'Home')
   assert.match(await op.locator('.prematch-head').first().innerText(), /RE8/)
 
@@ -197,14 +206,14 @@ try {
 
   // Show on stream: the strip shows it, in live red, only for this Match.
   await button(op, 'Show on stream').click()
-  await text(op, '● On the stream').waitFor()
+  await op.locator('.console-air').waitFor()
   assert.equal(calls('show_on_stream').length, 1)
   assert.equal(await button(op, 'Show on stream').count(), 0)
   const live = await op.evaluate(() => getComputedStyle(document.querySelector('.console-air')).color)
   assert.equal(live, 'rgb(215, 25, 32)')
 
   // Story 7.3: the stream menu. Auto is pressed; four 64 px choices; no sheet; one set_scene per pick; the pressed one follows the server.
-  await button(op, 'Open stream menu').click()
+  await button(op, 'Open stream menu').first().click()
   const scenes = op.getByRole('group', { name: 'Scene' })
   assert.deepEqual(await scenes.getByRole('button').allInnerTexts(), ['Auto', 'Score bug', 'Break', 'Starting soon'])
   const pressed = async () => scenes.locator('[aria-pressed="true"]').allInnerTexts()
@@ -212,14 +221,25 @@ try {
   for (const b of await scenes.getByRole('button').all()) assert.ok((await b.boundingBox()).height >= 64, 'a scene target under 64px')
   await scenes.getByRole('button', { name: 'Break', exact: true }).click()
   await until(op, async () => (await pressed()).join() === 'Break', 'Break pressed')
+  assert.match(await op.locator('.console-air').innerText(), /On the stream · Break \(manual\)/)
+  assert.equal(await button(op, 'Copy Overlay link').count(), 0, 'Copy Overlay link on an unpaid Season')
   await until(op, async () => calls('set_scene').length === 1, 'one set_scene')
   assert.deepEqual([calls('set_scene')[0].scene, calls('set_scene')[0].season_id], ['break', S])
   assert.equal(await op.getByRole('dialog').count(), 0, 'a sheet for a scene')
   // Reopened, the control reads the scene in force.
   await op.reload()
-  await text(op, 'RE8 v RTM').waitFor()
-  await button(op, 'Open stream menu').click()
+  await text(op, 'Group A · RE8 v RTM').waitFor()
+  await button(op, 'Open stream menu').first().click()
   await until(op, async () => (await pressed()).join() === 'Break', 'Break read back on load')
+  // UX-1: a Paid Season's Organiser copies the Overlay link from the stream menu (same notice as Settings → Overlay).
+  mock.paid = true
+  await op.reload()
+  await text(op, 'Group A · RE8 v RTM').waitFor()
+  await button(op, 'Open stream menu').first().click()
+  await button(op, 'Copy Overlay link').click()
+  await text(op, "Copied. Paste it into OBS or PRISM's web widget.").waitFor()
+  assert.equal(await op.evaluate(() => navigator.clipboard.readText()), `${base}/overlay/console-key`)
+  await until(op, async () => (await pressed()).join() === 'Break', 'Break read back after reload')
   await scenes.getByRole('button', { name: 'Auto', exact: true }).click()
   await until(op, async () => (await pressed()).join() === 'Auto', 'Auto pressed')
   await until(op, async () => calls('set_scene').length === 2, 'two set_scene')
@@ -244,9 +264,20 @@ try {
 
   // Reopen: the saved lineups show and the Match is still the On-air Match.
   await op.goto(`${base}/t/${T}/score/${mid(1)}`)
-  await text(op, 'RE8 v RTM').waitFor()
+  await text(op, 'Group A · RE8 v RTM').waitFor()
   await text(op, 'Starting 5 of 5 · Bench 1 of 9').waitFor()
-  await text(op, '● On the stream').waitFor()
+  await op.locator('.console-air').waitFor()
+
+  // Nobody holds the Match and taking it is refused: a reason and "Score this match"; then it can be taken.
+  mock.refuseTake = true
+  await op.goto(`${base}/t/${T}/score/${mid(2)}`)
+  await text(op, 'Nobody is scoring this Match.').waitFor()
+  assert.equal(await op.getByLabel(/^Start /).first().isDisabled(), true)
+  mock.refuseTake = false
+  await button(op, 'Score this match').click()
+  await until(op, async () => (await button(op, 'Score this match').count()) === 0, 'Score this match taken')
+  assert.equal(mock.holders[mid(2)], 'org')
+  delete mock.holders[mid(2)]
 
   // A Match held by another phone opens read-only.
   mock.holders[mid(2)] = 'other'
@@ -254,7 +285,7 @@ try {
   await text(op, 'Another phone is scoring this match.').waitFor()
   assert.equal(await button(op, 'Confirm line-ups').count(), 0)
   assert.equal(await op.getByLabel('Start RTM Player 1', { exact: true }).isDisabled(), true)
-  assert.equal(await text(op, '● On the stream').count(), 0)
+  assert.equal(await op.locator('.console-air').count(), 0)
   assert.equal(mock.holders[mid(2)], 'other')
 
   // --- Scorer phone: lists the live Match and the next scheduled one in place of "No Match on air yet.", no navigation.
@@ -267,7 +298,7 @@ try {
   assert.equal(await pp.locator('a, nav, [role="tab"]').count(), 0, 'navigation on the Scorer page')
   await pp.locator('.match-card', { hasText: 'Live' }).getByRole('button', { name: 'Score this match' }).click()
   await pp.waitForURL(`**/score/${mid(3)}#${TOKEN}`)
-  await text(pp, 'RE8 v GFC').waitFor()
+  await text(pp, 'Group A · RE8 v GFC').waitFor()
   assert.equal(mock.holders[mid(3)], 'phone')
   assert.equal(await pp.locator('a, nav, [role="tab"]').count(), 0, 'navigation in the Scorer console')
   assert.deepEqual(await pp.evaluate(() => Object.keys(localStorage).filter((k) => /auth/.test(k))), ['tsl-score-auth'])

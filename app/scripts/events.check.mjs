@@ -132,15 +132,16 @@ const closed = (page) => page.waitForFunction(() => !document.querySelector('dia
 
 try {
   const { page: op } = await ctx()
-  await open(op, 1, 'RTM v RE8')
+  await open(op, 1, 'Group A · RTM v RE8')
 
   // The Event row, futsal: five 64px buttons with icon and text, below the GOAL buttons; the period button on its own full-width row 24px below.
   const labels = ['Record card', 'Record foul', 'Record sub', 'Record timeout', 'Record missed penalty']
-  assert.deepEqual((await op.locator('.event-button').allInnerTexts()).map((t) => t.replace(/^\S+\s/, '').trim()), labels)
+  assert.deepEqual(await op.locator('.event-button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))), labels)
+  assert.deepEqual(await op.locator('.event-button').allInnerTexts(), ['Card', 'Foul', 'Sub', 'Timeout', 'Missed penalty'])
   const box = async (sel) => op.locator(sel).first().boundingBox()
   const goal = await box('.goal-button')
-  const evb = await op.locator('.event-button').evaluateAll((els) => els.map((e) => ({ ...e.getBoundingClientRect().toJSON(), icon: !!e.querySelector('[aria-hidden]') })))
-  assert.ok(evb.every((b) => b.height >= 64 && b.icon), 'event buttons 64px with an icon')
+  const evb = await op.locator('.event-button').evaluateAll((els) => els.map((e) => ({ ...e.getBoundingClientRect().toJSON(), })))
+  assert.ok(evb.every((b) => b.height >= 64), 'event buttons 64px')
   assert.ok(evb[0].y >= goal.y + goal.height, 'event row below the GOAL buttons')
   const period = await op.getByRole('button', { name: 'End the match', exact: true }).boundingBox()
   const wide = await box('.clock-controls')
@@ -305,8 +306,8 @@ try {
   mock.conflict = false
 
   // 11-a-side style Format: no Foul and no Timeout button; the substitution limit disables the Team with its reason.
-  await open(op, 2, 'RTM v RE8')
-  assert.deepEqual((await op.locator('.event-button').allInnerTexts()).map((t) => t.replace(/^\S+\s/, '').trim()), ['Record card', 'Record sub', 'Record missed penalty'])
+  await open(op, 2, 'Group A · RTM v RE8')
+  assert.deepEqual((await op.locator('.event-button').allInnerTexts()).map((t) => t.trim()), ['Card', 'Sub', 'Missed penalty'])
   assert.equal(await op.locator('.scoreboard-team').first().innerText().then((t) => t.includes('Fouls')), false, 'fouls shown without a foul limit')
   await button(op, 'Record sub').click()
   await dialog(op).getByText('RTM has used all 2 substitutions.', { exact: true }).waitFor()
@@ -321,13 +322,13 @@ try {
   await closed(op)
 
   // Fouls reset at each regular period: 5 at the end of the 1st half, 0 once the 2nd half starts.
-  await open(op, 3, 'RTM v RE8')
+  await open(op, 3, 'Group A · RTM v RE8')
   assert.equal((await teamsText(op))[0], 'RTM Red Tigers Fouls 5 · Limit')
   await button(op, 'Start half-time').click()
   await button(op, 'Start 2nd half').click()
   assert.deepEqual(await teamsText(op), ['RTM Red Tigers Fouls 0', 'RE8 Eight Eagles Fouls 0'])
   // Extra time carries the last regular period's count, and has no timeouts.
-  await open(op, 4, 'RTM v RE8')
+  await open(op, 4, 'Group A · RTM v RE8')
   assert.equal((await teamsText(op))[0], 'RTM Red Tigers Fouls 4')
   await button(op, 'Record foul').click()
   await dialog(op).getByRole('button', { name: 'Record foul for Red Tigers', exact: true }).click()

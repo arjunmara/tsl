@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { overlayUrl } from '../../domain/appUrl'
 import { messages } from '../../domain/messages'
 import { overlayLink } from '../../domain/overlay'
 import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Problem } from '../auth/Screen'
+import { copyOverlayLink } from '../overlay-link'
 import { LockedPanel } from '../plans/LockedPanel'
 import { SaveStatusBar } from '../save-status/SaveStatusBar'
 import { Unavailable, UUID } from '../setup/Setup'
@@ -36,15 +36,7 @@ function Link({ tournamentId }: { tournamentId: string }) {
   }, [tournamentId])
   if (link === 'missing') return <><SaveStatusBar /><Unavailable /></>
 
-  async function copy(key: string) {
-    const url = overlayUrl(key)
-    try {
-      await navigator.clipboard.writeText(url)
-      setNotice("Copied. Paste it into OBS or PRISM's web widget.")
-    } catch {
-      setNotice(`Copy this link into OBS or PRISM's web widget: ${url}`)
-    }
-  }
+  const copy = async (key: string) => setNotice(await copyOverlayLink(key))
 
   return (
     <main className="home">

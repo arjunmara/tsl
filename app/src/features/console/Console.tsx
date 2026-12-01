@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { serverNow } from '../../domain/clock'
 import { dropQueuedClock, dropQueuedGoal, forgetRefused, keepConsole, keptConsole, myQueued, noteVersion, send, useOutbox } from '../../domain/commands'
-import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventText, goalMinute, handOverScoring, playerNames, goalsOf, readStreamSponsors, type StreamSponsor, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
+import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventText, goalMinute, handOverScoring, playerNames, goalsOf, readStreamSponsors, type StreamSponsor, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, sceneLabels, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
+import { overlayLink } from '../../domain/overlay'
 import { messageFor, messages } from '../../domain/messages'
 import { DestructiveButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { ConfirmSheet } from '../../ui/ConfirmSheet'
@@ -68,6 +69,9 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   const [scene, setScene] = useState<Scene | null>(null)
   // The Season's Sponsors for "Show ad" (Story 7.4).
   const [sponsors, setSponsors] = useState<StreamSponsor[]>([])
+  const [menuOpen, setMenuOpen] = useState(false)
+  // The Overlay key for "Copy Overlay link", only when the Season is Paid (an Organiser's phone).
+  const [copyKey, setCopyKey] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [ask, setAsk] = useState<{ title: string; before: string; after: string; action: string; destructive?: boolean; run: () => void } | null>(null)
   const [announce, setAnnounce] = useState('')
@@ -103,6 +107,16 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     }
   // The server resets a manual scene on a period change and on Undo, so the control reads it again then.
   }, [streamOk, sceneSeason, onAirNow, sceneKey])
+
+  const tid = typeof c === 'object' && c ? c.match.tournamentId : ''
+  useEffect(() => {
+    if (!streamOk || scorer || !tid) return
+    let live = true
+    void overlayLink(tid).then((l) => live && setCopyKey(typeof l === 'object' && l.paid ? l.key : null))
+    return () => {
+      live = false
+    }
+  }, [streamOk, scorer, tid])
 
   // Reads the console again, keeping the changes still in the outbox (waiting or held for the hand-back) as they are shown here.
   async function reread(full = false, hadScoring = true) {
@@ -491,13 +505,30 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     else setProblem(messageFor(r.code))
   }
 
+  // Pre-match step: a scheduled Match whose line-ups are not confirmed yet shows only the stream action and the line-ups.
+  const pre = !!ready && c.match.status === 'scheduled' && !confirmed
+  const canStream = c.match.seasonStatus === 'started' && c.teams.length === 2 && c.match.status !== 'finished'
+  const sceneText = !scene || scene === 'auto' ? 'Auto' : `${sceneLabels[scene]} (manual)`
+  const airText = <><span className="console-air-dot" aria-hidden="true">●</span>{`On the stream · ${sceneText}`}</>
+  const menu = streamOk && !fin && c.match.status !== 'finished'
+    ? <StreamMenu scene={scene} onPick={(s) => void pickScene(s)} sponsors={sponsors} onShowAd={(x) => void showAd(x)} open={menuOpen} setOpen={setMenuOpen} copyKey={copyKey} /> : null
+  const title = ready ? `${c.match.round ? `${c.match.round} · ` : ''}${home.code} v ${away.code}` : 'Match'
+  // Why the controls are read-only, in words (Following covers a Match held elsewhere).
+  const unheld = c.match.status !== 'finished' && c.match.seasonStatus === 'started' && c.teams.length === 2 && !c.holder && !c.held
+  const reason = c.match.status === 'finished' ? 'This Match is finished.' : c.match.seasonStatus !== 'started' ? messages.console_not_started
+    : c.teams.length < 2 ? 'This Match has no Teams yet.' : unheld ? 'Nobody is scoring this Match.' : null
+  // Secondary, so Confirm line-ups (Pre-match) or Start clock stays the one Primary.
+  const streamAction = (scorer ? c.holder : true) && canStream && !onAir && !airQueued && <SecondaryButton label="Show on stream" onClick={busy ? undefined : () => void show()} />
+
   return (
     <main className="console" tabIndex={-1}>
       <header className="console-strip">
         <SecondaryButton label="Leave console" onClick={leave} />
-        <h1 className="title console-title">{ready ? `${home.code} v ${away.code}` : 'Match'}</h1>
+        <h1 className="title console-title">{title}</h1>
         <p className="meta console-date">{formatDate(day)}</p>
-        {onAir && <p className="console-air body-strong">● On the stream</p>}
+        {onAir && (menu
+          ? <button type="button" className="console-air body-strong" aria-expanded={menuOpen} aria-label={`On the stream · ${sceneText}. ${menuOpen ? 'Close' : 'Open'} stream menu`} onClick={() => setMenuOpen(!menuOpen)}>{airText}</button>
+          : <p className="console-air body-strong">{airText}</p>)}
       </header>
       {!c.holder && c.held && <Following st={st} scorer={scorer} canAsk={running} busy={busy} onAsk={askToTake}
         onTake={() => setAsk({ title: `Take over scoring from ${st?.holderLabel ?? "an organiser's phone"}?`, before: `Scoring on ${st?.holderLabel ?? "an organiser's phone"}`, after: 'Scoring on this phone', action: 'Take over scoring', run: takeOver })} />}
@@ -505,13 +536,16 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       <Problem text={problem} />
       <p className="meta" role="status" aria-live="polite">{notice}</p>
       {airQueued && !onAir && <p className="meta" role="status">Goes on the stream when the signal returns.</p>}
-      {c.match.status === 'finished' && <p className="body">This Match is finished.</p>}
-      {c.match.seasonStatus !== 'started' && <p className="body">{messages.console_not_started}</p>}
-      {c.teams.length < 2 && <p className="body">This Match has no Teams yet.</p>}
-      {ready && home && away && (
+      {reason && <p className="body" role="status">{reason}</p>}
+      {unheld && <PrimaryButton label="Score this match" onClick={busy ? undefined : () => void moveScoring(() => takeScoring(scope, matchId))} />}
+      {pre && streamAction}
+      {pre && menu}
+      {pre && <SaveStatusBar />}
+      {ready && home && away && !pre && (
         <>
           <div className="console-body">
           <div className="console-controls">
+          {streamAction}
           <Scoreboard c={view} home={home} away={away} kits={kits} canCorrect={c.holder && running} onCorrect={(ms) => void clockStep('set', ms)}
             onHandOver={c.holder && running ? () => setHandOpen(true) : undefined} />
           {c.holder && running && fin && <PrimaryButton label="Finish match" onClick={() => setFin({ ...fin, step: 'sheet' })} />}
@@ -535,7 +569,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
           {half && live && !fin && <UndoToast key="half" label="Half-time started" text={half.text} onAddAssist={null} onExpire={() => setHalf(null)}
             onUndo={() => (setHalf(null), void clockStep('undo', half.resume ? 1 : 0))} />}
           {live && !fin && <EventButtons rules={c.rules} onPick={(ev) => setPicker({ ev })} />}
-          {streamOk && c.match.status !== 'finished' && !fin && <StreamMenu scene={scene} onPick={(s) => void pickScene(s)} sponsors={sponsors} onShowAd={(x) => void showAd(x)} />}
+          {menu}
           <SaveStatusBar />
           </div>
           <EventLog c={c} waiting={waiting} onEdit={live ? (e) => setEditing(e.id) : null} />
@@ -572,9 +606,6 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       <HandOverSheet open={handOpen} devices={st?.mine ? st.devices : []} blocked={entries.length > 0} onPick={handOver} onClose={() => setHandOpen(false)} />
       <ConfirmSheet open={!!ask} title={ask?.title ?? ''} before={ask?.before ?? ''} after={ask?.after ?? ''} actionLabel={ask?.action ?? ''} destructive={ask?.destructive}
         note="This is logged." onClose={() => setAsk(null)} onConfirm={() => ask?.run()} />
-      {(scorer ? c.holder : true) && c.match.status !== 'finished' && c.match.seasonStatus === 'started' && c.teams.length === 2 && !onAir && !airQueued && (
-        <PrimaryButton label="Show on stream" onClick={busy ? undefined : () => void show()} />
-      )}
     </main>
   )
 }

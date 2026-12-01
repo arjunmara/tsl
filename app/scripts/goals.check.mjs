@@ -126,14 +126,14 @@ const pickScorer = async (page, goalButton, who) => {
 try {
   const { context, page: op } = await ctx()
   await op.goto(`${base}/t/${T}/score/${mid(1)}`)
-  await text(op, 'RTM v RE8').waitFor()
+  await text(op, 'Group A · RTM v RE8').waitFor()
 
   // A Match that is not live has no GOAL buttons.
   await op.goto(`${base}/t/${T}/score/${mid(3)}`)
-  await text(op, 'RTM v RE8').waitFor()
+  await text(op, 'Group A · RTM v RE8').waitFor()
   assert.equal(await op.locator('.goal-button').count(), 0, 'GOAL buttons before kick-off')
   await op.goto(`${base}/t/${T}/score/${mid(1)}`)
-  await text(op, 'RTM v RE8').waitFor()
+  await text(op, 'Group A · RTM v RE8').waitFor()
 
   // The buttons: side by side in the Scoreboard's order, orange, at least 96px, "GOAL" in display-lg with the Team code beneath, an 8px kit band.
   const geo = await op.locator('.goal-button').evaluateAll((els) => els.map((e) => ({ ...e.getBoundingClientRect().toJSON(), text: e.innerText.replace(/\s+/g, ' '), bg: getComputedStyle(e).backgroundColor,
@@ -272,7 +272,7 @@ try {
 
   // Swapped sides: the console lists Eight Eagles first, so the buttons and the score follow that order.
   await op.goto(`${base}/t/${T}/score/${mid(2)}`)
-  await text(op, 'RE8 v RTM').waitFor()
+  await text(op, 'Group A · RE8 v RTM').waitFor()
   assert.deepEqual(await op.locator('.goal-button').allInnerTexts().then((l) => l.map((t) => t.replace(/\s+/g, ' '))), ['GOAL RE8', 'GOAL RTM'])
   await pickScorer(op, 'GOAL RTM', 'RTM Player 1')
   assert.equal(await scoreText(op), '0 – 1')

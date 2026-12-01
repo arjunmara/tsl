@@ -101,7 +101,7 @@ const pickScorer = async (page, goalButton, who) => {
 try {
   const { context, page } = await ctx()
   await page.goto(`${base}/score/${mid(1)}`)
-  await text(page, 'RTM v RE8').waitFor()
+  await text(page, 'Group A · RTM v RE8').waitFor()
   assert.equal(await armed(page), false, 'the leave warning with nothing waiting')
 
   // No signal. A goal, a card and a sub show at once, "Waiting", the status counts them; the second goal is undone before it was sent.
@@ -128,7 +128,7 @@ try {
   // The tab is killed and the phone opens the Scorer console again, still with no signal: the kept console, the queue on top of it, the clock running.
   const before = await clockSecs(page)
   await page.goto(`${base}/score/${mid(1)}`)
-  await text(page, 'RTM v RE8').waitFor({ timeout: 5000 })
+  await text(page, 'Group A · RTM v RE8').waitFor({ timeout: 5000 })
   await text(page, 'Offline · 3 changes waiting to send').waitFor()
   assert.equal(await scoreText(page), '1 – 0', 'the kept console with the goal applied')
   assert.equal(await page.locator('.event-waiting').count(), 3, 'the queue shows as Waiting')
@@ -203,14 +203,14 @@ try {
   assert.equal(ids.length, 3)
   await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('tsl-score-auth')); s.expires_at = Math.floor(Date.now() / 1000) - 100; localStorage.setItem('tsl-score-auth', JSON.stringify(s)) })
   await page.goto(`${base}/score/${mid(1)}`)
-  await text(page, 'RTM v RE8').waitFor({ timeout: 8000 }).catch(async (e) => { console.log('BODY', await page.locator('body').innerText()); throw e })
+  await text(page, 'Group A · RTM v RE8').waitFor({ timeout: 8000 }).catch(async (e) => { console.log('BODY', await page.locator('body').innerText()); throw e })
   await text(page, 'Offline · 3 changes waiting to send').waitFor()
   mock.slow = 600
   mock.offline = false
   await context.setOffline(false)
   for (let i = 0; i < 80 && !mock.raw.some((c) => ids.includes(c.command_id)); i++) await page.waitForTimeout(50)
   await page.reload()
-  await text(page, 'RTM v RE8').waitFor()
+  await text(page, 'Group A · RTM v RE8').waitFor()
   mock.slow = 0
   for (let i = 0; i < 100 && (await queue(page)).length; i++) await page.waitForTimeout(100)
   assert.equal((await queue(page)).length, 0, 'the queue emptied after the reload')

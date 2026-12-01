@@ -1,17 +1,20 @@
 import { useState } from 'react'
 import { sceneLabels, scenes, type Scene, type StreamSponsor } from '../../domain/console'
 import { logoUrl } from '../../domain/tournaments'
+import { SecondaryButton } from '../../ui/Button'
+import { copyOverlayLink } from '../overlay-link'
 
 /**
  * The stream menu (Story 7.3): a segmented Scene group for what the Overlay shows. Auto is the default; a manual scene holds until Auto or the next period change.
  * Story 7.4 adds the Season's Sponsors, each with "Show ad" (10 seconds on the Overlay, a new one replaces it).
  * No Confirm sheet: the choice is sent at once and logged.
  */
-export function StreamMenu({ scene, onPick, sponsors, onShowAd }: { scene: Scene | null; onPick: (s: Scene) => void; sponsors: StreamSponsor[]; onShowAd: (s: StreamSponsor) => void }) {
-  const [open, setOpen] = useState(false)
+export function StreamMenu({ scene, onPick, sponsors, onShowAd, open, setOpen, copyKey }: { scene: Scene | null; onPick: (s: Scene) => void; sponsors: StreamSponsor[]; onShowAd: (s: StreamSponsor) => void
+  open: boolean; setOpen: (o: boolean) => void; copyKey?: string | null }) {
+  const [notice, setNotice] = useState('')
   return (
     <div className="stream-menu">
-      <button type="button" className="ui-button ui-secondary" aria-expanded={open} aria-controls="stream-scene" onClick={() => setOpen(!open)}>
+      <button type="button" className="ui-button ui-secondary" aria-expanded={open} aria-controls="stream-scene" onClick={() => (setNotice(''), setOpen(!open))}>
         {open ? 'Close stream menu' : 'Open stream menu'}
       </button>
       {open && (
@@ -21,6 +24,8 @@ export function StreamMenu({ scene, onPick, sponsors, onShowAd }: { scene: Scene
           ))}
         </div>
       )}
+      {open && copyKey && <SecondaryButton label="Copy Overlay link" onClick={() => void copyOverlayLink(copyKey).then(setNotice)} />}
+      {open && notice && <p className="meta" role="status">{notice}</p>}
       {open && sponsors.length > 0 && (
         <ul id="stream-sponsors" aria-label="Sponsors" className="sponsor-ads">
           {sponsors.map((x) => (

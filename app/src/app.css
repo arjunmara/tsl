@@ -1045,6 +1045,18 @@ html:has(.console) {
   margin: 0;
   color: var(--live);
 }
+button.console-air {
+  min-height: 48px;
+  padding: 0 var(--spacing-3);
+  border: 2px solid var(--live);
+  border-radius: var(--rounded-md);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.console-air-dot {
+  margin-right: var(--spacing-1);
+}
 /* Scoreboard and clock (Story 4.3): home, score, away; the clock and period in action ink below. */
 .scoreboard {
   container-type: inline-size;
@@ -1168,7 +1180,8 @@ html:has(.console) {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-1);
-  min-height: 48px;
+  min-height: 64px;
+  min-width: 64px;
 }
 .prematch-tick input {
   width: 1.5rem;
@@ -1180,8 +1193,8 @@ html:has(.console) {
   gap: var(--spacing-3);
 }
 .prematch-kit input {
-  width: 3rem;
-  height: 3rem;
+  width: 4rem;
+  height: 4rem;
 }
 .prematch-clash {
   border: 2px solid var(--ink-muted);

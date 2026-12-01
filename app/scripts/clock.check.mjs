@@ -126,7 +126,7 @@ const clockText = (page) => page.getByTestId('clock').innerText()
 try {
   const { context, page: op } = await ctx()
   await op.goto(`${base}/t/${T}/score/${mid(1)}`)
-  await text(op, 'RTM v RE8').waitFor()
+  await text(op, 'Group A · RTM v RE8').waitFor()
 
   // Start: the clock runs, the button becomes "Pause clock" (with a filled square), no confirmation. The clock and period are never in a live region.
   assert.equal(await clockText(op), '00:00')
@@ -147,7 +147,7 @@ try {
   // Two devices: a second page reads the same running clock; the two show the same time within 1 s.
   const other = await ctx()
   await other.page.goto(`${base}/t/${T}/score/${mid(1)}`)
-  await text(other.page, 'RTM v RE8').waitFor()
+  await text(other.page, 'Group A · RTM v RE8').waitFor()
   await op.waitForTimeout(500)
   const [a, b] = await Promise.all([clockText(op), clockText(other.page)])
   assert.ok(Math.abs(secs(a) - secs(b)) <= 1, `two devices show ${a} and ${b}`)
