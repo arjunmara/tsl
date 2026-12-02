@@ -7,7 +7,9 @@ import { supabase } from './supabase'
 
 export type SquadPlayer = { playerId: string; name: string; shirt: number | null }
 export type Lineup = { starters: string[]; bench: string[]; kitColour: string; version: number }
-export type ConsoleTeam = { teamId: string; name: string; code: string; registeredKit: string | null; side: 'home' | 'away'; squad: SquadPlayer[]; lineup: Lineup | null }
+export type ConsoleTeam = { teamId: string; name: string; code: string; registeredKit: string | null; side: 'home' | 'away'; squad: SquadPlayer[]; lineup: Lineup | null
+  /** The Team's latest confirmed line-up in another Match (or its returning Team's), for "Use last line-up". */
+  lastLineup: { starters: string[]; bench: string[]; kitColour: string; matchLabel: string | null } | null }
 /** The Match clock (Story 4.3): elapsedMs plus, while running, the time since anchorAt. period 0: not started; interval: between periods. */
 export type ClockState = { running: boolean; anchorAt: string | null; elapsedMs: number; period: number; interval: boolean
   /** This period's time limit in ms and whether added time was asked for (0060); no limit on a clock started before it. */
@@ -53,7 +55,8 @@ type Row = {
     card?: 'yellow' | 'red' | null; player_on_id?: string | null; clock_ms?: number | null }[]
   holder: boolean; held: boolean; on_air: boolean
   teams: { team_id: string; name: string; code: string; registered_kit: string | null; side: 'home' | 'away'; squad: { player_id: string; name: string; shirt: number | null }[]
-    lineup: { starters: string[]; bench: string[]; kit_colour: string; version: number } | null }[]
+    lineup: { starters: string[]; bench: string[]; kit_colour: string; version: number } | null
+    last_lineup?: { starters: string[]; bench: string[]; kit_colour: string; match_label: string | null } | null }[]
 }
 
 /** The console of one Match for an Organiser or an approved Scorer phone: 'none' for anyone else or an unknown Match. */
@@ -84,7 +87,8 @@ export async function readConsole(matchId: string): Promise<Console | 'none' | {
       holder: r.holder, held: r.held, onAir: r.on_air,
       teams: r.teams.map((t) => ({ teamId: t.team_id, name: t.name, code: t.code, registeredKit: t.registered_kit, side: t.side,
         squad: t.squad.map((p) => ({ playerId: p.player_id, name: p.name, shirt: p.shirt })),
-        lineup: t.lineup && { starters: t.lineup.starters, bench: t.lineup.bench, kitColour: t.lineup.kit_colour, version: t.lineup.version } })),
+        lineup: t.lineup && { starters: t.lineup.starters, bench: t.lineup.bench, kitColour: t.lineup.kit_colour, version: t.lineup.version },
+        lastLineup: t.last_lineup ? { starters: t.last_lineup.starters, bench: t.last_lineup.bench, kitColour: t.last_lineup.kit_colour, matchLabel: t.last_lineup.match_label } : null })),
     }
   } catch {
     return { code: 'offline' }

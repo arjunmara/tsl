@@ -65,6 +65,9 @@ export function PreMatch({ c, teams, drafts, setDrafts, readOnly, confirmed, bus
   const fill = (t: ConsoleTeam) =>
     set(t, (d) => ({ ...d, picks: Object.fromEntries(t.squad.map((p, i) => [p.playerId, i < c.rules.starters ? 'start' as const : 'bench' as const]).filter((_, i) => i < c.rules.starters + c.rules.maxBench)) }))
 
+  // One tap: last Match's starters, bench and kit, keeping only Players still in today's Squad (startDraft drops the others).
+  const applyLast = (t: ConsoleTeam) => set(t, () => startDraft({ ...t, lineup: t.lastLineup && { ...t.lastLineup, version: 0 } }))
+
   return (
     <div className="prematch">
       {!readOnly && <SecondaryButton label="Swap home and away" onClick={onSwap} />}
@@ -80,6 +83,10 @@ export function PreMatch({ c, teams, drafts, setDrafts, readOnly, confirmed, bus
             <p className="meta" role="status" aria-live="polite">Starting {count(d, 'start')} of {c.rules.starters} · Bench {count(d, 'bench')} of {c.rules.maxBench}</p>
             {t.squad.length === 0 && <p className="body">This Team has no Players in its Squad.</p>}
             {!readOnly && t.squad.length > 0 && <SecondaryButton label={`Fill line-up for ${t.code}`} onClick={() => fill(t)} />}
+            {!readOnly && t.lastLineup && <>
+              <SecondaryButton label={`Use last line-up for ${t.code}`} onClick={() => applyLast(t)} />
+              {t.lastLineup.matchLabel && <p className="meta">From {t.lastLineup.matchLabel}</p>}
+            </>}
             <ul className="prematch-squad">
               {t.squad.map((p) => (
                 <li key={p.playerId} className="prematch-player">

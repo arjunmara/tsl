@@ -53,7 +53,9 @@ function consoleFor(who, id) {
   const lu = mock.lineups[id]
   const ids = lu ? lu.map((l) => l.team_id) : [m.home_team_id, m.away_team_id]
   const teams = ids.map((t, i) => ({ team_id: t, name: byId(t).name, code: byId(t).code, registered_kit: byId(t).kit, side: i === 0 ? 'home' : 'away', squad: squad(byId(t)),
-    lineup: lu ? { starters: lu[i].starters, bench: lu[i].bench, kit_colour: lu[i].kit_colour, version: 1 } : null }))
+    lineup: lu ? { starters: lu[i].starters, bench: lu[i].bench, kit_colour: lu[i].kit_colour, version: 1 } : null,
+    // LINEUP-1: only RTM has played before, in the Match before M2; its fifth starter has left the Squad.
+    last_lineup: id === mid(2) && t === tid(1) ? { starters: [1, 2, 3, 4, 99].map((n) => pid(1, n)), bench: [pid(1, 5)], kit_colour: '#112233', match_label: 'QF · MMV' } : null }))
   return { match: { id, season_id: S, tournament_id: T, stage: m.stage, round: m.round, label: m.label, kick_off: m.kick_off, status: m.status, season_status: 'started', version: 1 },
     rules: { starters: 5, max_bench: 9, periods: 2, extra_time_periods: 0 },
     clock: { running: false, anchor_at: null, elapsed_ms: 0, period: 0, interval: false }, score: { home: 0, away: 0 }, events: [], holder: mock.holders[id] === who, held: !!mock.holders[id], on_air: mock.onAir === id, teams }
@@ -306,6 +308,16 @@ try {
   await button(op, 'Score this match').click()
   await until(op, async () => (await button(op, 'Score this match').count()) === 0, 'Score this match taken')
   assert.equal(mock.holders[mid(2)], 'org')
+  // LINEUP-1: "Use last line-up" only for the Team that has one; it replaces the picks, drops a Player no longer in the Squad, and sets the kit.
+  assert.equal(await button(op, 'Use last line-up for GFC').count(), 0)
+  await text(op, 'From QF · MMV').waitFor()
+  await button(op, 'Fill line-up for RTM').click()
+  await button(op, 'Use last line-up for RTM').click()
+  await text(op, 'Starting 4 of 5 · Bench 1 of 9').waitFor()
+  assert.equal(await op.getByLabel('Start RTM Player 4', { exact: true }).isChecked(), true)
+  assert.equal(await op.getByLabel('Put RTM Player 6 on the bench', { exact: true }).isChecked(), false)
+  assert.equal(await op.locator('#kit-' + tid(1)).inputValue(), '#112233')
+  await text(op, "Line-up needs 5 starters. You've picked 4.").first().waitFor()
   delete mock.holders[mid(2)]
 
   // A Match held by another phone opens read-only.

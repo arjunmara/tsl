@@ -4406,6 +4406,42 @@ q "update app.live_state set on_air_match_id = '$OM1' where tournament_id = '$TO
 q "select app.overlay_refresh('$TO')" >/dev/null
 [ "$(q "select (state#>>'{match,clock,limit_ms}')||':'||(state#>>'{match,clock,added}') from app.overlay_state where tournament_id='$TO'")" = '1200000:true' ] || fail "0060: Overlay clock lacks the limit"
 
+# --- 0062 (LINEUP-1): console_match gives each Team its last confirmed line-up in another Match (else its returning_from Team's). S62 is the old Season.
+S62=21111111-0000-4000-8000-000000006201 S63=21111111-0000-4000-8000-000000006202
+Z0=41111111-0000-4000-8000-000000006210 Z1=41111111-0000-4000-8000-000000006211 Z2=41111111-0000-4000-8000-000000006212 Z3=41111111-0000-4000-8000-000000006213
+Z4=41111111-0000-4000-8000-000000006214 Z5=41111111-0000-4000-8000-000000006215
+W0=51111111-0000-4000-8000-000000006220 W1=51111111-0000-4000-8000-000000006221 W2=51111111-0000-4000-8000-000000006222 W3=51111111-0000-4000-8000-000000006223 W4=51111111-0000-4000-8000-000000006224 W5=51111111-0000-4000-8000-000000006225
+q "insert into app.season (id, tournament_id, number, status, starters, max_bench) values ('$S62', '$T15', 62, 'finished', 2, 2), ('$S63', '$T15', 63, 'started', 2, 2);
+  insert into app.team (id, tournament_id, season_id, name, code, kit_colour, status, returning_from) values
+  ('$Z0', '$T15', '$S62', 'Old Team', 'ZOL', '#ff0000', 'approved', null), ('$Z4', '$T15', '$S62', 'Old Foe', 'ZPR', '#0000ff', 'approved', null),
+  ('$Z1', '$T15', '$S63', 'New Team', 'ZNW', '#ff0000', 'approved', '$Z0'), ('$Z2', '$T15', '$S63', 'Foe', 'ZOP', '#0000ff', 'approved', null),
+  ('$Z3', '$T15', '$S63', 'Fresh', 'ZFR', '#00ff00', 'approved', null), ('$Z5', '$T15', '$S63', 'Back', 'ZBK', '#00ffff', 'approved', '$Z0');
+  insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id, status) values
+  ('$W0', '$T15', '$S62', 'knockout', 'Final', 1, '$Z0', '$Z4', 'finished'), ('$W1', '$T15', '$S63', 'knockout', 'QF', 1, '$Z1', '$Z2', 'finished'),
+  ('$W2', '$T15', '$S63', 'knockout', 'SF', 2, '$Z1', '$Z2', 'finished'), ('$W3', '$T15', '$S63', 'knockout', 'Final', 3, '$Z1', '$Z2', 'scheduled'),
+  ('$W4', '$T15', '$S63', 'group', 'Group A', 4, '$Z3', '$Z2', 'scheduled'), ('$W5', '$T15', '$S63', 'group', 'Group A', 5, '$Z5', '$Z3', 'scheduled');
+  insert into app.match_lineup (tournament_id, season_id, match_id, team_id, side, starters, bench, kit_colour, confirmed_at) values
+  ('$T15', '$S62', '$W0', '$Z0', 'home', '{aaaaaaaa-0000-4000-8000-000000000000}', '{}', '#ff0000', now() - interval '9 days'),
+  ('$T15', '$S62', '$W0', '$Z4', 'away', '{}', '{}', '#0000ff', now() - interval '9 days'),
+  ('$T15', '$S63', '$W1', '$Z1', 'home', '{aaaaaaaa-0000-4000-8000-000000000001}', '{bbbbbbbb-0000-4000-8000-000000000001}', '#111111', now() - interval '3 days'),
+  ('$T15', '$S63', '$W1', '$Z2', 'away', '{}', '{}', '#0000ff', now() - interval '3 days'),
+  ('$T15', '$S63', '$W2', '$Z1', 'home', '{aaaaaaaa-0000-4000-8000-000000000002}', '{bbbbbbbb-0000-4000-8000-000000000002}', '#222222', now() - interval '2 days'),
+  ('$T15', '$S63', '$W2', '$Z2', 'away', '{}', '{}', '#0000ff', now() - interval '2 days'),
+  ('$T15', '$S63', '$W3', '$Z1', 'home', '{aaaaaaaa-0000-4000-8000-000000000003}', '{}', '#333333', now() - interval '1 day'),
+  ('$T15', '$S63', '$W3', '$Z2', 'away', '{}', '{}', '#0000ff', now() - interval '1 day')" >/dev/null
+ll() { as $A "select coalesce((select e->'last_lineup' from jsonb_array_elements(app.console_match('$1')->'teams') e where e->>'code' = '$2')::text, 'none')"; }
+# None yet: a Team with no other line-up gets null.
+[ "$(ll $W4 ZFR)" = null ] || fail "0062: first Match: $(ll $W4 ZFR)"
+# The latest of two (W2 over W1), by confirmed_at; the Match's own line-up (W3) is never used.
+[ "$(ll $W3 ZNW)" = '{"bench": ["bbbbbbbb-0000-4000-8000-000000000002"], "starters": ["aaaaaaaa-0000-4000-8000-000000000002"], "kit_colour": "#222222", "match_label": "SF · ZOP"}' ] || fail "0062: latest of two: $(ll $W3 ZNW)"
+[ "$(ll $W2 ZNW | grep -c QF)|$(ll $W1 ZNW | grep -c 000000000003)" = '0|1' ] || fail "0062: another Match's line-up, own Match skipped: $(ll $W2 ZNW) $(ll $W1 ZNW)"
+# A returning Team with no line-up this Season gets the previous Season's, with the old opponent.
+[ "$(ll $W5 ZBK)" = '{"bench": [], "starters": ["aaaaaaaa-0000-4000-8000-000000000000"], "kit_colour": "#ff0000", "match_label": "Final · ZPR"}' ] || fail "0062: returning Team: $(ll $W5 ZBK)"
+# A phone approved for another Season, and anon, get nothing new.
+[ "$(as $D8 "select coalesce(app.console_match('$W3')::text, 'none')")" = none ] || fail "0062: another Season's phone reads the console"
+out=$(as anon "select app.console_match('$W3')" 2>&1 || true)
+[[ $out == *"permission denied for function"* ]] || fail "0062: anon can execute console_match: $out"
+
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.
 all_sums() { { legacy_sums; for t in $(psql -c "select tablename from pg_tables where schemaname = 'app' order by 1"); do
