@@ -120,7 +120,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -4491,6 +4491,19 @@ q "update app.custom_template set status = 'delivered', template_key = 'nodesign
 [ "$(dfor $A $TC)" = none ] || fail "0063: a key with no design gave one"
 q "update app.custom_template set template_key = 'sample' where tournament_id = '$TC'" >/dev/null
 [ "$(dfor $A $TC | cut -c1-10)" = '{"layout":' ] || fail "0063: restored delivery lost its design"
+
+# --- 0064 (TB-2): admins can ask whether they are one, and upload backgrounds under platform/; Tournament folders are unchanged.
+[ "$(as $A "select app.am_platform_admin()")|$(as $B "select app.am_platform_admin()")" = 't|f' ] || fail "0064: am_platform_admin"
+out=$(as anon "select app.am_platform_admin()" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0064: anon can execute am_platform_admin: $out"
+obj $A tournament-assets "platform/backgrounds/bg-64.webp" >/dev/null || fail "0064: admin cannot write platform/"
+! obj $B tournament-assets "platform/backgrounds/bg-64b.webp" >/dev/null 2>&1 || fail "0064: an Organiser wrote platform/"
+! obj anon tournament-assets "platform/backgrounds/bg-64c.webp" >/dev/null 2>&1 || fail "0064: anon wrote platform/"
+! obj $A tournament-assets "platformx/bg.webp" >/dev/null 2>&1 || fail "0064: admin wrote a look-alike folder"
+obj $A tournament-assets "$TC/logo-64.webp" >/dev/null || fail "0064: member cannot upload to the Tournament folder"
+! obj $A tournament-assets "00000000-0000-4000-8000-0000000000aa/logo-64.webp" >/dev/null 2>&1 || fail "0064: member wrote into another tournament's folder"
+! obj $B tournament-assets "$TC/logo-64b.webp" >/dev/null 2>&1 || fail "0064: non-member wrote into the folder"
+[ "$(as $B "select count(*) from storage.objects where name like 'platform/%'")|$(as $A "select count(*) from storage.objects where name like 'platform/%'")" = '0|1' ] || fail "0064: platform/ select scope"
+q "delete from storage.objects where name in ('platform/backgrounds/bg-64.webp', '$TC/logo-64.webp')" >/dev/null
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

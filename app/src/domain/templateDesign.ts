@@ -65,5 +65,70 @@ export async function templateDesignFor(tournamentId: string): Promise<TemplateD
 /** The design to attach to a Graphic: read only for a Tournament with a delivered custom Template (`delivered` is its key), so the picker can show it before it is chosen. */
 export const designOf = (delivered: string | null, tournamentId: string) => (delivered ? templateDesignFor(tournamentId) : Promise.resolve(null))
 
-/** The public URL of a design's background image (the asset bucket). */
-export const backgroundUrl = (path: string) => logoUrl(path)
+/** The public URL of a design's background image (the asset bucket); the editor previews a just-chosen picture from its local `blob:` URL. */
+export const backgroundUrl = (path: string) => (path.startsWith('blob:') ? path : logoUrl(path))
+
+// --- The founder's Template editor (TB-2, migration 0064) ---
+
+/** The nine blocks, in the order the editor lists them. */
+export const BLOCKS = ['logo', 'tournament', 'round', 'home', 'away', 'score', 'goals', 'when', 'sponsors'] as const
+export type BlockKey = (typeof BLOCKS)[number]
+/** Each block's name in words (capitalised in warnings, lower-case in button labels). */
+export const BLOCK_NAMES: Record<BlockKey, string> = {
+  logo: 'Logo', tournament: 'Tournament name', round: 'Round', home: 'Home team', away: 'Away team', score: 'Score', goals: 'Goals', when: 'Date and venue', sponsors: 'Sponsors',
+}
+export const isTextBlock = (k: BlockKey) => (TEXT_BLOCKS as readonly string[]).includes(k)
+
+/** A key for a new design: 1 to 40 characters, lower-case letters, digits, hyphens and underscores, not starting with a hyphen or underscore (as the server checks). */
+export const validKey = (k: string) => /^[a-z0-9][a-z0-9_-]{0,39}$/.test(k)
+export const KEY_RULE = 'Use 1 to 40 lower-case letters, numbers, hyphens or underscores, starting with a letter or number.'
+
+export type StoredDesign = { key: string; name: string; layout: Layout; backgroundPath: string | null; version: number; /** The stored layout failed validation; the design opens on the default layout. */ unreadable?: true }
+
+/** Whether the signed-in user is a platform admin; 'offline' when the answer couldn't be read (the page then shows Unavailable). */
+export async function amPlatformAdmin(): Promise<boolean | 'offline'> {
+  try {
+    const { data, error } = await supabase.schema('app').rpc('am_platform_admin')
+    return error ? 'offline' : data === true
+  } catch {
+    return 'offline'
+  }
+}
+
+/** Every stored design (an admin's read; the server gives anyone else []). Designs with a layout this app can't read are left out. */
+export async function storedDesigns(): Promise<StoredDesign[] | 'offline'> {
+  try {
+    const { data, error } = await supabase.schema('app').rpc('template_designs')
+    if (error || !Array.isArray(data)) return 'offline'
+    return (data as Record<string, unknown>[]).flatMap((d) => typeof d.key === 'string' && typeof d.name === 'string'
+      ? [{ key: d.key, name: d.name, layout: validLayout(d.layout) ? d.layout : DEFAULT_LAYOUT, backgroundPath: typeof d.background_path === 'string' ? d.background_path : null,
+        version: Number(d.version) || 1, ...(validLayout(d.layout) ? {} : { unreadable: true as const }) }] : [])
+  } catch {
+    return 'offline'
+  }
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+const r2 = (v: number) => Math.round(v * 100) / 100
+/** A block put back fully inside the canvas: its width 5 to 100, x + w at most 100, and its bottom (y + h, h = its rendered height in % of the canvas) at most 100. */
+export function fitBlock<B extends Block>(b: B, h: number): B {
+  const w = clamp(b.w, 5, 100)
+  return { ...b, w: r2(w), x: r2(clamp(b.x, 0, 100 - w)), y: r2(clamp(b.y, 0, Math.max(0, 100 - h))) }
+}
+export const moveBlock = <B extends Block>(b: B, dx: number, dy: number, h: number): B => fitBlock({ ...b, x: b.x + dx, y: b.y + dy }, h)
+/** Width changed by `by` % with the top-left corner fixed. */
+export const resizeBlock = <B extends Block>(b: B, by: number, h: number): B => fitBlock({ ...b, w: b.w + by }, h)
+
+/** Pairs of visible blocks whose boxes overlap (touching edges don't), in list order. `heights` are the rendered heights in % of the canvas. */
+export function overlaps(l: Layout, heights: Partial<Record<BlockKey, number>>): [BlockKey, BlockKey][] {
+  const shown = BLOCKS.filter((k) => l.blocks[k].visible && (heights[k] ?? 0) > 0)
+  const out: [BlockKey, BlockKey][] = []
+  shown.forEach((a, i) => shown.slice(i + 1).forEach((c) => {
+    const p = l.blocks[a], q = l.blocks[c]
+    const e = 0.05
+    if (p.x < q.x + q.w - e && q.x < p.x + p.w - e && p.y < q.y + heights[c]! - e && q.y < p.y + heights[a]! - e) out.push([a, c])
+  }))
+  return out
+}
+
+export const sameDesign = (a: Layout, b: Layout) => JSON.stringify(a) === JSON.stringify(b)

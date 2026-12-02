@@ -1,0 +1,23 @@
+/* The founder's Template editor (TB-2). No transitions: moves are never animated. */
+.td-grid { display: grid; gap: var(--spacing-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 900px) { .td-grid { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); } }
+.td-canvas { position: relative; width: 100%; max-width: 26rem; user-select: none; touch-action: none; }
+.td-overlay { position: absolute; inset: 0; z-index: 2; }
+.td-block { position: absolute; cursor: grab; outline: 1px dashed var(--ink-muted-dark); outline-offset: 0; touch-action: none; }
+.td-block:active { cursor: grabbing; }
+/* Selected: a 2px orange outline two-toned with white, as the Layout editor. */
+.td-block[data-selected="true"] { outline: 2px solid var(--action-dark); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink-dark); z-index: 1; }
+.td-handle { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; padding: 0; border: 2px solid var(--action-dark); border-radius: var(--rounded-sm); background: var(--ink-dark); cursor: nwse-resize; touch-action: none; }
+.td-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--spacing-3); }
+.td-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); }
+.td-row > .body-strong { flex: 1 1 10rem; }
+.td-row[data-selected="true"] > .body-strong::before { content: "› "; }
+.td-pad { display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
+.td-choice { display: flex; align-items: center; gap: var(--spacing-2); min-height: 48px; }
+.td-choice input { width: 24px; height: 24px; flex: none; }
+.td-field { display: flex; flex-direction: column; gap: var(--spacing-1); }
+.td-field input[type="range"] { min-height: 48px; width: 100%; }
+.td-field input[type="color"] { min-height: 48px; min-width: 48px; }
+.td-field select { min-height: 48px; }
+.td-warn { margin: 0; padding-left: var(--spacing-4); }
+.td-editor .ui-secondary[aria-pressed="true"] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); }

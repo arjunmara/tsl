@@ -197,6 +197,8 @@ export const messages = {
   sponsor_not_found: "That Sponsor isn't in this Season any more. Reload the page.",
   ad_invalid: "That ad time isn't allowed. Show the ad for 1 to 60 seconds.",
   not_paid: 'The Overlay is part of the Paid tier.',
+  key_invalid: 'That key is not valid. Use 1 to 40 lower-case letters, numbers, hyphens or underscores.',
+  design_image_failed: "The background image didn't upload. Choose it again.",
   layout_invalid: "That layout couldn't be saved. Reload the page, then try again.",
   scene_invalid: "That scene isn't available. Pick another scene.",
   lineup_invalid: "The line-ups aren't valid. Check the Players and the kit colours.",

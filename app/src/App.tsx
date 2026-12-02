@@ -28,6 +28,8 @@ import { OverlaySettings } from './features/home/OverlaySettings'
 import { PayReturn } from './features/plans/PayReturn'
 import { PlanSettings } from './features/home/PlanSettings'
 import { LayoutEditor } from './features/layout/LayoutEditor'
+import { TemplateDesigns } from './features/templates/TemplateDesigns'
+import { TemplateEditor } from './features/templates/TemplateEditor'
 import { Console } from './features/console/Console'
 import { SaveStatusBar } from './features/save-status/SaveStatusBar'
 import { PrimaryButton } from './ui/Button'
@@ -104,6 +106,9 @@ export function App() {
           <Route path="/pay/return/:provider/:paymentId" element={<PayReturn />} />
           <Route element={<RequireSession />}>
             <Route path="/" element={<MyTournaments />} />
+            {/* The founder's Template editor: hidden, linked from nowhere (TB-2). */}
+            <Route path="/admin/templates" element={<TemplateDesigns />} />
+            <Route path="/admin/templates/:key" element={<TemplateEditor />} />
             <Route element={<RequireVerified />}>
               <Route path="/new" element={<NewTournament />} />
               <Route path="/t/:tournamentId/setup/:step" element={<SetupStep />} />

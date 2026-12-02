@@ -892,3 +892,9 @@ on conflict do nothing;
 ```
 
 The page that edits designs is TB-2; until then a design is saved by calling the command as a signed-in platform admin. `check.sh` covers the layout shape and ranges, admin create, update, conflict and invalid saves, a non-admin, an unverified account and anon refused, the designs list, and `template_design_for` for a member, a non-member, an undelivered request, an unknown key and another Tournament.
+
+## Apply 0064_template_editor.sql (TB-2)
+
+Apply after 0063, test first, then live. Paste the file into the SQL Editor as `postgres` and run it; running it again changes nothing. It adds `app.am_platform_admin()` (true for a signed-in platform admin; the app asks it so the hidden page `/admin/templates` shows "unavailable" to everyone else) and re-creates the storage helper `app.is_asset_member` so a platform admin may upload under `tournament-assets/platform/` (Template backgrounds, `platform/backgrounds/<uuid>.webp`). Tournament folders work exactly as before; an Organiser can't write under `platform/`. The bucket is public, so a background is public too: never upload anything private.
+
+Check: as the admin, `select app.am_platform_admin();` returns `true`. Then open `/admin/templates` (type the address; nothing links to it), create a design, add a background and save. `check.sh` covers admin true, Organiser false, anon refused, the admin writing `platform/` and nobody else, and the Tournament folder rules unchanged.
