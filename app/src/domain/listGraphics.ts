@@ -7,10 +7,11 @@ import type { Slot } from './draw'
 import type { StandingRow } from './standings'
 import type { Scorer } from './seasonAwards'
 import type { Team } from './teams'
+import { designOf, type TemplateDesign } from './templateDesign'
 
 // The list Graphics (Story 5.5): Official Draw, Fixtures, Results and tables in the Classic list Template. Made on the device from current data; nothing is stored.
 
-export type Brand = { paid: boolean; template: Template; tournament: string; logo: string | null; primary: string | null; secondary: string | null; venue: string; sponsors: { name: string; logo: string }[] }
+export type Brand = { paid: boolean; template: Template; design?: TemplateDesign | null; tournament: string; logo: string | null; primary: string | null; secondary: string | null; venue: string; sponsors: { name: string; logo: string }[] }
 export type MatchRow = { time: string; home: string; away: string; round: string; score: string | null; pens: string | null }
 export type ListBody =
   | { kind: 'draw'; groups: { title: string; teams: { code: string; name: string; kit: string | null }[] }[] }
@@ -27,8 +28,9 @@ export async function seasonBrand(tournamentId: string, seasonId: string): Promi
   const [t, s, v, paid] = await Promise.all([tournamentSetup(tournamentId), seasonSponsors(seasonId), supabase.schema('app').from('season').select('venue').eq('id', seasonId).maybeSingle(), seasonPaid(seasonId)])
   if ('code' in t) return t
   if (v.error || !t.tournament) return { code: 'unknown' }
+  const design = await designOf(t.tournament.delivered, tournamentId)
   return {
-    paid, template: t.tournament.template, tournament: t.tournament.name, logo: t.tournament.logoPath ? logoUrl(t.tournament.logoPath) : null, primary: t.tournament.brandPrimary, secondary: t.tournament.brandSecondary,
+    paid, template: t.tournament.template, design, tournament: t.tournament.name, logo: t.tournament.logoPath ? logoUrl(t.tournament.logoPath) : null, primary: t.tournament.brandPrimary, secondary: t.tournament.brandSecondary,
     venue: (v.data as { venue: string | null } | null)?.venue ?? '', sponsors: 'code' in s ? [] : s.sponsors.map((x) => ({ name: x.caption, logo: logoUrl(x.logo_path) })),
   }
 }

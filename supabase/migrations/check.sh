@@ -120,7 +120,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -4441,6 +4441,56 @@ ll() { as $A "select coalesce((select e->'last_lineup' from jsonb_array_elements
 [ "$(as $D8 "select coalesce(app.console_match('$W3')::text, 'none')")" = none ] || fail "0062: another Season's phone reads the console"
 out=$(as anon "select app.console_match('$W3')" 2>&1 || true)
 [[ $out == *"permission denied for function"* ]] || fail "0062: anon can execute console_match: $out"
+
+# --- 0063 (TB-1): platform admins save template designs; a delivered Tournament's member reads its design. TC is delivered 'sample' (above), TE has no request, A is the admin.
+blk='"x":5,"y":5,"w":40,"visible":true' txt='"x":5,"y":5,"w":40,"visible":true,"align":"center"'
+L="{\"version\":1,\"background\":{\"fill\":\"navy\",\"image\":true,\"dim\":40},\"blocks\":{\"logo\":{$blk},\"tournament\":{$txt},\"round\":{$txt},\"home\":{$blk},\"away\":{$blk},\"score\":{$txt},\"goals\":{$txt},\"when\":{$txt},\"sponsors\":{$blk}}}"
+lv() { q "select app.template_layout_valid('$1'::jsonb)"; }
+sd() { tc "$1" "save_template_design('$(cmd "$2")', '$3', '$4', '$5'::jsonb, $6, $7)"; }
+dv() { q "select coalesce((select version::text from app.template_design where key = '$1'), 'none')"; }
+dfor() { as "$1" "select coalesce(app.template_design_for('$2')::text, 'none')"; }
+# The shape: the valid layout passes; each of these is refused.
+bad=
+[ "$(lv "$L")" = t ] || fail "0063: the valid layout was refused"
+for edit in "{background,dim}|81" "{background,dim}|-1" "{background,fill}|\"red\"" "{background,image}|\"yes\"" "{version}|2" "{blocks,logo,w}|4" "{blocks,logo,w}|100" "{blocks,home,x}|-1" "{blocks,score,align}|\"top\"" "{blocks,sponsors,visible}|1"; do
+  [ "$(lv "$(q "select jsonb_set('$L'::jsonb, '${edit%%|*}', '${edit##*|}'::jsonb)")")" = f ] || bad="$bad $edit"
+done
+for drop in "{blocks,logo}" "{blocks,score,align}" "{background}" "{version}"; do [ "$(lv "$(q "select '$L'::jsonb #- '$drop'")")" = f ] || bad="$bad drop$drop"; done
+[ "$(lv "$(q "select '$L'::jsonb || '{\"extra\":1}'")")|$(lv "$(q "select jsonb_set('$L'::jsonb, '{blocks,logo,align}', '\"left\"')")")|$(lv '[]')|$(lv 'null')" = 'f|f|f|f' ] || bad="$bad extra"
+[ -z "$bad" ] || fail "0063: layouts accepted that should be refused:$bad"
+# Not an admin yet: refused, and nothing written.
+[ "$(sd $A 63001 tsl-bold 'TSL Bold' "$L" null 0)|$(dv tsl-bold)" = 'not_authorized|none' ] || fail "0063: a non-admin saved a design"
+q "insert into app.platform_admin (user_id) values ('$A')" >/dev/null
+# Create, save again, conflict, invalid.
+[ "$(sd $A 63002 tsl-bold 'TSL Bold' "$L" null 0)|$(dv tsl-bold)" = 'ok|1' ] || fail "0063: admin create"
+[ "$(as $A "select app.save_template_design('$(cmd 63002)', 'tsl-bold', 'TSL Bold', '$L'::jsonb, null, 0)->>'version'")" = 1 ] || fail "0063: a replay changed the answer"
+[ "$(sd $A 63003 tsl-bold 'TSL Bold' "$L" null 0)|$(dv tsl-bold)" = 'version_conflict|1' ] || fail "0063: create over an existing key"
+[ "$(sd $A 63004 tsl-bold 'TSL Bolder' "$L" "'$T1/bg.webp'" 1)|$(dv tsl-bold)|$(q "select name || ' ' || background_path from app.template_design where key = 'tsl-bold'")" = "ok|2|TSL Bolder $T1/bg.webp" ] || fail "0063: admin update"
+r=$(as $A "select app.save_template_design('$(cmd 63005)', 'tsl-bold', 'Stale', '$L'::jsonb, null, 1)")
+[ "$(q "select (r->>'code') || ' ' || (r#>>'{conflict,current_version}') || ' ' || (r#>>'{conflict,current,name}') || ' ' || (r#>>'{conflict,changed_by}') from (select '$r'::jsonb r) x")" = 'version_conflict 2 TSL Bolder a' ] || fail "0063: conflict envelope: $r"
+[ "$(sd $A 63006 nothing New "$L" null 3)|$(dv nothing)" = 'version_conflict|none' ] || fail "0063: expected version on a new key"
+[ "$(sd $A 63007 tsl-bold X "$(q "select jsonb_set('$L'::jsonb, '{background,dim}', '81')")" null 2)|$(sd $A 63008 'Bad Key' X "$L" null 0)|$(sd $A 63009 tsl-x '' "$L" null 0)|$(sd $A 63010 tsl-x "$(printf 'n%.0s' $(seq 61))" "$L" null 0)" = 'layout_invalid|key_invalid|name_invalid|name_invalid' ] || fail "0063: invalid design"
+[ "$(sd $A 63011 tsl-x X "$L" "'../x.webp'" 0)|$(sd $A 63012 tsl-x X "$L" "'/abs.webp'" 0)|$(sd $A 63013 tsl-x X "$L" "'a b.webp'" 0)|$(sd $A 63014 tsl-x X '[]' null 0)|$(dv tsl-bold)|$(dv tsl-x)" = 'layout_invalid|layout_invalid|layout_invalid|layout_invalid|2|none' ] || fail "0063: invalid design wrote"
+[ "$(q "select count(*) from app.activity_log where table_name = 'template_design' and actor = '$A' and tournament_id is null")" = 2 ] || fail "0063: saves not logged"
+# Others: refused, nothing for anon, the table and the admin list hidden from clients.
+[ "$(sd $B 63015 tsl-bold X "$L" null 2)|$(sd $U 63016 tsl-bold X "$L" null 2)|$(dv tsl-bold)" = 'not_authorized|email_not_verified|2' ] || fail "0063: a non-admin or an unverified account saved"
+for f in "save_template_design('$(cmd 63017)', 'tsl-bold', 'X', '$L'::jsonb, null, 2)" "template_designs()" "template_design_for('$TC')" "is_platform_admin()" "template_layout_valid('$L'::jsonb)"; do
+  out=$(as anon "select app.$f" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0063: anon can execute $f: $out"
+  out=$(as $A "select app.$f" 2>&1 || true)
+  case $f in is_platform_admin*|template_layout_valid*) [[ $out == *"permission denied for function"* ]] || fail "0063: a client can execute $f: $out";; esac
+done
+for t in platform_admin template_design; do out=$(as $A "select count(*) from app.$t" 2>&1 || true); [[ $out == *"permission denied for table"* ]] || fail "0063: a client reads $t: $out"; done
+[ "$(as $A "select jsonb_array_length(app.template_designs())")|$(as $A "select app.template_designs() -> 0 ->> 'key'")|$(as $B "select app.template_designs()")" = '1|tsl-bold|[]' ] || fail "0063: designs list"
+# template_design_for: the delivered key's design for a member; none for a non-member, an undelivered request, an unknown key or a Tournament with no request.
+[ "$(sd $A 63018 sample 'Sample' "$L" "'$T1/sample.webp'" 0)" = ok ] || fail "0063: sample design"
+[ "$(dfor $A $TC)" = "{\"layout\": $(q "select '$L'::jsonb"), \"background_path\": \"$T1/sample.webp\"}" ] || fail "0063: member read: $(dfor $A $TC)"
+[ "$(dfor $B $TC)|$(dfor $A $TE)|$(dfor $A $TD)" = 'none|none|none' ] || fail "0063: non-member, no request or other Tournament read a design"
+q "update app.custom_template set status = 'in_progress' where tournament_id = '$TC'" >/dev/null
+[ "$(dfor $A $TC)" = none ] || fail "0063: an undelivered request gave a design"
+q "update app.custom_template set status = 'delivered', template_key = 'nodesign' where tournament_id = '$TC'" >/dev/null
+[ "$(dfor $A $TC)" = none ] || fail "0063: a key with no design gave one"
+q "update app.custom_template set template_key = 'sample' where tournament_id = '$TC'" >/dev/null
+[ "$(dfor $A $TC | cut -c1-10)" = '{"layout":' ] || fail "0063: restored delivery lost its design"
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

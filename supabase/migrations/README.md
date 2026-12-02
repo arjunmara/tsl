@@ -878,3 +878,17 @@ Check: open a Match scored by one Organiser as another Organiser; the banner nam
 Apply after 0061, test first, then live. Paste the file into the SQL Editor as `postgres` and run it; running it again changes nothing. `app.console_match` keeps everything it returned and each Team object gains `last_lineup` (`starters`, `bench`, `kit_colour`, `match_label`): the Team's most recent confirmed line-up in another Match, else its previous Season's Team's (`returning_from`); `null` when there is none. `match_label` is that Match's round and the opponent's code, e.g. "QF · ISM". No new table, no personal fields, same callers and grants. The app's Pre-match shows "Use last line-up for {CODE}" with "From {match_label}" when it is there; deploy the app after applying (an older database simply shows no button).
 
 Check: open a Pre-match for a Team that has played before; "Use last line-up for ..." fills the same starters, bench and kit. `check.sh` covers no line-up (null), the latest of two, the Match's own line-up never used, a returning Team falling back to the previous Season, and another Season's phone and anon getting nothing.
+
+## Apply 0063_template_designs.sql (TB-1)
+
+Apply after 0062, test first, then live. Paste the file into the SQL Editor as `postgres` and run it; running it again changes nothing. A custom Template can now be a stored design instead of a hand-written file: `app.template_design` (key, name 1 to 60 characters, `layout` jsonb, `background_path`, `version`), changed only by `app.save_template_design(command_id, key, name, layout, background_path, expected_version)` (version 0 creates; a stale version answers the conflict envelope; `layout_invalid`, `key_invalid`, `name_invalid`). Only **platform admins** may save: `app.platform_admin (user_id)` has no client access, and `app.is_platform_admin()` reads it. `app.template_designs()` lists every design for a platform admin and `[]` for anyone else. `app.template_design_for(tournament_id)` gives a member of a Tournament whose request is delivered `{layout, background_path}` of the design with its `template_key`, else null; the app renders it where no file in the registry has that key (a registered file still wins). The layout shape is in the file's header and in `app/src/domain/templateDesign.ts`.
+
+Add yourself as a platform admin once per project (use the email you sign in with):
+
+```sql
+insert into app.platform_admin (user_id)
+select id from auth.users where email = '<your sign-in email>'
+on conflict do nothing;
+```
+
+The page that edits designs is TB-2; until then a design is saved by calling the command as a signed-in platform admin. `check.sh` covers the layout shape and ranges, admin create, update, conflict and invalid saves, a non-admin, an unverified account and anon refused, the designs list, and `template_design_for` for a member, a non-member, an undelivered request, an unknown key and another Tournament.

@@ -200,7 +200,7 @@ A delivered custom Template is a sixth choice, "Custom", in Settings → Graphic
 2. Add one line to the registry in `custom/index.ts`: `mykey: MyTemplate`.
 3. Deploy the app, then run `select app.deliver_custom_template('<tournament id>', 'mykey');` in the SQL Editor (see `supabase/migrations/README.md`).
 
-A key that is not in the registry renders as Classic, with Classic's mark rules. `Player.tsx` and `List.tsx` keep the Classic palette for a custom Template but print no mark. `sample` is for the checks and as a starting point.
+A key that is not in the registry renders from the Tournament's stored design when it has one (TB-1, migration 0063: `Designed` in `custom/Designed.tsx`, drawn from `app.template_design`'s layout, read once as `template_design_for` and carried as `design` on `ResultData` and `Brand`), else as Classic, with Classic's mark rules. A design changes layout and background only: fonts, Team colours and the contrast rules stay the system's, and over a background image every block sits on a solid panel so text keeps 4.5:1. The registry wins over a design with the same key. The layout type, its default and its client check are in `src/domain/templateDesign.ts`; the server checks the same shape. `Player.tsx` and `List.tsx` keep the Classic palette for a custom Template but print no mark. `sample` is for the checks and as a starting point.
 
 ## Payments (Story 8.3)
 

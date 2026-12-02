@@ -72,10 +72,10 @@ function consoleFor(id, long, kits) {
 
 const browser = await chromium.launch({ channel: 'chrome' })
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
-const READS = new Set(['console_match', 'server_now', 'standings', 'match_sides', 'season_top_scorers', 'takeover_requests', 'scoring_state', 'finish_check', 'season_paid'])
+const READS = new Set(['template_design_for', 'console_match', 'server_now', 'standings', 'match_sides', 'season_top_scorers', 'takeover_requests', 'scoring_state', 'finish_check', 'season_paid'])
 
 /** variant 'full': logo, brand colours, two Sponsors and a venue; 'plain': none of them. A Season in the started state. brand: { primary, secondary, kits } overrides the colours. */
-async function open({ variant = 'full', init = '', long = false, brand = null, list = null, template = 'classic', three = false, paid = false, delivered = null } = {}) {
+async function open({ variant = 'full', init = '', long = false, brand = null, list = null, template = 'classic', three = false, paid = false, delivered = null, design = null, failBg = false } = {}) {
   const mock = { writes: [], commands: [], signed: [], views: [] }
   let tplNow = template, tplVersion = 1
   const season = { id: S, number: 1, status: 'started', setup_step: 7, version: 3, description: '', rules: '', photo_consent: 'Photos may be posted.',
@@ -99,6 +99,7 @@ async function open({ variant = 'full', init = '', long = false, brand = null, l
       return json(route, b.paths.map((path) => ({ path, signedURL: `/object/sign/player-photos/${path}?token=t`, error: null })))
     }
     if (req.method() !== 'GET') mock.writes.push(`${req.method()} ${req.url()}`)
+    if (failBg && req.url().includes('bg.webp')) return route.abort()
     return route.fulfill({ status: 200, headers: cors, contentType: 'image/png', body: PIXEL })
   })
   await context.route(`${SUPA}/auth/v1/**`, (route) => route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : json(route, session()))
@@ -113,6 +114,7 @@ async function open({ variant = 'full', init = '', long = false, brand = null, l
       const later = { ...season, id: '22222222-0000-4000-8000-000000000010', number: 2, venue: 'Latest Venue' }
       return json(route, [{ id: T, name: long ? LONG : 'Gulmi Cup', brand_primary: brand?.primary ?? (variant === 'full' ? '#f6c453' : '#0a1a3f'), brand_secondary: brand?.secondary ?? '#f58220', logo_path: variant === 'full' ? `${T}/logo.webp` : null, version: tplVersion, template: tplNow, season: variant === 'full' ? [season, later] : [season] }])
     }
+    if (path === '/rest/v1/rpc/template_design_for') { mock.designReads = (mock.designReads ?? 0) + 1; return json(route, design) }
     if (path === '/rest/v1/custom_template') return json(route, delivered ? [{ status: 'delivered', template_key: delivered }] : [])
     if (path === '/rest/v1/season' && new URL(req.url()).searchParams.get('select') === 'fixtures_published_at') return json(route, [{ fixtures_published_at: list?.published ? '2033-11-01T00:00:00Z' : null }])
     if (path === '/rest/v1/draw_slot') return json(route, list?.slots ?? [])
@@ -1133,6 +1135,85 @@ try {
     assert.equal(await u.locator('.graphic-classic[data-template="custom"]').count(), 0, 'an unknown key rendered as custom')
     assert.ok(await u.locator('.graphic-classic[data-template="classic"]').count() > 0 && await u.locator('.graphic-made').count() > 0, 'an unknown key is not Classic with its mark')
     await u.context().close()
+  }
+
+  // TB-1, a custom Template stored as a design: drawn from its layout where no file has the key, no mark on any tier, the registry wins, a missing design is Classic.
+  {
+    const blk = (x, y, w, visible = true) => ({ x, y, w, visible })
+    const txt = (x, y, w, align = 'center', visible = true) => ({ ...blk(x, y, w, visible), align })
+    const layout = (fill, image, dim, over = {}) => ({ version: 1, background: { fill, image, dim }, blocks: {
+      logo: blk(45, 3, 10), tournament: txt(10, 12, 80), round: txt(8, 17, 84), home: blk(3, 27, 27), score: txt(30, 30, 40), away: blk(70, 27, 27),
+      goals: txt(8, 52, 84, 'left'), when: txt(8, 82, 84), sponsors: blk(8, 89, 84), ...over } })
+    const BG = `${T}/bg.webp`
+    const DES = '.graphic-classic[data-template="custom"]:has(.graphic-block-score)'
+    const probe = (p) => p.locator(DES).first().evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const at = (cls) => { const n = el.querySelector(cls); if (!n) return null; const b = n.getBoundingClientRect(); return [Math.round((b.left - r.left) / r.width * 100), Math.round((b.top - r.top) / r.height * 100), Math.round(b.width / r.width * 100)] }
+      return { w: el.offsetWidth, h: el.offsetHeight, home: at('.graphic-block-home'), score: at('.graphic-block-score'), goals: at('.graphic-block-goals'), when: !!el.querySelector('.graphic-block-when'),
+        sponsors: !!el.querySelector('.graphic-block-sponsors'), made: el.querySelectorAll('.graphic-made').length, bg: getComputedStyle(el).backgroundColor, img: !!el.querySelector(':scope > img'), text: el.textContent }
+    })
+    // Delivered 'tsl-bold' (no file in the registry): the Result Graphic is drawn from the layout, the blocks sit where the layout puts them, the hidden one is gone, no mark on either tier.
+    for (const paid of [false, true]) {
+      const { page: p, mock } = await open({ delivered: 'tsl-bold', template: 'custom', paid, design: { layout: layout('navy', false, 0, { when: txt(8, 82, 84, 'center', false) }), background_path: null } })
+      await ready(p, 5)
+      const f = await probe(p)
+      assert.deepEqual([f.w, f.h], [1080, 1350])
+      assert.deepEqual([f.home, f.score], [[3, 27, 27], [30, 30, 40]], `block places, paid=${paid}`)
+      assert.deepEqual([f.when, f.sponsors, f.made], [false, true, 0], `hidden block, sponsors or mark, paid=${paid}`)
+      assert.ok(!(await p.content()).includes('Made with') && !f.text.includes('Made with'), 'a mark on a designed Graphic')
+      assert.equal(f.bg, 'rgb(10, 26, 63)', 'navy fill')
+      assert.ok(mock.designReads >= 1, 'the design was not read')
+      const weak = (await audit(p, DES)).filter((l) => l.see || l.ratio < l.need)
+      assert.deepEqual(weak, [], `contrast on the navy fill: ${JSON.stringify(weak)}`)
+      const d = await download(p)
+      assert.deepEqual(pngSize(d.buf), [1080, 1350])
+      await p.context().close()
+    }
+    // A background image under 40% navy: every text block sits on a solid panel, so AA holds; an image that fails leaves the fill only.
+    {
+      const { page: p } = await open({ delivered: 'tsl-bold', template: 'custom', brand: COLOURS[1], design: { layout: layout('primary', true, 40), background_path: BG } })
+      await ready(p, 5)
+      const f = await probe(p)
+      assert.equal(f.img, true, 'no background image')
+      const bad = (await audit(p, DES)).filter((l) => l.see || l.ratio < l.need)
+      assert.deepEqual(bad, [], `contrast over the image: ${JSON.stringify(bad)}`)
+      assert.ok(await p.locator('.graphic-block-goals').first().evaluate((n) => getComputedStyle(n).backgroundColor !== 'rgba(0, 0, 0, 0)'), 'the goals sit on no panel')
+      await p.context().close()
+      const { page: q } = await open({ delivered: 'tsl-bold', template: 'custom', design: { layout: layout('primary', true, 40), background_path: BG },
+        failBg: true })
+      await ready(q, 5)
+      await q.waitForFunction((sel) => document.querySelector(sel) && !document.querySelector(`${sel} > img`), DES)
+      const g = await probe(q)
+      assert.deepEqual([g.img, g.bg === 'rgb(246, 196, 83)'], [false, true], 'a failed image is not the fill alone')
+      await q.context().close()
+    }
+    // The registry wins over a design with the same key; with neither file nor design the Template is Classic with its mark.
+    {
+      const { page: p } = await open({ delivered: 'sample', template: 'custom', design: { layout: layout('navy', false, 0), background_path: null } })
+      await ready(p, 5)
+      assert.equal(await p.locator('.graphic-block-home').count(), 0, 'the design replaced the hand-written file')
+      assert.ok(await p.locator('.graphic-classic[data-template="custom"]').count() > 0)
+      await p.context().close()
+      const { page: u } = await open({ delivered: 'tsl-bold', template: 'custom', design: null })
+      await ready(u, 5)
+      assert.ok(await u.locator('.graphic-classic[data-template="classic"]').count() > 0 && await u.locator('.graphic-made').count() > 0, 'a missing design is not Classic')
+      await u.context().close()
+      // A layout the server should never send is dropped, so the Template is Classic.
+      const { page: w } = await open({ delivered: 'tsl-bold', template: 'custom', design: { layout: layout('red', false, 0), background_path: null } })
+      await ready(w, 5)
+      assert.equal(await w.locator('.graphic-block-home').count(), 0, 'an invalid layout was drawn')
+      await w.context().close()
+    }
+    // The Template picker lists the designed Template as a sixth choice, drawn from the layout.
+    {
+      const { page: p } = await open({ delivered: 'tsl-bold', design: { layout: layout('navy', false, 0), background_path: null } })
+      await p.goto(`${base}/t/${T}/settings/graphics`)
+      await p.waitForFunction(() => document.querySelectorAll('.picker-slide').length === 6)
+      const slide = p.locator('.picker-slide').nth(5)
+      await slide.locator('.graphic-block-home').waitFor()
+      assert.equal(await slide.locator('.graphic-made').count(), 0, 'a mark on the designed preview')
+      await p.context().close()
+    }
   }
 
   // Venue: set in Settings → Dates, editable after the Season starts (the dates lock), refused past 80 characters, cleared when blanked.

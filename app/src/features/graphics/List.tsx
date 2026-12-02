@@ -110,7 +110,7 @@ export const List = forwardRef<HTMLDivElement, { data: ListData }>(function List
           ))}
         </div>
       )}
-      <MadeWith paid={data.paid} template={data.template} />
+      <MadeWith paid={data.paid} template={data.template} design={data.design} />
     </div>
   )
 })

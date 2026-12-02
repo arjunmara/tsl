@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Side } from '../../domain/graphics'
 import { customComponent } from './custom'
 import { platformName } from '../../domain/env'
+import type { TemplateDesign } from '../../domain/templateDesign'
 
 /** The goals area of a result Graphic: as many goal rows as fit, then "+N more" (the caption keeps them all). Classic does the same inline. */
 export function useGoalFit(most: number, deps: unknown[]) {
@@ -33,7 +34,8 @@ export function leader(d: { home: Side; away: Side; pens: { home: number; away: 
   return diff > 0 ? 'home' : diff < 0 ? 'away' : null
 }
 
-/** The "Made with" mark: the Free tier shows it, the Paid tier prints nothing, and a registered custom Template never has it. The one place that decides it. */
-export function MadeWith({ paid, template }: { paid: boolean; template?: string }) {
-  return paid || (template && customComponent(template)) ? null : <p className="graphic-made">Made with {platformName}</p>
+/** The "Made with" mark: the Free tier shows it, the Paid tier prints nothing, and a custom Template (a registered file or a stored design) never has it. The one place that decides it. */
+export function MadeWith({ paid, template, design }: { paid: boolean; template?: string; design?: TemplateDesign | null }) {
+  // A delivered custom Template is a paid product: no mark even when its design can't be read this time (it then draws as Classic).
+  return paid || (template && (template.startsWith('custom:') || customComponent(template, design))) ? null : <p className="graphic-made">Made with {platformName}</p>
 }

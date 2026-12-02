@@ -139,7 +139,7 @@ function Picker({ tournamentId, t, chosen, onChoose }: { tournamentId: string; t
     }
   }, [tournamentId, season.id, finished])
 
-  const all: Template[] = [...TEMPLATES, ...(t.delivered && customComponent(customValue(t.delivered)) ? [customValue(t.delivered)] : [])]
+  const all: Template[] = [...TEMPLATES, ...(t.delivered && customComponent(customValue(t.delivered), brand?.design) ? [customValue(t.delivered)] : [])]
   const queuedWire = entries.filter((e) => e.name === 'set_template' && e.args.tournament_id === tournamentId).at(-1)?.args.template as string | undefined
   const queued = queuedWire === 'custom' && t.delivered ? customValue(t.delivered) : (queuedWire as Template | undefined)
   const inUse: Template = queued ?? chosen ?? t.template
