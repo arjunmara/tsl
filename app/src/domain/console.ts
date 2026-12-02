@@ -63,17 +63,20 @@ export async function readConsole(matchId: string): Promise<Console | 'none' | {
     if (error) return { code: status === 0 || !navigator.onLine ? 'offline' : 'unknown' }
     if (!data) return 'none'
     const r = data as Row
+    const rules = { starters: r.rules.starters, maxBench: r.rules.max_bench, periods: r.rules.periods, extraTimePeriods: r.rules.extra_time_periods,
+        periodMinutes: r.rules.period_minutes ?? 20, extraTimeMinutes: r.rules.extra_time_minutes ?? 5,
+        periodLengths: r.rules.period_lengths ?? Array(r.rules.periods).fill(r.rules.period_minutes ?? 20), clockFormat: r.rules.clock === 'running' ? 'running' as const : 'stopped' as const,
+        foulWarning: r.rules.foul_warning ?? null, timeoutsPerPeriod: r.rules.timeouts_per_period ?? null, limitedSubs: r.rules.substitutions === 'limited',
+        maxSubs: r.rules.max_substitutions ?? null, powerPlayMinutes: r.rules.power_play_minutes ?? null }
+    // A clock started before 0060 has no stored limit: it takes the period's length from the Format, so it still runs out.
+    const limitMs = r.clock.limit_ms ?? (r.clock.period > 0 && !r.clock.interval ? periodLength(rules, r.clock.period) * 60000 : null)
     return {
       match: { id: r.match.id, seasonId: r.match.season_id, tournamentId: r.match.tournament_id, stage: r.match.stage, round: r.match.round, label: r.match.label,
         kickOff: r.match.kick_off, status: r.match.status, seasonStatus: r.match.season_status, version: r.match.version,
         homeId: r.match.home_team_id ?? null, awayId: r.match.away_team_id ?? null, homePens: r.match.home_pens ?? null, awayPens: r.match.away_pens ?? null, momId: r.match.mom_player_id ?? null, fairId: r.match.fair_player_id ?? null },
-      rules: { starters: r.rules.starters, maxBench: r.rules.max_bench, periods: r.rules.periods, extraTimePeriods: r.rules.extra_time_periods,
-        periodMinutes: r.rules.period_minutes ?? 20, extraTimeMinutes: r.rules.extra_time_minutes ?? 5,
-        periodLengths: r.rules.period_lengths ?? Array(r.rules.periods).fill(r.rules.period_minutes ?? 20), clockFormat: r.rules.clock === 'running' ? 'running' : 'stopped',
-        foulWarning: r.rules.foul_warning ?? null, timeoutsPerPeriod: r.rules.timeouts_per_period ?? null, limitedSubs: r.rules.substitutions === 'limited',
-        maxSubs: r.rules.max_substitutions ?? null, powerPlayMinutes: r.rules.power_play_minutes ?? null },
+      rules,
       clock: { running: r.clock.running, anchorAt: r.clock.anchor_at, elapsedMs: r.clock.elapsed_ms, period: r.clock.period, interval: r.clock.interval,
-        limitMs: r.clock.limit_ms ?? null, added: !!r.clock.added },
+        limitMs, added: !!r.clock.added },
       score: r.score,
       events: r.events.map((e) => ({ id: e.id, kind: e.kind, period: e.period, minute: e.minute, enteredAt: e.entered_at, home: e.home, away: e.away,
         teamId: e.team_id, playerId: e.player_id, assistId: e.assist_id, ownGoal: e.own_goal, version: e.version,

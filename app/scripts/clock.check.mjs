@@ -331,6 +331,15 @@ try {
   assert.equal(await button(edge.page, 'Pause clock').count(), 0)
   assert.equal(await button(edge.page, 'Add time').count(), 0, 'Add time in a stopped-clock Format')
   await edge.context.close()
+
+  // A clock started before 0060 (no limit_ms) takes its limit from the Format: 25 minutes into a 20-minute half reads 20:00, Time up.
+  const old = await ctx()
+  matches[3].clock = { running: true, anchor_at: new Date(Date.now() - 25 * 60000).toISOString(), elapsed_ms: 0, period: 1, interval: false }
+  await old.page.goto(`${base}/t/${T}/score/${mid(4)}`)
+  await text(old.page, 'Group C · RTM v RE8').waitFor()
+  await old.page.getByTestId('time-up').waitFor()
+  assert.equal(await clockText(old.page), '20:00')
+  await old.context.close()
   console.log('ok')
 } finally {
   await browser.close()
