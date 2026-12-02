@@ -120,7 +120,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -4177,7 +4177,7 @@ out=$(q "delete from app.entitlement where season_id = '$SC2'" 2>&1 || true); [[
 # Any Season status: a finished Season buys one for its Tournament but not a Paid tier.
 [ "$(spc $A 57010 $SD esewa $CP5 "'Green'")|$(sp $A 57011 $SD paid_season esewa $CP5)" = 'ok|season_finished' ] || fail "custom template: finished Season"
 # Only the payment-confirmed path writes the request.
-[ "$(q "select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'app'::regnamespace and prosrc ~* '(insert into|update|delete from) +app\\.custom_template'")" = deliver_custom_template,payment_confirmed ] \
+[ "$(q "select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'app'::regnamespace and prosrc ~* '(insert into|update|delete from) +app\\.custom_template'")" = deliver_custom_template,deliver_template_design,payment_confirmed ] \
   || fail "custom template: another function writes the request"
 
 # --- Delivered custom Template (Story 8.8, 0058). TC has the entitlement and an in-progress request (above); TD has none; TE is a third Tournament (A organises, no request).
@@ -4504,6 +4504,27 @@ obj $A tournament-assets "$TC/logo-64.webp" >/dev/null || fail "0064: member can
 ! obj $B tournament-assets "$TC/logo-64b.webp" >/dev/null 2>&1 || fail "0064: non-member wrote into the folder"
 [ "$(as $B "select count(*) from storage.objects where name like 'platform/%'")|$(as $A "select count(*) from storage.objects where name like 'platform/%'")" = '0|1' ] || fail "0064: platform/ select scope"
 q "delete from storage.objects where name in ('platform/backgrounds/bg-64.webp', '$TC/logo-64.webp')" >/dev/null
+
+# --- 0065 (TB-3): an admin reads every request and delivers a saved design. TC is delivered 'sample'; TE has no request; B is an Organiser (not an admin); U is unverified.
+dd() { tc "$1" "deliver_template_design('$(cmd "$2")', '$3', '$4')"; }
+ck() { q "select status || ' ' || coalesce(template_key, '-') || ' ' || (delivered_at is not null)::text from app.custom_template where tournament_id = '$TC'"; }
+d0=$(q "select delivered_at from app.custom_template where tournament_id = '$TC'")
+[ "$(as $A "select jsonb_array_length(app.template_requests())")|$(as $A "select app.template_requests() -> 0 ->> 'tournament_id'")|$(as $B "select app.template_requests()")" = "$(q "select count(*) from app.custom_template")|$TC|[]" ] || fail "0065: request list"
+[ "$(as $A "select (app.template_requests() -> 0) ?& array['tournament_name','brief','status','template_key','requested_at','delivered_at']")|$(as $A "select (select count(*) from jsonb_object_keys(app.template_requests() -> 0))")" = 't|7' ] || fail "0065: request fields"
+out=$(as anon "select app.template_requests()" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0065: anon can execute template_requests: $out"
+# Deliver, re-deliver (key replaced, date kept), and the refusals that write nothing.
+[ "$(dd $A 65001 $TC tsl-bold)|$(ck)|$(q "select delivered_at = '$d0' from app.custom_template where tournament_id = '$TC'")" = 'ok|delivered tsl-bold true|t' ] || fail "0065: deliver"
+[ "$(q "select count(*) from app.activity_log where tournament_id = '$TC' and table_name = 'custom_template' and reason = 'Custom template delivered' and actor = '$A'")" -ge 1 ] || fail "0065: not logged with its reason"
+[ "$(as $A "select app.deliver_template_design('$(cmd 65001)', '$TC', 'tsl-bold')->>'code' is null")" = t ] || fail "0065: replay"
+[ "$(dd $A 65002 $TC sample)|$(ck)" = 'ok|delivered sample true' ] || fail "0065: re-deliver"
+[ "$(dd $A 65003 $TC nothing)|$(dd $A 65004 $TC 'Bad Key')|$(dd $A 65005 $TE sample)|$(dd $A 65006 a0580000-0000-4000-8000-0000000000ff sample)|$(ck)" = 'design_missing|design_missing|not_entitled|not_entitled|delivered sample true' ] || fail "0065: refusals"
+[ "$(dd $B 65007 $TC tsl-bold)|$(dd $U 65008 $TC tsl-bold)|$(ck)" = 'not_authorized|email_not_verified|delivered sample true' ] || fail "0065: a non-admin delivered"
+out=$(as anon "select app.deliver_template_design('$(cmd 65009)', '$TC', 'sample')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0065: anon can execute deliver_template_design: $out"
+[ "$(q "select count(*) from app.custom_template where tournament_id = '$TE'")" = 0 ] || fail "0065: a request was invented"
+# After delivery the Organiser reads the design and may choose it.
+[ "$(dd $A 65010 $TC tsl-bold)|$(as $A "select app.template_design_for('$TC') -> 'layout' -> 'version'")|$(q "select template_key from app.custom_template where tournament_id = '$TC'")" = 'ok|1|tsl-bold' ] || fail "0065: the Organiser does not read the delivered design"
+[ "$(tpl $A 65011 $TC $(tv $TC) custom)" = ok ] || fail "0065: set_template custom after delivery"
+dd $A 65012 $TC sample >/dev/null
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

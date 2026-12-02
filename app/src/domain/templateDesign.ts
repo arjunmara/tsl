@@ -108,6 +108,21 @@ export async function storedDesigns(): Promise<StoredDesign[] | 'offline'> {
   }
 }
 
+export type TemplateRequest = { tournamentId: string; tournamentName: string; brief: string; delivered: boolean; templateKey: string | null; requestedAt: string; deliveredAt: string | null }
+
+/** Every custom Template request (a platform admin's read; the server gives anyone else []), newest first; 'offline' when it couldn't be read. */
+export async function templateRequests(): Promise<TemplateRequest[] | 'offline'> {
+  try {
+    const { data, error } = await supabase.schema('app').rpc('template_requests')
+    if (error || !Array.isArray(data)) return 'offline'
+    return (data as Record<string, unknown>[]).flatMap((r) => typeof r.tournament_id === 'string' && typeof r.requested_at === 'string'
+      ? [{ tournamentId: r.tournament_id, tournamentName: String(r.tournament_name ?? ''), brief: String(r.brief ?? ''), delivered: r.status === 'delivered',
+        templateKey: typeof r.template_key === 'string' ? r.template_key : null, requestedAt: r.requested_at, deliveredAt: typeof r.delivered_at === 'string' ? r.delivered_at : null }] : [])
+  } catch {
+    return 'offline'
+  }
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const r2 = (v: number) => Math.round(v * 100) / 100
 /** A block put back fully inside the canvas: its width 5 to 100, x + w at most 100, and its bottom (y + h, h = its rendered height in % of the canvas) at most 100. */

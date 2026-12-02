@@ -1,9 +1,96 @@
 import { useEffect, useId, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { amPlatformAdmin, KEY_RULE, storedDesigns, validKey, type StoredDesign } from '../../domain/templateDesign'
+import { forgetRefused, send } from '../../domain/commands'
+import { formatDate, inZone } from '../../domain/format'
+import { messageFor } from '../../domain/messages'
+import { amPlatformAdmin, KEY_RULE, storedDesigns, templateRequests, validKey, type StoredDesign, type TemplateRequest } from '../../domain/templateDesign'
 import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
+import { ConfirmSheet } from '../../ui/ConfirmSheet'
 import { Unavailable } from '../setup/Setup'
 import './templates.css'
+
+export function useOnline() {
+  const [on, setOn] = useState(navigator.onLine)
+  useEffect(() => {
+    const up = () => setOn(true)
+    const down = () => setOn(false)
+    window.addEventListener('online', up)
+    window.addEventListener('offline', down)
+    return () => (window.removeEventListener('online', up), window.removeEventListener('offline', down))
+  }, [])
+  return on
+}
+
+const day = (ts: string) => formatDate(inZone(ts).date)
+
+/** The custom Template requests: the brief, its state in words, and a design picker with one confirmed delivery. */
+function Requests({ designs }: { designs: StoredDesign[] }) {
+  const online = useOnline()
+  const [rows, setRows] = useState<TemplateRequest[] | 'offline' | null>(null)
+  const [pick, setPick] = useState<Record<string, string>>({})
+  const [asking, setAsking] = useState<{ r: TemplateRequest; d: StoredDesign } | null>(null)
+  const [outcome, setOutcome] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let live = true
+    void templateRequests().then((x) => live && setRows(x))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  async function deliver(r: TemplateRequest, d: StoredDesign) {
+    setBusy(true)
+    const res = await send('deliver_template_design', { tournament_id: r.tournamentId, key: d.key }, { scope: 'global' })
+    if (!res.ok && res.commandId) void forgetRefused(res.commandId)
+    setOutcome((o) => ({ ...o, [r.tournamentId]: res.ok ? `Delivered ${d.name} to ${r.tournamentName}.`
+      : res.code === 'queued' ? 'Waiting for a signal: the delivery goes out when it returns.' : messageFor(res.code) }))
+    // A failed re-read keeps the list as it was (the delivery itself went through).
+    if (res.ok) { const next = await templateRequests(); if (next !== 'offline') setRows(next) }
+    setBusy(false)
+  }
+
+  return (
+    <section className="card" aria-label="Requests">
+      <h2 className="body-strong">Requests</h2>
+      {rows === null ? <p role="status" className="body">Loading the requests.</p>
+        : rows === 'offline' ? <p role="alert" className="body">The requests couldn't be loaded. Reload the page.</p>
+        : rows.length === 0 ? <p className="body">No custom Template requests yet.</p> : (
+          <ul className="td-list">
+            {rows.map((r) => {
+              const chosen = designs.find((d) => d.key === (pick[r.tournamentId] ?? ''))
+              const id = `pick-${r.tournamentId}`
+              return (
+                <li key={r.tournamentId} className="td-field">
+                  <span className="body-strong">{r.tournamentName}</span>
+                  <p className="body">{r.brief}</p>
+                  <p className="meta">{r.delivered && r.templateKey && r.deliveredAt ? `Delivered ${r.templateKey} on ${day(r.deliveredAt)}` : `Waiting since ${day(r.requestedAt)}`}</p>
+                  {designs.length === 0 && <p className="meta">Save a design below, then deliver it here.</p>}
+                  {designs.length > 0 && (
+                    <>
+                      <label htmlFor={id} className="body-strong">Design for {r.tournamentName}</label>
+                      <select id={id} className="ui-input" value={pick[r.tournamentId] ?? ''} onChange={(e) => (setPick((p) => ({ ...p, [r.tournamentId]: e.target.value })), setOutcome((o) => ({ ...o, [r.tournamentId]: '' })))}>
+                        <option value="">Choose a design</option>
+                        {designs.map((d) => <option key={d.key} value={d.key}>{d.name}</option>)}
+                      </select>
+                      {chosen && online && !busy ? <PrimaryButton label={`Deliver ${chosen.name} to ${r.tournamentName}`} onClick={() => setAsking({ r, d: chosen })} />
+                        : <PrimaryButton label={chosen ? `Deliver ${chosen.name} to ${r.tournamentName}` : `Deliver a design to ${r.tournamentName}`} disabled
+                          disabledReason={!online ? 'Delivering needs a signal.' : busy ? 'Delivering now.' : 'Choose a design first.'} />}
+                    </>
+                  )}
+                  {outcome[r.tournamentId] && <p role="status" className="body">{outcome[r.tournamentId]}</p>}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      <ConfirmSheet open={asking !== null} title={asking ? `Deliver ${asking.d.name} to ${asking.r.tournamentName}` : ''}
+        before={asking ? (asking.r.templateKey ? `Delivered ${asking.r.templateKey}` : 'Waiting for a design') : ''} after={asking ? asking.d.name : ''}
+        note={asking ? `${asking.r.tournamentName} will see ${asking.d.name} as its sixth Template. This is logged.` : undefined}
+        actionLabel={asking ? `Deliver ${asking.d.name}` : ''} onConfirm={() => { if (asking && !busy) { const a = asking; setAsking(null); void deliver(a.r, a.d) } }} onClose={() => setAsking(null)} />
+    </section>
+  )
+}
 
 /** Every stored design when the signed-in user is a platform admin; 'unavailable' for anyone else or when it couldn't be read; null while loading. */
 export function useDesigns(): StoredDesign[] | 'unavailable' | null {
@@ -52,6 +139,7 @@ export function TemplateDesigns() {
         <h1 className="title home-title">Template designs</h1>
       </header>
       {notice && <p role="status" className="body">{notice}</p>}
+      <Requests designs={designs} />
       <section className="card" aria-label="Designs">
         <h2 className="body-strong">Designs</h2>
         {designs.length === 0 ? <p className="body">No designs yet.</p> : (

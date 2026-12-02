@@ -16,7 +16,7 @@ import { ConfirmSheet } from '../../ui/ConfirmSheet'
 import { Problem } from '../auth/Screen'
 import { Designed } from '../graphics/custom/Designed'
 import { Unavailable } from '../setup/Setup'
-import { useDesigns } from './TemplateDesigns'
+import { useDesigns, useOnline } from './TemplateDesigns'
 import '../graphics/graphics.css'
 import './templates.css'
 
@@ -41,18 +41,6 @@ function sampleData(primary: string, secondary: string): ResultData {
     home: side('RTM', 'Red Tigers', token('--live'), 3, [g('12'), g('31'), g('45+2')]), away: side('BLE', 'Blue Eagles', token('--surface-dark'), 1, [g('58')]),
     sponsors: [{ name: 'Sample Sponsor', logo: swatch(primary) }, { name: 'Another Sponsor', logo: swatch(token('--live')) }],
   }
-}
-
-function useOnline() {
-  const [on, setOn] = useState(navigator.onLine)
-  useEffect(() => {
-    const up = () => setOn(true)
-    const down = () => setOn(false)
-    window.addEventListener('online', up)
-    window.addEventListener('offline', down)
-    return () => (window.removeEventListener('online', up), window.removeEventListener('offline', down))
-  }, [])
-  return on
 }
 
 /** /admin/templates/:key: edit one design (or start a new one: the list passes its name in the router state). */

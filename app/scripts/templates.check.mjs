@@ -41,8 +41,8 @@ const browser = await chromium.launch({ channel: 'chrome' })
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 
 /** mock.designs: the stored designs; mock.answers.save_template_design: answers to give first; mock.calls: every command body; mock.uploads: Storage uploads. */
-async function fresh({ admin = true, designs = [], viewport = { width: 1100, height: 1000 } } = {}) {
-  const mock = { admin, designs: [...designs], answers: {}, calls: [], uploads: [], storage: [], down: false }
+async function fresh({ admin = true, designs = [], requests = [], viewport = { width: 1100, height: 1000 } } = {}) {
+  const mock = { admin, designs: [...designs], requests: requests.map((r) => ({ ...r })), answers: {}, calls: [], uploads: [], storage: [], down: false }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
   const json = (route, data) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) })
@@ -67,6 +67,7 @@ async function fresh({ admin = true, designs = [], viewport = { width: 1100, hei
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
     if (path === '/rest/v1/rpc/am_platform_admin') return json(route, mock.admin)
     if (path === '/rest/v1/rpc/template_designs') return json(route, mock.admin ? mock.designs : [])
+    if (path === '/rest/v1/rpc/template_requests') return json(route, mock.admin ? mock.requests : [])
     if (!req.postData()) return json(route, [])
     const a = JSON.parse(req.postData())
     const cmd = path.replace('/rest/v1/rpc/', '')
@@ -80,6 +81,12 @@ async function fresh({ admin = true, designs = [], viewport = { width: 1100, hei
       if (i < 0) mock.designs.push(row)
       else mock.designs[i] = row
       return json(route, { ok: true, code: null, message: 'Design saved.', version })
+    }
+    if (cmd === 'deliver_template_design') {
+      const r = mock.requests.find((x) => x.tournament_id === a.tournament_id)
+      if (!r) return json(route, { ok: false, code: 'not_entitled', message: 'x' })
+      Object.assign(r, { status: 'delivered', template_key: a.key, delivered_at: r.delivered_at ?? '2026-12-03T05:00:00Z' })
+      return json(route, { ok: true, code: null, message: 'Design delivered.' })
     }
     return json(route, { ok: true, code: null, message: 'Done.' })
   })
@@ -399,6 +406,83 @@ try {
     await button(page, 'Save design').waitFor()
     await button(page, 'Back to the designs').click()
     await page.waitForURL((u) => u.pathname === '/admin/templates')
+    await context.close()
+  }
+
+  // --- TB-3: Requests above the designs: brief, state in words, pick, confirm, deliver; re-deliver keeps the date; refusals in words; empty; offline; 200% text.
+  {
+    const req = (id, name, extra = {}) => ({ tournament_id: id, tournament_name: name, brief: `Brief for ${name}`, status: 'in_progress', template_key: null, requested_at: '2026-12-01T05:00:00Z', delivered_at: null, ...extra })
+    const R1 = '00000000-0000-4000-8000-0000000000a1', R2 = '00000000-0000-4000-8000-0000000000a2'
+    const { context, mock, page } = await fresh({ designs: [design(), design({ key: 'other', name: 'Other' })],
+      requests: [req(R1, 'Gulmi Cup'), req(R2, 'Palpa Cup', { status: 'delivered', template_key: 'other', delivered_at: '2026-11-20T05:00:00Z', requested_at: '2026-11-10T05:00:00Z' })] })
+    await page.goto(`${base}/admin/templates`)
+    await page.getByText('Brief for Gulmi Cup', { exact: true }).waitFor()
+    const text = await page.locator('main').innerText()
+    assert.ok(text.indexOf('Gulmi Cup') < text.indexOf('Palpa Cup') && text.indexOf('Requests') < text.indexOf('Designs'), 'newest first, Requests above the designs')
+    assert.match(text, /Waiting since \w+ · \w+ \d+, \d+ BS \(1 Dec 2026\)/)
+    assert.match(text, /Delivered other on \w+ · \w+ \d+, \d+ BS \(20 Nov 2026\)/)
+    assert.equal(await button(page, 'Deliver a design to Gulmi Cup').isDisabled(), true)
+    await page.getByLabel('Design for Gulmi Cup').selectOption('tsl-bold')
+    await button(page, 'Deliver TSL Bold to Gulmi Cup').click()
+    await page.getByText('Gulmi Cup will see TSL Bold as its sixth Template. This is logged.').waitFor()
+    assert.equal(calls(mock, 'deliver_template_design').length, 0, 'nothing sent before the confirmation')
+    await button(page, 'Cancel').click()
+    assert.equal(calls(mock, 'deliver_template_design').length, 0)
+    await button(page, 'Deliver TSL Bold to Gulmi Cup').click()
+    await button(page, 'Deliver TSL Bold').click()
+    await page.getByText('Delivered tsl-bold on', { exact: false }).waitFor()
+    const sent = calls(mock, 'deliver_template_design')
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].tournament_id, R1)
+    assert.equal(sent[0].key, 'tsl-bold')
+    assert.equal(mock.requests[0].delivered_at, '2026-12-03T05:00:00Z')
+    // Re-deliver another design: the key is replaced, the first date kept.
+    await page.getByLabel('Design for Gulmi Cup').selectOption('other')
+    await button(page, 'Deliver Other to Gulmi Cup').click()
+    await button(page, 'Deliver Other').click()
+    await until(page, async () => mock.requests[0].template_key === 'other', 'second delivery')
+    await page.getByText('Delivered Other to Gulmi Cup.').waitFor()
+    assert.equal(mock.requests[0].template_key, 'other')
+    assert.equal(mock.requests[0].delivered_at, '2026-12-03T05:00:00Z')
+    // A design deleted meanwhile: nothing changes, said in words.
+    mock.answers.deliver_template_design = [{ ok: false, code: 'design_missing', message: 'x' }]
+    await page.getByLabel('Design for Palpa Cup').selectOption('tsl-bold')
+    await button(page, 'Deliver TSL Bold to Palpa Cup').click()
+    await button(page, 'Deliver TSL Bold').click()
+    await page.getByText('That design no longer exists. Reload the page, then choose another design.').waitFor()
+    assert.equal(mock.requests[1].template_key, 'other')
+    // Offline: Deliver is disabled with its reason.
+    await context.setOffline(true)
+    await page.getByText('Delivering needs a signal.').first().waitFor()
+    assert.equal(await button(page, 'Deliver TSL Bold to Palpa Cup').isDisabled(), true)
+    await context.setOffline(false)
+    await context.close()
+  }
+  {
+    const { context, page } = await fresh({ designs: [design()], requests: [], viewport: { width: 360, height: 800 } })
+    await page.goto(`${base}/admin/templates`)
+    await page.getByText('No custom Template requests yet.', { exact: true }).waitFor()
+    await context.close()
+  }
+  {
+    const R1 = '00000000-0000-4000-8000-0000000000a1'
+    const { context, page } = await fresh({ designs: [design()], viewport: { width: 360, height: 800 },
+      requests: [{ tournament_id: R1, tournament_name: 'Gulmi Cup', brief: 'A long brief '.repeat(20), status: 'in_progress', template_key: null, requested_at: '2026-12-01T05:00:00Z', delivered_at: null }] })
+    await page.goto(`${base}/admin/templates`)
+    await page.getByLabel('Design for Gulmi Cup').selectOption('tsl-bold')
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+    const bad = await page.evaluate(() => {
+      const w = document.documentElement.clientWidth
+      const out = document.documentElement.scrollWidth > w ? ['page scrolls sideways'] : []
+      for (const b of document.querySelectorAll('main button, main select')) {
+        const r = b.getBoundingClientRect()
+        if (!r.height) continue // the closed Confirm sheet
+        if (r.left < 0 || r.right > w) out.push(`"${b.textContent.trim().slice(0, 30)}" spans ${r.left}-${r.right}px`)
+        if (r.height < 47.5) out.push(`"${b.textContent.trim().slice(0, 30)}" is ${r.height}px tall`)
+      }
+      return out
+    })
+    assert.deepEqual(bad, [], 'Requests at 200% text, 360px wide')
     await context.close()
   }
 

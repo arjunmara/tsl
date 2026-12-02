@@ -79,6 +79,7 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   show_ad: () => 'Show a Sponsor ad on the stream',
   set_scene: () => 'Change the Overlay scene',
   save_template_design: (a) => `Save the design ‘${String(a.name ?? '')}’`,
+  deliver_template_design: (a) => `Deliver the design ‘${String(a.key ?? '')}’ to a tournament`,
   save_layout: (a) => (a.layout == null ? 'Reset the Overlay layout to the default' : 'Save the Overlay layout'),
   set_awards: () => 'Change the Awards',
   set_season_award: (a) => `Change the ${a.award === 'best_goalkeeper' ? 'Best Goalkeeper' : 'Player of the Tournament'}`,
