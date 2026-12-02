@@ -126,13 +126,18 @@ try {
   await op.goto(`${base}/t/${T}`)
   await op.getByRole('tab', { name: 'Matches' }).click()
   await op.locator('.match-card').first().waitFor()
+  // One Primary on the tab: the Next up card, which shows the live Match first.
+  // Two ways in (Next up, and the next scheduled Match as a Secondary while one is live), one Primary.
   assert.equal(await button(op, 'Score this match').count(), 2)
-  assert.equal(await op.locator('li', { hasText: /RTM\s*v\s*RE8/  }).getByRole('button', { name: 'Score this match' }).count(), 1)
+  assert.equal(await op.locator('.ui-secondary', { hasText: 'Score this match' }).count(), 1, 'next scheduled Match not offered as a Secondary')
+  assert.equal(await op.locator('.ui-primary:visible:not(:disabled)').count(), 1, 'one Primary on the Matches tab: ' + (await op.locator('.ui-primary:visible:not(:disabled)').allTextContents()).join(' | '))
+  assert.match(await op.locator('.next-up').innerText(), /RE8\s*v\s*GFC/)
   assert.equal(await op.locator('li', { hasText: /RTM\s*v\s*GFC/  }).getByRole('button', { name: 'Score this match' }).count(), 0)
 
   // Open the console: full screen, this phone holds scoring, strip with the title and the BS and AD date.
-  await op.locator('li', { hasText: /RTM\s*v\s*RE8/  }).getByRole('button', { name: 'Score this match' }).click()
-  await op.waitForURL(`**/t/${T}/score/${mid(1)}`)
+  // The live Match leads; the scheduled RTM v RE8 opens from its Secondary "Score this match".
+  await op.locator('.ui-secondary', { hasText: 'Score this match' }).click()
+  await op.waitForURL((u) => u.pathname === `/t/${T}/score/${mid(1)}`)
   await text(op, 'Group A · RTM v RE8').waitFor()
   assert.equal(calls('take_scoring').length, 1)
   assert.equal(await op.getByRole('tablist').count(), 0, 'Tab bar in the console')

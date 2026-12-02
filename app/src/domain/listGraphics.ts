@@ -53,7 +53,7 @@ export function drawData(b: Brand, seasonNumber: number, structure: Structure, a
 }
 
 /** A side as the Graphic shows it: the Team's code, or the source label while the Team is not known. */
-const sideOf = (id: string | null, src: string | null, byId: Map<string, Team>) => (id ? `${byId.get(id)?.code ?? '?'}${src === 'Bye' ? ' (Bye)' : ''}` : src ?? '?')
+const sideOf = (id: string | null, src: string | null, byId: Map<string, Team>) => (id ? byId.get(id)?.code ?? '?' : src ?? '?')
 
 /**
  * Fixtures or Results: Matches with a kick-off, one Graphic per Nepal-time day (a day over PER_CARD Matches splits into parts). Fixtures are the unfinished

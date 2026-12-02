@@ -17,6 +17,8 @@ export function StreamMenu({ scene, onPick, sponsors, onShowAd, open, setOpen, c
       <button type="button" className="ui-button ui-secondary" aria-expanded={open} aria-controls="stream-scene" onClick={() => (setNotice(''), setOpen(!open))}>
         {open ? 'Close stream menu' : 'Open stream menu'}
       </button>
+      {open && copyKey && <SecondaryButton label="Copy Overlay link" onClick={() => void copyOverlayLink(copyKey).then(setNotice)} />}
+      {open && notice && <p className="meta" role="status">{notice}</p>}
       {open && (
         <div id="stream-scene" role="group" aria-label="Scene" className="scene-group">
           {scenes.map((s) => (
@@ -24,8 +26,6 @@ export function StreamMenu({ scene, onPick, sponsors, onShowAd, open, setOpen, c
           ))}
         </div>
       )}
-      {open && copyKey && <SecondaryButton label="Copy Overlay link" onClick={() => void copyOverlayLink(copyKey).then(setNotice)} />}
-      {open && notice && <p className="meta" role="status">{notice}</p>}
       {open && sponsors.length > 0 && (
         <ul id="stream-sponsors" aria-label="Sponsors" className="sponsor-ads">
           {sponsors.map((x) => (

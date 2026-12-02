@@ -58,17 +58,24 @@ export function MyTournaments() {
     return () => { live = false }
   }, [attempt, mine.length])
 
+  // One Primary: the first started Tournament's "Open", else the first setup card's "Continue setup", else "Create new tournament".
+  const rows = (list ?? []).map((t) => (t.season ? { ...t, season: { ...t.season, setupStep: stepOf(t.season) } } : t))
+  const inSetup = (t: (typeof rows)[number]) => t.season?.status === 'setup' && t.season.setupStep < 7
+  const openId = rows.find((t) => t.season?.status === 'started' && !inSetup(t))?.id
+  const continueId = openId || queued.length ? undefined : rows.find(inSetup)?.id
   // A create already in the loaded list (sent, answer lost) shows once, as the real card.
-  const waiting = queued.filter((e) => !list?.some((t) => t.id === e.args.tournament_id)).map((e) => (
+  const waiting = queued.filter((e) => !list?.some((t) => t.id === e.args.tournament_id)).map((e, i) => (
     <li key={e.seq} className="card-waiting">
       <h2 className="body-strong">{String(e.args.name ?? '')}</h2>
       <p className="body">
         <StatusPill state="pending" label={e.state !== 'pending' ? "Couldn't save" : 'Waiting to send'} />
       </p>
-      <PrimaryButton label="Continue setup" onClick={() => navigate(`/t/${String(e.args.tournament_id)}/setup/1`)} />
+      {i === 0 && !openId ? <PrimaryButton label="Continue setup" onClick={() => navigate(`/t/${String(e.args.tournament_id)}/setup/1`)} />
+        : <SecondaryButton label="Continue setup" onClick={() => navigate(`/t/${String(e.args.tournament_id)}/setup/1`)} />}
     </li>
   ))
-  const create = <PrimaryButton label="Create new tournament" onClick={() => navigate('/new')} />
+  const create = !openId && !continueId && waiting.length === 0 ? <PrimaryButton label="Create new tournament" onClick={() => navigate('/new')} />
+    : <SecondaryButton label="Create new tournament" onClick={() => navigate('/new')} />
   return (
     <main className="screen">
       <div className="app-bar">
@@ -99,19 +106,20 @@ export function MyTournaments() {
         <>
           <ul className="cards">
             {waiting}
-            {list.map((t) => (t.season ? { ...t, season: { ...t.season, setupStep: stepOf(t.season) } } : t)).map((t) => t.season?.status === 'setup' && t.season.setupStep < 7 ? (
+            {rows.map((t) => inSetup(t) ? (
               <li key={t.id} className="card">
                 <div className="resume-head">
                   {t.logoUrl ? <img className="resume-logo" src={t.logoUrl} alt="" />
                     : <span className="resume-logo resume-initial" aria-hidden="true">{[...t.name][0]?.toUpperCase()}</span>}
                   <h2 className="body-strong">{t.name}</h2>
                 </div>
-                <p className="body">Season {t.season.number} · Setup · step {t.season.setupStep + 1} of 7</p>
+                <p className="body">Season {t.season!.number} · Setup · step {t.season!.setupStep + 1} of 7</p>
                 <div className="wizard-progress" aria-hidden="true">
-                  <div style={{ width: `${(t.season.setupStep / 7) * 100}%` }} />
+                  <div style={{ width: `${(t.season!.setupStep / 7) * 100}%` }} />
                 </div>
-                <p className="meta">{savedSteps(t.season.setupStep)}</p>
-                <PrimaryButton label="Continue setup" onClick={() => navigate(`/t/${t.id}/setup/${t.season!.setupStep + 1}`)} />
+                <p className="meta">{savedSteps(t.season!.setupStep)}</p>
+                {t.id === continueId ? <PrimaryButton label="Continue setup" onClick={() => navigate(`/t/${t.id}/setup/${t.season!.setupStep + 1}`)} />
+                  : <SecondaryButton label="Continue setup" onClick={() => navigate(`/t/${t.id}/setup/${t.season!.setupStep + 1}`)} />}
                 <SecondaryButton label={`Open ${t.name}`} onClick={() => navigate(`/t/${t.id}`)} />
               </li>
             ) : (
@@ -122,7 +130,8 @@ export function MyTournaments() {
                     Season {t.season.number} · <StatusPill state={t.season.status === 'finished' ? 'done' : 'pending'} label={statusLabel[t.season.status]} />
                   </p>
                 )}
-                {t.season && <PrimaryButton label={`Open ${t.name}`} onClick={() => navigate(`/t/${t.id}`)} />}
+                {t.season && (t.id === openId ? <PrimaryButton label={`Open ${t.name}`} onClick={() => navigate(`/t/${t.id}`)} />
+                  : <SecondaryButton label={`Open ${t.name}`} onClick={() => navigate(`/t/${t.id}`)} />)}
               </li>
             ))}
           </ul>

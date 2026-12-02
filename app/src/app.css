@@ -986,14 +986,14 @@
   overflow-wrap: anywhere;
 }
 .console .goal-button,
-.console .picker-tile[aria-pressed='true'] {
+.console .picker-tile[aria-pressed='true']:not(.scene-tile) {
   color: var(--console-on-action);
 }
 .console .goal-button {
   min-height: 6rem;
 }
 .console .goal-button,
-.console .picker-tile[aria-pressed='true'],
+.console .picker-tile[aria-pressed='true']:not(.scene-tile),
 .console .ui-primary:not(:disabled),
 .takeover-prompt .ui-primary:not(:disabled) {
   border-color: var(--ink);
@@ -1225,7 +1225,7 @@ button.console-air {
   min-height: 6rem;
   padding: var(--spacing-3) var(--spacing-4);
   border: 2px solid var(--action);
-  border-radius: var(--rounded-md);
+  border-radius: var(--rounded-lg);
   background: var(--action);
   color: var(--on-action);
   cursor: pointer;
@@ -1257,10 +1257,32 @@ button.console-air {
   width: 100%;
   min-height: 4rem;
 }
-.picker-tile[aria-pressed='true'] {
+.picker-tile[aria-pressed='true']:not(.scene-tile) {
   border-color: var(--action);
   background: var(--action);
   color: var(--on-action);
+}
+/* The pressed scene is "selected", not a Primary: a 2px orange outline on the surface. */
+.console .scene-tile[aria-pressed='true'],
+.scene-tile[aria-pressed='true'] {
+  color: var(--ink);
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.scoreboard-menu-toggle {
+  align-self: flex-end;
+}
+.console .scoreboard-menu-toggle .icon-button {
+  min-height: var(--spacing-touch-min);
+  min-width: var(--spacing-touch-min);
+}
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
 }
 .stream-menu {
   display: flex;

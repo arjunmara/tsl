@@ -3,8 +3,10 @@ import { elapsedAt, formatClock, foulsIn, parseClock, periodName, powerPlays, ty
 import { serverNow } from '../../domain/clock'
 import { ConfirmSheet } from '../../ui/ConfirmSheet'
 import { KitDot } from '../../ui/KitDot'
-import { PrimaryButton, SecondaryButton } from '../../ui/Button'
+import { IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Clock } from './Clock'
+
+const menuIcon = <><circle cx="12" cy="5" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="19" r="1.6" /></>
 
 /** The words under the clock: the period now, "Half-time" between periods. */
 export function periodLabel(c: Console): string {
@@ -52,6 +54,9 @@ export function Scoreboard({ c, home, away, kits, canCorrect, onCorrect, onHandO
   )
   return (
     <section className="card scoreboard" aria-label="Scoreboard">
+      {((canCorrect && c.clock.period > 0) || onHandOver) && (
+        <div className="scoreboard-menu-toggle"><IconButton label="Open scoreboard menu" onClick={() => setMenu((m) => !m)}>{menuIcon}</IconButton></div>
+      )}
       <div className="scoreboard-grid">
         {side(home)}
         <p className="display-xl scoreboard-score">{c.score.home} – {c.score.away}</p>
@@ -61,7 +66,6 @@ export function Scoreboard({ c, home, away, kits, canCorrect, onCorrect, onHandO
       <PowerPlay c={c} />
       {((canCorrect && c.clock.period > 0) || onHandOver) && (
         <div className="scoreboard-menu">
-          <SecondaryButton label="Open scoreboard menu" onClick={() => setMenu((m) => !m)} />
           {menu && !fixing && canCorrect && c.clock.period > 0 && <SecondaryButton label="Correct the clock" onClick={() => (setFixing(true), setText(formatClock(elapsedAt(c.clock, serverNow()))))} />}
           {menu && !fixing && onHandOver && <SecondaryButton label="Hand over scoring" onClick={() => (setMenu(false), onHandOver())} />}
           {fixing && (

@@ -159,7 +159,7 @@ try {
     await button(page, 'Suggest fixtures').click()
     await card(page, 'QF · QF2').waitFor()
     assert.equal(await page.locator('.match-card').count(), 5)
-    assert.match(await card(page, 'SF · SF1').innerText(), /RTM \(Bye\)\s+v\s+Winner QF1/)
+    assert.match(await card(page, 'SF · SF1').innerText(), /RTM\s+v\s+Winner QF1/)
     assert.equal(calls(mock, 'suggest_fixtures')[0].fixtures.filter((f) => f.home_src === 'Bye').length, 2)
     await context.close()
   }

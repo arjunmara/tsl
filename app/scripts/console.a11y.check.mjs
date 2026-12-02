@@ -176,7 +176,8 @@ const measure = () => {
   const controls = [...document.querySelectorAll(inRoots('button, .ui-input'))].filter(visible)
   for (const el of controls) {
     const r = el.getBoundingClientRect()
-    if (r.width < 63.5 || r.height < 63.5) bad.push(`target "${label(el)}" is ${Math.round(r.width)}x${Math.round(r.height)}`)
+    const min = el.closest('.scoreboard-menu-toggle') ? 47.5 : 63.5 // UX-3: the scoreboard menu is a 48px IconButton
+    if (r.width < min || r.height < min) bad.push(`target "${label(el)}" is ${Math.round(r.width)}x${Math.round(r.height)}`)
   }
   const group = (el) => (el.closest('.undo-toast') ? 'toast' : el.closest('dialog') ? 'sheet' : 'page')
   controls.forEach((a, i) => controls.slice(i + 1).forEach((b) => {

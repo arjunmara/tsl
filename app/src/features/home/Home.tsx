@@ -215,10 +215,10 @@ function LoadHome({ tournamentId }: { tournamentId: string }) {
                 {h.season.status === 'registration' && (
                   <StartCard tournamentId={tournamentId} seasonId={h.season.id} number={h.season.number} onStarted={() => setAttempt((n) => n + 1)} />
                 )}
+                <Fixtures tournamentId={tournamentId} head={h} fallback={matchesText[h.season.status]} onOpenGraphics={() => choose('graphics')} />
                 {h.season.status === 'started' && (
                   <FinishCard tournamentId={tournamentId} seasonId={h.season.id} number={h.season.number} onFinished={() => setAttempt((n) => n + 1)} />
                 )}
-                <Fixtures tournamentId={tournamentId} head={h} fallback={matchesText[h.season.status]} onOpenGraphics={() => choose('graphics')} />
               </>
             ) : <p className="body">{matchesText[h.season.status]}</p>)}
             {tab === 'teams' && (teamId ? (

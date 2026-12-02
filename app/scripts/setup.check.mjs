@@ -478,6 +478,8 @@ try {
     assert.equal(await card.locator('img').getAttribute('src'), `${SUPA}/storage/v1/object/public/tournament-assets/${T}/logo-x.webp`)
     assert.deepEqual(await page.locator('.card', { hasText: 'Done Cup' }).getByRole('button').allTextContents(), ['Open Done Cup'],
       'finished setup: only Open, no Continue setup')
+    // UX-3: one Primary on a list with only setup cards: the first "Continue setup".
+    assert.deepEqual(await page.locator('main .ui-primary').allTextContents(), ['Continue setup'], 'one Primary on My tournaments')
     await card.getByRole('button', { name: 'Continue setup' }).click()
     await page.waitForURL((u) => u.pathname === `/t/${T}/setup/2`)
     await page.getByRole('heading', { name: 'Step 2 of 7 · Description & rules' }).waitFor()

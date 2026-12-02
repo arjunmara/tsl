@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { logoUrl } from '../../domain/tournaments'
 import { backIcon, IconButton, SecondaryButton } from '../../ui/Button'
 import { SaveStatusBar } from '../save-status/SaveStatusBar'
 import { STEPS } from '../setup/Frame'
@@ -20,61 +21,62 @@ function SettingsList({ tournamentId }: { tournamentId: string }) {
   const q = season ? `?season=${season}` : ''
   // Only a Tournament not on the server (or not the caller's) is refused; offline the list still opens.
   const [missing, setMissing] = useState(false)
+  const [head, setHead] = useState<{ name: string; logoPath: string | null } | null>(null)
   useEffect(() => {
     let live = true
-    void readHead(tournamentId).then((h) => live && setMissing(h === 'missing'))
+    void readHead(tournamentId).then((h) => {
+      if (!live) return
+      setMissing(h === 'missing')
+      if (typeof h === 'object') setHead(h)
+    })
     return () => {
       live = false
     }
   }, [tournamentId])
   if (missing) return <><SaveStatusBar /><Unavailable /></>
+  const go = (path: string, label: string, state?: { fromList: boolean }) => (
+    <SecondaryButton label={label} onClick={() => navigate(`/t/${tournamentId}/settings/${path}${q}`, state && { state })} />
+  )
+  const card = (title: string, path: string, label: string, state?: { fromList: boolean }) => (
+    <li key={path} className="card">
+      <h3 className="body-strong">{title}</h3>
+      {go(path, label, state)}
+    </li>
+  )
+  const setup = SECTIONS.map(([k, step, label]) => card(STEPS[step - 1]!, k, label, { fromList: true }))
+  const group = (title: string, items: ReactNode) => (
+    <section aria-labelledby={`g-${title.replace(/\W/g, '')}`} className="settings-group">
+      <h2 id={`g-${title.replace(/\W/g, '')}`} className="body-strong">{title}</h2>
+      <ul className="cards home-list">{items}</ul>
+    </section>
+  )
+  const logo = head?.logoPath ? logoUrl(head.logoPath) : null
   return (
     <main className="home">
       <header className="home-bar">
         <IconButton label="Back to tournament home" onClick={() => navigate(`/t/${tournamentId}`)}>{backIcon}</IconButton>
-        <h1 className="title home-title">Settings</h1>
+        <div className="home-title">
+          {head && (logo ? <img className="home-logo" src={logo} alt="" />
+            : <span className="home-logo home-initial" aria-hidden="true">{[...head.name][0]?.toUpperCase()}</span>)}
+          <div>
+            {head && <p className="meta">{head.name}</p>}
+            <h1 className="title">Settings</h1>
+          </div>
+        </div>
         <SaveStatusBar />
       </header>
-      <ul className="cards home-list">
-        {SECTIONS.map(([k, step, label]) => (
-          <li key={k} className="card">
-            <h2 className="body-strong">{STEPS[step - 1]}</h2>
-            <SecondaryButton label={label} onClick={() => navigate(`/t/${tournamentId}/settings/${k}${q}`, { state: { fromList: true } })} />
-          </li>
-        ))}
-        {!season && (
-          <li className="card">
-            <h2 className="body-strong">Seasons</h2>
-            <SecondaryButton label="Open Seasons" onClick={() => navigate(`/t/${tournamentId}/settings/seasons`)} />
-          </li>
-        )}
-        {!season && <>
-        <li className="card">
-          <h2 className="body-strong">Co-organisers</h2>
-          <SecondaryButton label="Manage co-organisers" onClick={() => navigate(`/t/${tournamentId}/settings/co-organisers`)} />
-        </li>
-        <li className="card">
-          <h2 className="body-strong">Scorers</h2>
-          <SecondaryButton label="Manage Scorers" onClick={() => navigate(`/t/${tournamentId}/settings/scorers`)} />
-        </li>
-        <li className="card">
-          <h2 className="body-strong">Graphics</h2>
-          <SecondaryButton label="Choose a graphics template" onClick={() => navigate(`/t/${tournamentId}/settings/graphics`)} />
-        </li>
-        <li className="card">
-          <h2 className="body-strong">Overlay</h2>
-          <SecondaryButton label="Open the Overlay link" onClick={() => navigate(`/t/${tournamentId}/settings/overlay`)} />
-        </li>
-        <li className="card">
-          <h2 className="body-strong">Plan</h2>
-          <SecondaryButton label="Open the plan" onClick={() => navigate(`/t/${tournamentId}/settings/plan`)} />
-        </li>
-        <li className="card">
-          <h2 className="body-strong">Activity log</h2>
-          <SecondaryButton label="Open the Activity log" onClick={() => navigate(`/t/${tournamentId}/settings/activity`)} />
-        </li>
-        </>}
-      </ul>
+      {group('Season setup', setup)}
+      {!season && group('Match day and stream', <>
+        {card('Scorers', 'scorers', 'Manage Scorers')}
+        {card('Overlay', 'overlay', 'Open the Overlay link')}
+        {card('Graphics', 'graphics', 'Choose a graphics template')}
+      </>)}
+      {!season && group('People and plan', <>
+        {card('Co-organisers', 'co-organisers', 'Manage co-organisers')}
+        {card('Seasons', 'seasons', 'Open Seasons')}
+        {card('Plan', 'plan', 'Open the plan')}
+        {card('Activity log', 'activity', 'Open the Activity log')}
+      </>)}
     </main>
   )
 }

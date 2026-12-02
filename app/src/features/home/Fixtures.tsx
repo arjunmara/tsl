@@ -45,9 +45,9 @@ export function useMatches(tournamentId: string, seasonId: string) {
   return { matches, published, reload: () => setAttempt((n) => n + 1), retry: () => (setMatches(null), setAttempt((n) => n + 1)) }
 }
 
-/** A side as the card shows it: the Team's code ("RTM (Bye)" after a bye), or the source label while the Team is not known. */
+/** A side as the card shows it: the Team's code, or the source label while the Team is not known. */
 export const sideText = (teamId: string | null, src: string | null, byId: Map<string, Team>) =>
-  teamId ? `${byId.get(teamId)?.code ?? '?'}${src === 'Bye' ? ' (Bye)' : ''}` : src ?? '?'
+  teamId ? byId.get(teamId)?.code ?? '?' : src ?? '?'
 
 /** "4–2", or "4–4 · pens 5–3" after a shootout. */
 export const resultText = (m: Match) => m.hg == null || m.ag == null ? '' : `${m.hg ?? 0}–${m.ag ?? 0}${m.homePens != null ? ` · pens ${m.homePens}–${m.awayPens}` : ''}`
@@ -200,11 +200,14 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
     <PrimaryButton label="Suggest fixtures" disabled disabledReason={league ? 'Approve at least two Teams first.' : 'Record the whole draw first.'} />
   )
 
-  // "Score this match" on the next scheduled Match and on any live one (Story 4.2).
+  // "Next up" (Story 4.2, UX-3): the first live Match, else the next scheduled one with both Teams known, carries the tab's one Primary;
+  // any other live Match, and the next scheduled one while a Match is live, keep "Score this match" as a Secondary.
   const known = (m: Match) => { const s = sides.get(m.id); return !!((s ? s.homeTeamId : m.homeTeamId) && (s ? s.awayTeamId : m.awayTeamId)) }
-  const next = matches.find((m) => (m.status ?? 'scheduled') === 'scheduled' && known(m))?.id
-  const scorable = (m: Match) => started && (m.status === 'live' || m.id === next)
-  const card = (m: Match, i: number) => {
+  const nextMatch = started ? matches.find((m) => m.status === 'live') ?? matches.find((m) => (m.status ?? 'scheduled') === 'scheduled' && known(m)) : undefined
+  // The next scheduled Match stays reachable while another is live (a second phone scores it).
+  const nextScheduled = started ? matches.find((m) => (m.status ?? 'scheduled') === 'scheduled' && known(m))?.id : undefined
+  const scorable = (m: Match) => started && (m.status === 'live' || m.id === nextScheduled) && m.id !== nextMatch?.id
+  const bodyOf = (m: Match) => {
     const s = sides.get(m.id)
     const home = sideText(s ? s.homeTeamId : m.homeTeamId, m.homeSrc, byId)
     const away = sideText(s ? s.awayTeamId : m.awayTeamId, m.awaySrc, byId)
@@ -221,6 +224,10 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
           : <span className="meta">{kickOffText(m.kickOff)}</span>}
       </>
     )
+    return { home, away, body }
+  }
+  const card = (m: Match, i: number) => {
+    const { home, away, body } = bodyOf(m)
     if (!arranging) return (
       <li key={m.id}>
         <button type="button" className="card match-card" onClick={() => navigate(`/t/${tournamentId}/m/${m.id}${seasonQs(h)}`)}>
@@ -229,7 +236,7 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
         </button>
         {m.status === 'finished' && <PackLink tournamentId={tournamentId} matchId={m.id} qs={seasonQs(h)} />}
-        {scorable(m) && <PrimaryButton label="Score this match" onClick={() => navigate(`/t/${tournamentId}/score/${m.id}`)} />}
+        {scorable(m) && <SecondaryButton label="Score this match" onClick={() => navigate(`/t/${tournamentId}/score/${m.id}`)} />}
       </li>
     )
     return (
@@ -249,6 +256,13 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
       <p role="status" aria-live="polite" className="body-strong">{notice}</p>
       {justPublished && onOpenGraphics && <SecondaryButton label="Open the fixtures Graphics" onClick={onOpenGraphics} />}
       <Problem text={problem} />
+      {nextMatch && !arranging && (
+        <section className="card next-up" aria-label="Next up">
+          <h3 className="body-strong">Next up</h3>
+          {bodyOf(nextMatch).body}
+          <PrimaryButton label="Score this match" onClick={() => navigate(`/t/${tournamentId}/score/${nextMatch.id}`)} />
+        </section>
+      )}
       {matches.length > 0 && (rounds ? rounds.map((r) => (
         <section key={r}>
           <h3 className="body-strong">{r}</h3>

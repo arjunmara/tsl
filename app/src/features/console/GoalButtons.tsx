@@ -9,7 +9,7 @@ export function GoalButtons({ home, away, kits, onGoal }: { home: ConsoleTeam; a
         <button key={t.teamId} type="button" className={`goal-button ${i ? 'goal-away' : 'goal-home'}`} style={{ '--kit': kits[t.teamId] || 'var(--surface)' } as CSSProperties}
           aria-label={`GOAL ${t.code}`} onClick={() => onGoal(t)}>
           <span className="display-lg">GOAL</span>
-          <span className="body-strong">{t.code}</span>
+          <span className="display-md">{t.code}</span>
         </button>
       ))}
     </div>

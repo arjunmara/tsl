@@ -122,11 +122,11 @@ try {
     await button(page, 'Start').click()
     await page.locator('.start-card').waitFor({ state: 'detached' })
     assert.equal(starts(mock).length, 1)
-    await page.getByText('Season 7 · Started').waitFor()
+    await page.locator('summary', { hasText: 'Season 7 · Started' }).waitFor()
     // Settings: the setup sections say why they are locked and their fields are disabled.
     await page.getByRole('button', { name: 'Open settings' }).click()
     await page.getByRole('button', { name: 'Change dates' }).click()
-    await text(page, "This can't change once the season has started.").waitFor()
+    await text(page, "The dates can't change once the season has started. The venue can.").waitFor()
     assert.ok(await page.locator('fieldset[disabled] input').count() > 0, 'dates are disabled')
     await context.close()
   }
@@ -143,7 +143,7 @@ try {
   // --- Started Season: no card.
   {
     const { context, page } = await fresh({ status: 'started' })
-    await page.getByText('Season 7 · Started').waitFor()
+    await page.locator('summary', { hasText: 'Season 7 · Started' }).waitFor()
     assert.equal(await page.locator('.start-card').count(), 0)
     await context.close()
   }
