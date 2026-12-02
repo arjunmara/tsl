@@ -182,6 +182,14 @@ export function eventMinute(e: MatchEvent, rules: Console['rules']): string {
   return e.clockMs != null && over > 0 && e.minute === end ? `${end}+${Math.floor(over / 60000) + 1}′` : `${e.minute}′`
 }
 
+/** The minute for a screen reader: "12 minutes", "1 minute", "45 plus 2 minutes". */
+export const minuteSaid = (e: MatchEvent, rules: Console['rules']): string => {
+  const m = eventMinute(e, rules).replace('′', '')
+  // "45 plus 2 minutes", "45 plus 1 minute", "1 minute": the noun follows the last number said.
+  const last = m.split('+').pop()
+  return `${m.replace('+', ' plus ')} minute${last === '1' ? '' : 's'}`
+}
+
 /** "12:40"; past an hour the minutes keep counting ("105:00"). */
 export const formatClock = (ms: number): string => {
   const t = Math.floor(Math.max(0, ms) / 1000)

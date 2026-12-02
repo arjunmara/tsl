@@ -159,7 +159,7 @@ function PackBody({ tournamentId, seasonId, match }: { tournamentId: string; sea
       <p role="status" aria-live="polite" className="body-strong">{notice}</p>
       {words && <p className="body graphic-caption">{words}</p>}
       <Problem text={problem} />
-      <ResultCard key={`${gen}-0`} data={pack.result} onRetry={again} canRender={canRender(0)} onState={set(0)} />
+      <ResultCard key={`${gen}-0`} primary={false} data={pack.result} onRetry={again} canRender={canRender(0)} onState={set(0)} />
       {KINDS.map((k) => {
         const cards = pack.players.map((d, i) => ({ d, i: i + 1 })).filter((x) => x.d.kind === k)
         return cards.length === 0

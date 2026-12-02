@@ -189,6 +189,14 @@ try {
   await text(op, 'RTM and RE8 kits look alike.').waitFor()
   await text(op, 'Pick another colour for the away Team.').waitFor()
   assert.equal(await button(op, 'Confirm line-ups').isDisabled(), false, 'a kit clash must not block confirming')
+  // The clash box carries the away Team's swatches (none that clash with the home kit) and a free colour input; a swatch clears the warning.
+  await op.getByLabel('Choose any colour for RE8', { exact: true }).waitFor()
+  assert.equal(await button(op, 'Use white for RE8').count(), 0)
+  await button(op, 'Use black for RE8').click()
+  assert.equal(await text(op, 'RTM and RE8 kits look alike.').count(), 0)
+  assert.equal(await kit('RE8').inputValue(), '#111111')
+  await kit('RE8').fill('#fafafa')
+  await text(op, 'RTM and RE8 kits look alike.').waitFor()
   await kit('RE8').fill('#0000ff')
   assert.equal(await text(op, 'RTM and RE8 kits look alike.').count(), 0)
   // Kit dots always carry the ring and the Team code.

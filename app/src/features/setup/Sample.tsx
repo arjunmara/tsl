@@ -22,8 +22,8 @@ export function SampleGraphic({ name, logo, primary, secondary }: { name: string
   const side = (code: string, team: string, kit: string, score: number, goals: ResultData['home']['goals']) => ({ code, name: team, kit, score, goals })
   const data: ResultData = {
     paid: true, template: 'classic', tournament: name.trim() || 'Your tournament', logo, primary, secondary, round: 'Group A', pens: null, date: '', venue: '', sponsors: [],
-    home: side('RTM', 'Red Tigers', token('--live'), 3, [{ who: 'Sample Player', minute: 12 }, { who: 'Sample Player', minute: 31 }]),
-    away: side('BLE', 'Blue Eagles', token('--surface-dark'), 1, [{ who: 'Sample Player', minute: 20 }]),
+    home: side('RTM', 'Red Tigers', token('--live'), 3, [{ who: 'Sample Player', minute: '12' }, { who: 'Sample Player', minute: '31' }]),
+    away: side('BLE', 'Blue Eagles', token('--surface-dark'), 1, [{ who: 'Sample Player', minute: '20' }]),
   }
   return (
     <figure className="sample" aria-hidden="true">

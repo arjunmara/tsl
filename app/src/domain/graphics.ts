@@ -1,4 +1,4 @@
-import { goalsOf, readConsole, type Console, type ConsoleTeam, type MatchEvent } from './console'
+import { eventMinute, goalsOf, readConsole, type Console, type ConsoleTeam, type MatchEvent } from './console'
 import { formatDate, inZone } from './format'
 import type { Match } from './matches'
 import { cutOutUrls } from './playerPhotos'
@@ -7,7 +7,7 @@ import { logoUrl, seasonPaid, seasonSponsors, tournamentSetup, type Template } f
 
 // The Result Graphic's data and caption (Story 5.1). Nothing here is stored: the Graphic is made on the device from what the server says now.
 
-export type Side = { code: string; name: string; kit: string | null; score: number; goals: { who: string; minute: number }[] }
+export type Side = { code: string; name: string; kit: string | null; score: number; goals: { who: string; minute: string }[] }
 export type ResultData = {
   /** The Season's tier: Paid Graphics carry no "Made with" mark. */
   paid: boolean
@@ -15,15 +15,20 @@ export type ResultData = {
   home: Side; away: Side; pens: { home: number; away: number } | null; date: string; venue: string; sponsors: { name: string; logo: string }[]
 }
 
+/** An event's minute without the prime: "12" or "45+2" (added time). */
+const minuteOf = (e: MatchEvent, c: Console) => eventMinute(e, c.rules).replace('′', '')
+
 /** The Match's goals of one Team in minute order (ties keep the order they were recorded in; the list is newest first). */
-function goalsOfTeam(events: MatchEvent[], t: ConsoleTeam, all: ConsoleTeam[]): Side['goals'] {
+function goalsOfTeam(c: Console, t: ConsoleTeam, all: ConsoleTeam[]): Side['goals'] {
+  const events = c.events
   const nameOf = (id: string | null | undefined) => all.flatMap((x) => x.squad).find((p) => p.playerId === id)?.name
   return [...events].reverse().filter((e) => e.kind === 'goal' && e.teamId === t.teamId)
     .map((e) => {
       const who = nameOf(e.playerId)
-      return { who: e.ownGoal ? (who ? `${who} (og)` : '(og)') : who ?? 'Unknown', minute: e.minute }
+      return { who: e.ownGoal ? (who ? `${who} (og)` : '(og)') : who ?? 'Unknown', minute: minuteOf(e, c), at: e.minute, ms: e.clockMs ?? 0 }
     })
-    .sort((a, b) => a.minute - b.minute)
+    .sort((a, b) => a.at - b.at || a.ms - b.ms)
+    .map(({ who, minute }) => ({ who, minute }))
 }
 
 type Loaded = { c: Console; d: ResultData }
@@ -41,7 +46,7 @@ async function load(tournamentId: string, seasonId: string, match: Match): Promi
   const awayT = c.teams.find((x) => x.teamId === c.match.awayId) ?? c.teams[1]
   if (!homeT || !awayT) return { code: 'unknown' }
   const side = (x: ConsoleTeam, scored: number | null | undefined): Side => ({
-    code: x.code, name: x.name, kit: x.lineup?.kitColour ?? x.registeredKit, score: scored ?? goalsOf(c.events, x.teamId), goals: goalsOfTeam(c.events, x, c.teams) })
+    code: x.code, name: x.name, kit: x.lineup?.kitColour ?? x.registeredKit, score: scored ?? goalsOf(c.events, x.teamId), goals: goalsOfTeam(c, x, c.teams) })
   const day = match.kickOff ? inZone(match.kickOff).date : ''
   const d: ResultData = {
     paid, template: t.tournament.template, tournament: t.tournament.name, logo: t.tournament.logoPath ? logoUrl(t.tournament.logoPath) : null,
@@ -81,7 +86,7 @@ export type PlayerData = {
   kind: Kind
   base: ResultData
   /** The big word (GOAL, CARD, MISSED or an Award's surname), the label chip, the panel name, the Team line (none when text-only), the minute and assist (goals only). */
-  word: string; label: string; name: string; team: string | null; minute: number | null; assist: string | null
+  word: string; label: string; name: string; team: string | null; minute: string | null; assist: string | null
   /** The signed cut-out, only for a Player the consent gate lets through. */
   cutout: string | null
   /** What the card is called ("goal Graphic for Roshan Adhikari 12′"), the share caption and the file name. */
@@ -129,10 +134,10 @@ export async function packData(tournamentId: string, seasonId: string, match: Ma
     const name = who ? who.name : e.ownGoal ? `Own goal (${c.teams.find((t) => t.teamId !== credited.teamId)?.code ?? credited.code})` : `Goal (${credited.name})`
     const assist = e.assistId ? player(e.assistId)?.name ?? null : null
     out.push({
-      kind: 'goal', base: d, word: 'GOAL', label: 'Goal', name, team: who ? who.team.name : null, minute: e.minute, assist: who ? assist : null, cutout: who ? cutouts.get(e.playerId!) ?? null : null,
-      title: `goal Graphic for ${name} ${e.minute}′`,
-      caption: [`Goal: ${who ? `${name} (${who.team.name})` : name} ${e.minute}′. ${score}.`, `${d.round}, ${d.tournament}.`, when && `${when}.`].filter(Boolean).join(' '),
-      file: `${credited.code}-${who ? slug(surname(name)) : e.ownGoal ? 'own-goal' : 'goal'}-${e.minute}.png`,
+      kind: 'goal', base: d, word: 'GOAL', label: 'Goal', name, team: who ? who.team.name : null, minute: minuteOf(e, c), assist: who ? assist : null, cutout: who ? cutouts.get(e.playerId!) ?? null : null,
+      title: `goal Graphic for ${name} ${minuteOf(e, c)}′`,
+      caption: [`Goal: ${who ? `${name} (${who.team.name})` : name} ${minuteOf(e, c)}′. ${score}.`, `${d.round}, ${d.tournament}.`, when && `${when}.`].filter(Boolean).join(' '),
+      file: `${credited.code}-${who ? slug(surname(name)) : e.ownGoal ? 'own-goal' : 'goal'}-${minuteOf(e, c).replace('+', 'plus')}.png`,
     })
   }
   // Cards and missed penalties: the same Template; a Player with no name on record leaves "[label] ([Team name])" as text only.
@@ -147,10 +152,10 @@ export async function packData(tournamentId: string, seasonId: string, match: Ma
       if (!team) continue
       const name = who ? who.name : `${label} (${team.name})`
       out.push({
-        kind, base: d, word: kind === 'card' ? 'CARD' : 'MISSED', label, name, team: who ? team.name : null, minute: e.minute, assist: null, cutout: who ? cutouts.get(e.playerId!) ?? null : null,
-        title: `${label.toLowerCase()} Graphic for ${name} ${e.minute}′`,
-        caption: [`${label}: ${who ? `${name} (${team.name})` : name} ${e.minute}′.`, `${d.home.name} v ${d.away.name}, ${d.round}, ${d.tournament}.`, when && `${when}.`].filter(Boolean).join(' '),
-        file: `${team.code}-${slug(label)}-${who ? `${slug(surname(name))}-` : ''}${e.minute}.png`,
+        kind, base: d, word: kind === 'card' ? 'CARD' : 'MISSED', label, name, team: who ? team.name : null, minute: minuteOf(e, c), assist: null, cutout: who ? cutouts.get(e.playerId!) ?? null : null,
+        title: `${label.toLowerCase()} Graphic for ${name} ${minuteOf(e, c)}′`,
+        caption: [`${label}: ${who ? `${name} (${team.name})` : name} ${minuteOf(e, c)}′.`, `${d.home.name} v ${d.away.name}, ${d.round}, ${d.tournament}.`, when && `${when}.`].filter(Boolean).join(' '),
+        file: `${team.code}-${slug(label)}-${who ? `${slug(surname(name))}-` : ''}${minuteOf(e, c)}.png`,
       })
     }
   }

@@ -8,6 +8,15 @@
 :root {
   color-scheme: light;
 
+  /* Kit swatches (clash warning): the same in both themes */
+  --kit-white: #ffffff;
+  --kit-black: #111111;
+  --kit-red: #d71920;
+  --kit-yellow: #ffd200;
+  --kit-green: #1e9e3e;
+  --kit-orange: #f58220;
+  --kit-sky: #6cc3f0;
+
   /* Light theme */
   --bg: #f5f6fa;
   --surface: #ffffff;

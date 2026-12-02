@@ -42,7 +42,8 @@ const frozen = { running: false, anchor_at: new Date().toISOString(), elapsed_ms
 // M1 group live 2-1; M2 knockout live 3-3; M3 knockout live 2-1; M4 knockout finished 4-4 (pens 5-3, the 4th RTM goal has no scorer); M5 group scheduled; M6 knockout scheduled.
 const mock = { calls: [], refuse: {}, events: {
   [mid(1)]: goals('e1', 2, 1), [mid(2)]: goals('e2', 3, 3), [mid(3)]: goals('e3', 2, 1),
-  [mid(4)]: [...goals('e4', 3, 4), goal('e4000000-0000-4000-8000-0000000000c0', tid(1), null)], [mid(5)]: [], [mid(6)]: [] } }
+  // UX-7: M4's first RTM goal was entered 1:10 into added time of the 2nd half (minute 40 = the limit, clock past it): "40+2′".
+  [mid(4)]: [...goals('e4', 3, 4).map((g, i) => (i === 0 ? { ...g, minute: 40, clock_ms: 20 * 60000 + 70000 } : g)), goal('e4000000-0000-4000-8000-0000000000c0', tid(1), null)], [mid(5)]: [], [mid(6)]: [] } }
 const matches = [
   { n: 1, stage: 'group', status: 'live' }, { n: 2, stage: 'knockout', status: 'live' }, { n: 3, stage: 'knockout', status: 'live' },
   { n: 4, stage: 'knockout', status: 'finished', hg: 4, ag: 4, home_pens: 5, away_pens: 3, mom: pid(1, 1), fair: pid(2, 1) },
@@ -109,6 +110,9 @@ async function page(scorer = false) {
   return p
 }
 const text = (p, t) => p.getByText(t, { exact: true })
+const until = async (page, fn, what, ms = 8000) => {
+  for (const t = Date.now(); !(await fn()); await page.waitForTimeout(50)) if (Date.now() - t > ms) assert.fail(`timed out: ${what}`)
+}
 const button = (p, name) => p.getByRole('button', { name, exact: true })
 const dialog = (p) => p.getByRole('dialog')
 const calls = (name) => mock.calls.filter((c) => c.cmd === name)
@@ -197,6 +201,10 @@ try {
   assert.equal(await packLinks.count(), 1, 'a pack link on an unfinished Match')
   await packLinks.click()
   await op.waitForURL(`**/t/${T}/m/${mid(4)}/pack`)
+  // UX-7: the added-time goal reads "40+2′" on the Graphics; "Share all Graphics" is the pack's only Primary.
+  await op.getByText(/40\+2′/).first().waitFor()
+  await op.getByRole('button', { name: 'Share all Graphics' }).waitFor()
+  await until(op, async () => (await op.locator('.ui-primary:visible:not(:disabled)').count()) <= 1, 'more than one Primary on the pack')
   const tabs = async () => {
     await op.goto(`${base}/t/${T}`)
     await op.getByRole('tab', { name: 'Graphics', exact: true }).click()
@@ -236,7 +244,7 @@ try {
   const before = await rows()
   await op.locator('[data-goal]').first().getByRole('button').click()
   await dialog(op).getByRole('button', { name: 'Delete goal', exact: true }).click()
-  assert.match(await heading(op), /^Delete the 3′ goal by .*The score becomes \d–\d\.$/)
+  assert.match(await heading(op), /^Delete the (3′|40\+2′) goal by .*The score becomes \d–\d\.$/)
   await dialog(op).getByRole('button', { name: 'Delete goal', exact: true }).click()
   await sent('delete_event', 1)
   await text(op, "This can't change: the next round has already started.").waitFor()

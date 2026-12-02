@@ -321,6 +321,9 @@ try {
   await t3.getByRole('button', { name: 'GOAL RTM', exact: true }).click()
   await t3.getByRole('button', { name: 'Unknown scorer', exact: true }).click()
   assert.match(await t3.locator('[data-goal]').first().locator('.body-strong').innerText(), /^20\+[6-9]′$/)
+  // UX-7: the toast and the spoken announcement say the same minute.
+  await t3.getByText(/^Goal · .* 20\+[6-9]′ · RTM$/).waitFor()
+  await t3.waitForFunction(() => /20 plus [6-9] minutes/.test([...document.querySelectorAll('[role="status"][aria-live="polite"]')].map((e) => e.textContent).join(' ')))
   await late.context.close()
 
   // The limit is reached on screen with no tap; a stopped-clock Format has no Add time.

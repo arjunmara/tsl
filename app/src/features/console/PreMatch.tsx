@@ -1,10 +1,13 @@
 import { lineupReason, type Console, type ConsoleTeam } from '../../domain/console'
 import { KitDot } from '../../ui/KitDot'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
-import { contrast, textColours } from '../../ui/brand'
+import { contrast, textColours, token } from '../../ui/brand'
 
 /** The two kits look alike at this contrast ratio or less (WCAG relative luminance). */
 export const KIT_CLASH = 1.5
+
+/** Quick kit colours for the clash warning: [name, token]. */
+const SWATCHES = [['white', '--kit-white'], ['black', '--kit-black'], ['red', '--kit-red'], ['yellow', '--kit-yellow'], ['green', '--kit-green'], ['orange', '--kit-orange'], ['sky blue', '--kit-sky']] as const
 
 export type Picks = Record<string, 'start' | 'bench'>
 export type TeamDraft = { picks: Picks; kit: string }
@@ -43,6 +46,12 @@ export function PreMatch({ c, teams, drafts, setDrafts, readOnly, confirmed, bus
   const [home, away] = teams as [ConsoleTeam, ConsoleTeam]
   const reason = firstReason(teams, drafts, c.rules)
   const clash = contrast(drafts[home.teamId]!.kit, drafts[away.teamId]!.kit) <= KIT_CLASH
+  // Quick kit colours that don't clash with the home kit (UX-7); after a pick the warning goes, so focus moves to the away Team's kit field.
+  const swatches = SWATCHES.map(([name, t]) => [name, token(t)] as const).filter(([, hex]) => contrast(drafts[home.teamId]!.kit, hex) > KIT_CLASH)
+  const pickKit = (hex: string) => {
+    set(away, (x) => ({ ...x, kit: hex }))
+    requestAnimationFrame(() => document.getElementById(`kit-${away.teamId}`)?.focus())
+  }
   const set = (t: ConsoleTeam, patch: (d: TeamDraft) => TeamDraft) => setDrafts({ ...drafts, [t.teamId]: patch(drafts[t.teamId]!) })
   const pick = (t: ConsoleTeam, id: string, as: 'start' | 'bench', on: boolean) =>
     set(t, (d) => {
@@ -100,6 +109,21 @@ export function PreMatch({ c, teams, drafts, setDrafts, readOnly, confirmed, bus
         <div className="prematch-clash" role="status">
           <p className="body-strong">{home.code} and {away.code} kits look alike.</p>
           <p className="body">Pick another colour for the away Team.</p>
+          {!readOnly && (
+            <>
+              <p className="body-strong">Pick a kit colour for {away.code}</p>
+              {swatches.length > 0 && <div className="kit-swatches">
+                {swatches.map(([name, hex]) => (
+                  <button key={hex} type="button" className="kit-swatch" style={{ background: hex }} aria-label={`Use ${name} for ${away.code}`} disabled={busy}
+                    onClick={() => pickKit(hex)} />
+                ))}
+              </div>}
+              <label className="prematch-kit body" htmlFor={`kit-any-${away.teamId}`}>
+                <span>Choose any colour for {away.code}</span>
+                <input id={`kit-any-${away.teamId}`} type="color" value={drafts[away.teamId]!.kit} disabled={busy} onChange={(e) => pickKit(e.target.value.toLowerCase())} />
+              </label>
+            </>
+          )}
         </div>
       )}
       {!readOnly && (reason

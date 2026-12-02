@@ -1120,6 +1120,10 @@ button.console-air {
   flex-direction: column;
   gap: var(--spacing-2);
 }
+.clock-controls > .ui-primary-wrap,
+.clock-controls > .ui-primary-wrap .ui-primary {
+  width: 100%;
+}
 .clock-pause {
   display: flex;
   align-items: center;
@@ -1205,8 +1209,25 @@ button.console-air {
   border-radius: var(--rounded-md);
   padding: var(--spacing-3);
 }
+.prematch-clash {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
 .prematch-clash p {
   margin: 0;
+}
+.kit-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+.kit-swatch {
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-md);
+  cursor: pointer;
 }
 
 /* Goals (Story 4.4): two GOAL buttons, the Player picker, the Undo toast and the goal rows of the Event log. */

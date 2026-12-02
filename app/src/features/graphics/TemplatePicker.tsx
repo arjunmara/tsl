@@ -29,12 +29,12 @@ const W = 1080
 function sampleResult(b: Brand): ResultData {
   const side = (code: string, name: string, kit: string, score: number, goals: ResultData['home']['goals']) => ({ code, name, kit, score, goals })
   return {
-    ...b, round: 'Group A', pens: null, date: '', home: side('RTM', 'Red Tigers', token('--live'), 3, [{ who: 'Sample Player', minute: 12 }, { who: 'Sample Player', minute: 31 }]),
-    away: side('BLE', 'Blue Eagles', token('--surface-dark'), 1, [{ who: 'Sample Player', minute: 20 }]), sponsors: b.sponsors,
+    ...b, round: 'Group A', pens: null, date: '', home: side('RTM', 'Red Tigers', token('--live'), 3, [{ who: 'Sample Player', minute: '12' }, { who: 'Sample Player', minute: '31' }]),
+    away: side('BLE', 'Blue Eagles', token('--surface-dark'), 1, [{ who: 'Sample Player', minute: '20' }]), sponsors: b.sponsors,
   }
 }
 const sampleGoal = (b: Brand): PlayerData => ({
-  kind: 'goal', base: sampleResult(b), word: 'GOAL', label: 'Goal', name: 'Sample Player', team: 'Red Tigers', minute: 12, assist: null, cutout: null, title: '', caption: '', file: '',
+  kind: 'goal', base: sampleResult(b), word: 'GOAL', label: 'Goal', name: 'Sample Player', team: 'Red Tigers', minute: '12', assist: null, cutout: null, title: '', caption: '', file: '',
 })
 const sampleList = (b: Brand, kind: 'fixtures' | 'table'): ListData => ({
   ...b, title: kind === 'table' ? 'Group A table' : 'Fixtures', sub: 'Sample', foot: b.venue ? [b.venue] : [], caption: '', label: '', file: '',

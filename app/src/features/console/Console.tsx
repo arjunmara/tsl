@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { serverNow } from '../../domain/clock'
 import { dropQueuedClock, dropQueuedGoal, forgetRefused, keepConsole, keptConsole, myQueued, noteVersion, send, useOutbox } from '../../domain/commands'
-import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventText, goalMinute, handOverScoring, playerNames, goalsOf, readStreamSponsors, type StreamSponsor, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, sceneLabels, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
+import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventMinute, eventText, minuteSaid, goalMinute, handOverScoring, playerNames, goalsOf, readStreamSponsors, type StreamSponsor, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, sceneLabels, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
 import { overlayLink } from '../../domain/overlay'
 import { messageFor, messages } from '../../domain/messages'
@@ -386,7 +386,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     setC({ ...c, events })
     setToast(id)
     setHalf(null)
-    setAnnounce(`Goal for ${t.code}, ${own ? 'own goal' : player ? scorerName(e, t) : 'unknown scorer'}, ${e.minute} minute${e.minute === 1 ? '' : 's'}. ${home.code} ${goalsOf(events, home.teamId)}, ${away.code} ${goalsOf(events, away.teamId)}.`)
+    setAnnounce(`Goal for ${t.code}, ${own ? 'own goal' : player ? scorerName(e, t) : 'unknown scorer'}, ${minuteSaid(e, c.rules)}. ${home.code} ${goalsOf(events, home.teamId)}, ${away.code} ${goalsOf(events, away.teamId)}.`)
     // The goal's version is 1 until its changes come back; each change replays from the outbox's base version for the goal.
     void noteVersion(id, 1)
     void send('record_goal', { season_id: scope, match_id: matchId, team_id: t.teamId, player_id: player, own_goal: own, period: e.period,
@@ -455,8 +455,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   }
   const patch = (id: string, p: Partial<MatchEvent>) => (events: MatchEvent[]) => events.map((x) => (x.id === id ? { ...x, ...p } : x))
   const toastEvent = c.events.find((x) => x.id === toast)
-  const toastText = toastEvent && (toastEvent.kind === 'goal' ? `Goal · ${scorerName(toastEvent, teamOf(toastEvent.teamId))} ${toastEvent.minute}′ · ${teamOf(toastEvent.teamId)?.code ?? ''}`
-    : `${eventText(toastEvent, teamOf(toastEvent.teamId))} ${toastEvent.minute}′`)
+  const toastText = toastEvent && (toastEvent.kind === 'goal' ? `Goal · ${scorerName(toastEvent, teamOf(toastEvent.teamId))} ${eventMinute(toastEvent, c.rules)} · ${teamOf(toastEvent.teamId)?.code ?? ''}`
+    : `${eventText(toastEvent, teamOf(toastEvent.teamId))} ${eventMinute(toastEvent, c.rules)}`)
   const flow = picker && 'ev' in picker ? stepOf(picker) : null
   const pickTeam = picker && 'team' in picker ? teamOf(picker.team) : undefined
   const assistEvent = picker && 'assist' in picker ? c.events.find((x) => x.id === picker.assist) : undefined

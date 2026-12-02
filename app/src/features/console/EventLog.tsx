@@ -36,7 +36,7 @@ export function EventLog({ c, waiting, onEdit }: { c: Console; waiting: Set<stri
                 <span className="body-strong">{eventMinute(e, c.rules)}</span>
                 <span className="event-goal-text">{text}</span>
                 {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>Waiting</span>}
-                {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Edit event at ${e.minute}′: ${text}`} onClick={() => onEdit(e)}>Edit event</button>}
+                {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Edit event at ${eventMinute(e, c.rules)}: ${text}`} onClick={() => onEdit(e)}>Edit event</button>}
               </li>
             )
           }
@@ -48,7 +48,7 @@ export function EventLog({ c, waiting, onEdit }: { c: Console; waiting: Set<stri
               <span className="body-strong">{eventMinute(e, c.rules)}</span>
               <span className="event-goal-text">{who}{assist ? ` · assist ${assist}` : ''} · {team(e)?.code}</span>
               {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>Waiting</span>}
-              {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Edit goal at ${e.minute}′ by ${who}`} onClick={() => onEdit(e)}>Edit goal</button>}
+              {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Edit goal at ${eventMinute(e, c.rules)} by ${who}`} onClick={() => onEdit(e)}>Edit goal</button>}
             </li>
           )
         })}
