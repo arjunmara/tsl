@@ -120,7 +120,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -457,6 +457,24 @@ n=88
 for p in 5-a-side 11-a-side custom futsal; do
   n=$((n + 1)); [ "$(ms $A $n $S1 $v "format_preset => '$p'")" = ok ] || fail "settings: preset $p refused"; v=$((v + 1))
 done
+# Lengths: saved, validated, written as the first length; a preset or a bare period_minutes clears them; a new period count drops a list of another size.
+pls() { q "select coalesce(period_lengths::text, 'null')||' '||period_minutes||' '||periods from app.season where id='$S1'"; }
+[ "$(ms $A 6101 $S1 $v "period_lengths => '{20,25}'")|$(pls)" = 'ok|{20,25} 20 2' ] || fail "0060: lengths not saved: $(pls)"
+v=$((v + 1))
+for bad in "'{20}'" "'{20,0}'" "'{20,61}'" "'{20,25,10}'"; do
+  [ "$(ms $A 6102 $S1 $v "period_lengths => $bad")" = period_lengths_invalid ] || fail "0060: accepted lengths $bad"
+  q "delete from app.command_result where command_id='$(cmd 6102)'" >/dev/null
+done
+[ "$(sver)|$(pls)" = "$v|{20,25} 20 2" ] || fail "0060: refused lengths wrote: $(pls)"
+[ "$(ms $A 6103 $S1 $v "periods => 4")|$(pls)" = 'ok|null 20 4' ] || fail "0060: a new period count kept lengths: $(pls)"
+v=$((v + 1))
+[ "$(ms $A 6104 $S1 $v "periods => 2, period_lengths => '{15,30}'")|$(pls)" = 'ok|{15,30} 15 2' ] || fail "0060: lengths with periods: $(pls)"
+v=$((v + 1))
+[ "$(ms $A 6105 $S1 $v "period_minutes => 25")|$(pls)" = 'ok|null 25 2' ] || fail "0060: period_minutes did not clear lengths: $(pls)"
+v=$((v + 1))
+[ "$(ms $A 6106 $S1 $v "period_lengths => '{15,30}'")" = ok ] || fail "0060: lengths again"
+v=$((v + 1))
+[ "$(ms $A 6107 $S1 $v "format_preset => 'futsal'")|$(pls)" = 'ok|null 20 2' ] || fail "0060: a preset kept lengths: $(pls)"
 [ "$(ms $B 95 $S1 $v "period_minutes => 10")" = not_authorized ] || fail "settings: non-member not refused"
 [ "$(ms $A 96 $S9 1 "format_preset => 'futsal'")" = season_started ] || fail "settings: started season"
 out=$(as anon "select app.set_match_settings('$(cmd 97)', '$S1', 1)" 2>&1 || true)
@@ -920,7 +938,7 @@ others=$(q "select string_agg(format('%s(%s)', p.proname, (select string_agg(for
     when a.n = 'season_id' then quote_literal('$S5') when a.n = 'team_id' then quote_literal('$X')
     when a.n = 'link_id' then quote_literal('$LX') when a.t = 'uuid'::regtype then 'gen_random_uuid()'
     when a.t in ('integer'::regtype, 'smallint'::regtype, 'numeric'::regtype) then '1' when a.t = 'boolean'::regtype then 'true' when a.t = 'date'::regtype then '''2026-12-01''' when a.t = 'timestamptz'::regtype then 'now()'
-    when a.t in ('text[]'::regtype, 'uuid[]'::regtype, 'jsonb'::regtype) then '''{}''' else '''x''' end), ', ' order by a.o)
+    when a.t in ('text[]'::regtype, 'uuid[]'::regtype, 'int[]'::regtype, 'jsonb'::regtype) then '''{}''' else '''x''' end), ', ' order by a.o)
     from unnest(p.proargnames, p.proargtypes::oid[]::regtype[]) with ordinality a(n, t, o))), E'\n' order by p.proname)
   from pg_proc p where p.pronamespace = 'app'::regnamespace and p.prorettype = 'jsonb'::regtype
     and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person}'::name[])")
@@ -3427,7 +3445,7 @@ out=$(as anon "select app.set_template('$(cmd 4107)', '$T15', 'split', 1)" 2>&1 
 # --- New Season (Story 6.1): copy the last finished Season's answers and Sponsors; refuse while it runs.
 TN=11111111-0000-4000-8000-0000000001a0 SN1=21111111-0000-4000-8000-0000000001a0 SN2=21111111-0000-4000-8000-0000000001a1 SN3=21111111-0000-4000-8000-0000000001a2
 create $A 4200 $TN $SN1 'Copy Cup' >/dev/null
-q "update app.season set description='d', rules='r', photo_consent='p', venue='Hall', format_preset=(select key from app.format_preset limit 1), periods=2, period_minutes=15, clock='running',
+q "update app.season set description='d', rules='r', photo_consent='p', venue='Hall', format_preset=(select key from app.format_preset limit 1), periods=2, period_minutes=15, period_lengths='{10,20}', clock='running',
    half_time_minutes=5, extra_time=true, extra_time_periods=2, extra_time_minutes=5, shootout=true, substitutions='limited', max_substitutions=6, foul_warning=5, timeouts_per_period=1,
    power_play_minutes=2, starters=5, max_bench=7, staff_roles='{manager,physio}', structure='groups_knockout', group_count=2, teams_per_group=4, qualifiers_per_group=2,
    points_win=3, points_draw=1, points_loss=0, tiebreaks='{goal_difference,goals_scored}', setup_step=7, starts_on='2026-01-01', ends_on='2026-02-01', registration_deadline='2026-01-01',
@@ -3443,7 +3461,7 @@ sv=$(q "select version from app.season where id='$SN1'"); spv=$(q "select string
 [ "$(ns $B 4202 $SN2)|$(as anon "select 1 from app.new_season('$(cmd 4202)', '$TN', '$SN2')" 2>&1 | grep -c 'permission denied')|$(q "select count(*) from app.season where tournament_id='$TN'")" = "not_authorized|1|1" ] || fail "new season: non-member or anon"
 r=$(as $A "select app.new_season('$(cmd 4203)', '$TN', '$SN2')")
 [ "$(q "select (r->>'ok')||(r->>'number')||(r->>'version')||(r->>'season_id') from (select '$r'::jsonb r) x")" = "true21$SN2" ] || fail "new season: result $r"
-cols="description, rules, photo_consent, venue, format_preset, periods, period_minutes, clock, half_time_minutes, extra_time, extra_time_periods, extra_time_minutes, shootout, substitutions, max_substitutions, foul_warning, timeouts_per_period, power_play_minutes, starters, max_bench, staff_roles, structure, group_count, teams_per_group, qualifiers_per_group, points_win, points_draw, points_loss, tiebreaks"
+cols="description, rules, photo_consent, venue, format_preset, periods, period_minutes, period_lengths, clock, half_time_minutes, extra_time, extra_time_periods, extra_time_minutes, shootout, substitutions, max_substitutions, foul_warning, timeouts_per_period, power_play_minutes, starters, max_bench, staff_roles, structure, group_count, teams_per_group, qualifiers_per_group, points_win, points_draw, points_loss, tiebreaks"
 [ "$(q "select count(*) from app.season a, app.season b where a.id='$SN1' and b.id='$SN2' and row($(echo "$cols" | sed -E 's/[a-z_]+/a.&/g')) is not distinct from row($(echo "$cols" | sed -E 's/[a-z_]+/b.&/g'))")" = 1 ] || fail "new season: a setup answer was not copied"
 [ "$(q "select status||setup_step||version||coalesce(starts_on::text,'-')||coalesce(ends_on::text,'-')||coalesce(registration_deadline::text,'-')||coalesce(fixtures_published_at::text,'-')||coalesce(scorer_token_hash,'-') from app.season where id='$SN2'")" = "setup21-----" ] || fail "new season: state or dates copied"
 [ "$(q "select count(*) from app.sponsor a join app.sponsor b on b.season_id='$SN2' and b.caption=a.caption and b.logo_path=a.logo_path and b.ad_paths=a.ad_paths and b.sort=a.sort and b.id<>a.id where a.season_id='$SN1'")|$(q "select count(*) from app.sponsor where season_id='$SN2'")" = "2|2" ] || fail "new season: Sponsors not copied as new rows"
@@ -4322,6 +4340,71 @@ out=$(q "insert into app.squad_entry (tournament_id, team_id, player_id, shirt_n
 [[ $out == *squad_entry_shirt_number_check* ]] || fail "copy: shirt number range check is gone: $out"
 # The legacy tables were only read.
 [ "$(legacy_sums)" = "$legacy_before" ] || fail "copy: a legacy table changed"
+
+# --- 0060 (CLOCK-1): each period has its own length; the clock stops at the limit; added time. S60 is a running-clock Season with lengths 20 and 25,
+# S61 a stopped-clock one without lengths. D9 scores both; backdating anchor_at stands in for time passing.
+S60=21111111-0000-4000-8000-000000006001 S61=21111111-0000-4000-8000-000000006002
+Y1=41111111-0000-4000-8000-000000006011 Y2=41111111-0000-4000-8000-000000006012 Y3=41111111-0000-4000-8000-000000006013 Y4=41111111-0000-4000-8000-000000006014
+K1=51111111-0000-4000-8000-000000006021 K2=51111111-0000-4000-8000-000000006022 K3=51111111-0000-4000-8000-000000006023 K4=51111111-0000-4000-8000-000000006024 K5=51111111-0000-4000-8000-000000006025
+q "insert into app.season (id, tournament_id, number, status, starters, max_bench, periods, period_minutes, period_lengths, clock, extra_time, extra_time_periods, extra_time_minutes) values
+  ('$S60', '$T15', 40, 'started', 2, 2, 2, 20, '{20,25}', 'running', true, 2, 5), ('$S61', '$T15', 41, 'started', 2, 2, 2, 20, null, 'stopped', false, 2, 5)" >/dev/null
+q "insert into app.team (id, tournament_id, season_id, name, code, kit_colour, status) values
+  ('$Y1', '$T15', '$S60', 'Lim A', 'LMA', '#ff0000', 'approved'), ('$Y2', '$T15', '$S60', 'Lim B', 'LMB', '#0000ff', 'approved'),
+  ('$Y3', '$T15', '$S61', 'Lim C', 'LMC', '#ff0000', 'approved'), ('$Y4', '$T15', '$S61', 'Lim D', 'LMD', '#0000ff', 'approved')" >/dev/null
+q "insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id, status) values
+  ('$K1', '$T15', '$S60', 'group', 'Group A', 1, '$Y1', '$Y2', 'scheduled'), ('$K2', '$T15', '$S60', 'knockout', 'Final', 2, '$Y1', '$Y2', 'scheduled'),
+  ('$K3', '$T15', '$S61', 'group', 'Group A', 1, '$Y3', '$Y4', 'scheduled'), ('$K4', '$T15', '$S60', 'group', 'Group A', 3, '$Y1', '$Y2', 'scheduled'), ('$K5', '$T15', '$S60', 'group', 'Group A', 4, '$Y1', '$Y2', 'scheduled')" >/dev/null
+q "insert into app.match_lineup (tournament_id, season_id, match_id, team_id, side, starters, kit_colour)
+  select '$T15', m.season_id, m.id, t.team, t.side, '{}', '#ff0000' from app.match m join lateral (values (m.home_team_id, 'home'), (m.away_team_id, 'away')) t (team, side) on true
+  where m.id in ('$K1', '$K2', '$K3', '$K4', '$K5')" >/dev/null
+q "insert into app.scorer_device (tournament_id, season_id, user_id, label, status, number_hash, expires_at) values
+  ('$T15', '$S60', '$D9', 'Limit phone', 'approved', repeat('0', 64), now() + interval '1 hour'), ('$T15', '$S61', '$D9', 'Limit phone', 'approved', repeat('0', 64), now() + interval '1 hour')" >/dev/null
+q "update app.match set scoring_device = '$D9' where id in ('$K1', '$K2', '$K3', '$K4', '$K5')" >/dev/null
+ck6() { local s=$S60; [ "${4:-}" = s61 ] && s=$S61; tc "$1" "$2(gen_random_uuid(), '$s', '$3', $(mver "$3"))"; }
+lim() { q "select coalesce(clock->>'limit_ms', 'none')||':'||coalesce(clock->>'added', 'none')||':'||(clock->>'elapsed_ms') from app.match where id='$1'"; }
+ago() { q "update app.match set clock = jsonb_set(clock, '{anchor_at}', to_jsonb(now() - interval '$2')) where id='$1'" >/dev/null; }
+out=$(as anon "select app.add_time('$(cmd 6108)', '$S60', '$K1', 1)" 2>&1 || true)
+[[ $out == *"permission denied for function"* ]] || fail "anon: can execute add_time: $out"
+# The console reads the lengths (always one per regular period) and the Format's clock.
+[ "$(as $D9 "select (j->'rules'->>'period_lengths')||'|'||(j->'rules'->>'clock') from (select app.console_match('$K1') j) x")" = '[20, 25]|running' ] || fail "0060: console lengths"
+[ "$(as $D9 "select (j->'rules'->>'period_lengths')||'|'||(j->'rules'->>'clock') from (select app.console_match('$K3') j) x")" = '[20, 20]|stopped' ] || fail "0060: console lengths without a list"
+# The first period's limit, the check before the limit, who may add time.
+[ "$(ck6 $D9 start_clock $K1)|$(lim $K1)" = 'ok|1200000:false:0' ] || fail "0060: first limit: $(lim $K1)"
+[ "$(ck6 $D9 add_time $K1)" = add_time_invalid ] || fail "0060: add_time before the limit"
+ago $K1 '25 minutes'
+[ "$(ck6 $A add_time $K1)|$(ck6 $D10 add_time $K1)" = 'not_scoring_device|not_authorized' ] || fail "0060: add_time by a non-holder"
+[ "$(lim $K1)" = '1200000:false:0' ] || fail "0060: a refused add_time wrote"
+[ "$(ck6 $D9 add_time $K1)|$(q "select (clock->>'added')||':'||(clock->>'running')||':'||((clock->>'elapsed_ms')::int between 1500000 and 1503000)::text from app.match where id='$K1'")" = 'ok|true:true:true' ] || fail "0060: add_time on a running clock keeps counting from the limit: $(lim $K1)"
+[ "$(ck6 $D9 add_time $K1)" = add_time_invalid ] || fail "0060: add_time twice"
+ago $K1 '90 seconds'
+[ "$(ck6 $D9 pause_clock $K1)|$(q "select (clock->>'elapsed_ms')::int between 1589000 and 1593000 from app.match where id='$K1'")" = 'ok|t' ] || fail "0060: elapsed past the limit is kept after add_time: $(lim $K1)"
+# Next period: the second length; left running for hours it stops at the limit; set_clock and the period end are capped too.
+[ "$(ck6 $D9 start_clock $K1)|$(ck6 $D9 next_period $K1)|$(ck6 $D9 next_period $K1)|$(lim $K1)" = 'ok|ok|ok|1500000:false:0' ] || fail "0060: second limit: $(lim $K1)"
+ago $K1 '5 hours'
+[ "$(ck6 $D9 pause_clock $K1)|$(lim $K1)" = 'ok|1500000:false:1500000' ] || fail "0060: pause after the limit: $(lim $K1)"
+[ "$(tc $D9 "set_clock('$(cmd 6150)', '$S60', '$K1', $(mver $K1), 1900000)")|$(lim $K1)" = 'ok|1500000:false:1500000' ] || fail "0060: set_clock past the limit: $(lim $K1)"
+[ "$(tc $D9 "set_clock('$(cmd 6151)', '$S60', '$K1', $(mver $K1), 600000)")|$(lim $K1)" = 'ok|1500000:false:600000' ] || fail "0060: set_clock inside the limit"
+q "update app.match set clock = jsonb_set(jsonb_set(clock, '{elapsed_ms}', '1500000'), '{running}', 'true') where id='$K1'" >/dev/null; ago $K1 '5 hours'
+[ "$(ck6 $D9 end_match $K1)|$(q "select minute from app.match_event where match_id='$K1' and kind='match_end'")|$(lim $K1)" = 'ok|25|1500000:false:1500000' ] || fail "0060: end_match after the limit: $(lim $K1)"
+# Extra time: a knockout Match's extra period has extra_time_minutes.
+[ "$(ck6 $D9 start_clock $K2)|$(ck6 $D9 next_period $K2)|$(ck6 $D9 next_period $K2)|$(lim $K2)|$(ck6 $D9 next_period $K2)|$(lim $K2)" = 'ok|ok|ok|1500000:false:0|ok|300000:false:0' ] || fail "0060: limits $(lim $K2)"
+# Paused exactly at the limit, a running-clock Format can still add time; it starts at that tap. A goal keeps the clock time it was entered at.
+[ "$(ck6 $D9 start_clock $K5)" = ok ] || fail "0060: K5 start"
+ago $K5 '25 minutes'
+[ "$(ck6 $D9 pause_clock $K5)|$(lim $K5)" = 'ok|1200000:false:1200000' ] || fail "0060: paused at the limit: $(lim $K5)"
+[ "$(ck6 $D9 add_time $K5)|$(lim $K5)|$(q "select clock->>'running' from app.match where id='$K5'")" = 'ok|1200000:true:1200000|true' ] || fail "0060: add_time while paused at the limit: $(lim $K5)"
+[ "$(tc $D9 "record_goal('$(cmd 6160)', '$S60', '$K5', '$Y1', null, false, 1, 20, now(), 1270000)")|$(q "select minute||':'||clock_ms from app.match_event where id='$(cmd 6160)'")" = 'ok|20:1270000' ] || fail "0060: goal clock_ms"
+# A stopped-clock Format never adds time, even past the limit.
+[ "$(ck6 $D9 start_clock $K3 s61)|$(lim $K3)" = 'ok|1200000:false:0' ] || fail "0060: stopped-clock limit: $(lim $K3)"
+ago $K3 '25 minutes'
+[ "$(ck6 $D9 add_time $K3 s61)|$(lim $K3)" = 'add_time_invalid|1200000:false:0' ] || fail "0060: stopped-clock Format added time"
+# A clock written before 0060 has no limit and counts as before.
+q "update app.match set status = 'live', clock = jsonb_build_object('running', true, 'anchor_at', now() - interval '3 hours', 'elapsed_ms', 0, 'period', 1, 'interval', false) where id='$K4'" >/dev/null
+[ "$(ck6 $D9 pause_clock $K4)|$(q "select (clock->>'elapsed_ms')::bigint > 10700000 and not clock ? 'limit_ms' from app.match where id='$K4'")" = 'ok|t' ] || fail "0060: a clock without a limit changed: $(lim $K4)"
+# The Overlay's clock carries the limit and added.
+q "update app.live_state set on_air_match_id = '$OM1' where tournament_id = '$TO'; update app.match set clock = coalesce(clock, '{\"running\": false, \"anchor_at\": null, \"elapsed_ms\": 0, \"period\": 1, \"interval\": false}'::jsonb) || '{\"limit_ms\": 1200000, \"added\": true}' where id='$OM1'" >/dev/null
+q "select app.overlay_refresh('$TO')" >/dev/null
+[ "$(q "select (state#>>'{match,clock,limit_ms}')||':'||(state#>>'{match,clock,added}') from app.overlay_state where tournament_id='$TO'")" = '1200000:true' ] || fail "0060: Overlay clock lacks the limit"
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

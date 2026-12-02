@@ -11,7 +11,7 @@ import { ConfirmSheet } from '../../ui/ConfirmSheet'
 import { Problem } from '../auth/Screen'
 import { setConsoleMode } from '../save-status/mode'
 import { Unavailable, UUID } from '../setup/Setup'
-import { useWakeLock } from './Clock'
+import { useTimeUp, useWakeLock } from './Clock'
 import { AwardsSheet, awardGroups, type Finish } from './Awards'
 import { EventEditors } from './EventEditors'
 import { EventLog } from './EventLog'
@@ -82,6 +82,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   const [handOpen, setHandOpen] = useState(false)
   const { entries } = useOutbox()
   useWakeLock()
+  // The running period has reached its limit (0060): the next-period button becomes the main one and Pause goes.
+  const timedOut = useTimeUp(typeof c === 'object' && c ? c.clock : null)
 
   // What this screen shows is kept on the phone with the command ids of the queued changes already in it, so a reload with no signal opens it again.
   // Set when a change had to wait: once the queue empties, the console is read again (the On-air flag, the ids the server gave).
@@ -374,7 +376,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     const own = who === 'own'
     const player = own || who === 'unknown' ? null : who
     const e: MatchEvent = { id, kind: 'goal', period: c.clock.period, minute: goalMinute(c.clock, c.rules, at), enteredAt: at.toISOString(), home: null, away: null,
-      teamId: t.teamId, playerId: player, assistId: null, ownGoal: own, version: 1 }
+      teamId: t.teamId, playerId: player, assistId: null, ownGoal: own, version: 1, clockMs: Math.floor(elapsedAt(c.clock, at)) }
     const events = [e, ...c.events]
     setProblem(null)
     setNotice('')
@@ -385,7 +387,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     // The goal's version is 1 until its changes come back; each change replays from the outbox's base version for the goal.
     void noteVersion(id, 1)
     void send('record_goal', { season_id: scope, match_id: matchId, team_id: t.teamId, player_id: player, own_goal: own, period: e.period,
-      minute: e.minute, at: e.enteredAt }, { scope: matchId, commandId: id }).then(settle)
+      minute: e.minute, at: e.enteredAt, clock_ms: e.clockMs }, { scope: matchId, commandId: id }).then(settle)
   }
 
   // Records a card, foul, sub, timeout or missed penalty at once (offline too); same outbox scope as goals and the clock.
@@ -554,15 +556,21 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
           {c.holder && running && fin && <PrimaryButton label="Finish match" onClick={() => setFin({ ...fin, step: 'sheet' })} />}
           {c.holder && running && !fin && (
             <div className="clock-controls">
-              {c.clock.interval ? null : c.clock.running
+              {c.clock.interval || timedOut ? null : c.clock.running
                 ? <button type="button" className="ui-button ui-primary clock-pause" onClick={() => void clockStep('pause')}><span className="clock-pause-icon" aria-hidden="true" />Pause clock</button>
                 : c.clock.period === 0 && !confirmed
                   ? null
                   : <PrimaryButton label={c.clock.period === 0 ? 'Start clock' : 'Resume clock'} onClick={() => void clockStep('start')} />}
-              <div className="period-row">{buttons.map((b) => b.op === 'end'
-                ? <DestructiveButton key={b.label} label={b.label} sheetTitle={`End the match at ${view.score.home}–${view.score.away}?`} before="Live" after="Finished"
-                    actionLabel="End the match" note="This is logged." onConfirm={whistle} />
-                : <SecondaryButton key={b.label} label={b.label} onClick={() => void clockStep('next')} />)}</div>
+              <div className="period-row">{buttons.map((b, i) => b.op === 'end'
+                ? timedOut && i === 0
+                  ? <PrimaryButton key={b.label} label={b.label} onClick={() => setAsk({ title: `End the match at ${view.score.home}–${view.score.away}?`, before: 'Live', after: 'Finished',
+                      action: 'End the match', destructive: true, run: whistle })} />
+                  : <DestructiveButton key={b.label} label={b.label} sheetTitle={`End the match at ${view.score.home}–${view.score.away}?`} before="Live" after="Finished"
+                      actionLabel="End the match" note="This is logged." onConfirm={whistle} />
+                : timedOut && i === 0
+                  ? <PrimaryButton key={b.label} label={b.label} onClick={() => void clockStep('next')} />
+                  : <SecondaryButton key={b.label} label={b.label} onClick={() => void clockStep('next')} />)}
+                {timedOut && c.rules.clockFormat === 'running' && !c.clock.added && <SecondaryButton label="Add time" onClick={() => void clockStep('add')} />}</div>
             </div>
           )}
           {live && !fin && <GoalButtons home={home} away={away} kits={kits} onGoal={(t) => setPicker({ team: t.teamId })} />}

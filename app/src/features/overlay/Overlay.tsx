@@ -1,6 +1,6 @@
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
-import { serverNow, syncClock } from '../../domain/clock'
+import { capMs, clockText, reachedLimit, serverNow, syncClock } from '../../domain/clock'
 import { formatDate, inZone } from '../../domain/format'
 import { DEFAULT_LAYOUT, layerHeight, logoUrl, placeOf, watchOverlay, type LayerKey, type Layout, type OverlayState } from '../../domain/overlay'
 import { brandDefaults, inkFor, textColours, token } from '../../ui/brand'
@@ -12,15 +12,11 @@ const ordinal = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3
 const periodLabel = (n: number, periods?: number) =>
   n < 1 ? '' : !periods ? ordinal(n) : n > periods ? `ET${n - periods}` : periods === 2 ? ordinal(n) : `P${n}`
 
-/** Elapsed Match time in ms: the stored elapsed time plus the time since its anchor while the clock runs, read on the server's time. */
+/** Elapsed Match time in ms: the stored elapsed time plus the time since its anchor while the clock runs, read on the server's time; never past the period's limit unless added. */
 function elapsedMs(c: Match['clock']): number {
   const num = (n: number) => (Number.isFinite(n) ? n : 0)
   const since = c.running && c.anchor_at ? Math.max(0, num(serverNow().getTime() - Date.parse(c.anchor_at))) : 0
-  return num(c.elapsed_ms) + since
-}
-const mmss = (ms: number) => {
-  const s = Math.floor(Math.max(0, ms) / 1000)
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+  return capMs(num(c.elapsed_ms) + since, c.limit_ms, c.added)
 }
 
 /** A render error on stream shows nothing, not the app's crash screen. */
@@ -336,8 +332,9 @@ function ScoreBug({ m, state }: { m: Match; state: OverlayState }) {
         <span aria-hidden="true">-</span>
         <span data-score style={{ fontVariantNumeric: 'tabular-nums' }}>{m.score.away}</span>
         <span data-team="away" style={{ ...chip(m.away.kit), padding: '0 calc(1 * var(--u))', borderRadius: 'calc(0.6 * var(--u))' }}>{m.away.code}</span>
-        <span data-clock style={{ fontVariantNumeric: 'tabular-nums', marginLeft: 'calc(1 * var(--u))' }}>{mmss(ms)}</span>
+        <span data-clock style={{ fontVariantNumeric: 'tabular-nums', marginLeft: 'calc(1 * var(--u))' }}>{clockText(ms, m.clock.limit_ms, m.clock.added)}</span>
         {period && <span data-period>{period}</span>}
+        {m.status === 'live' && m.period >= 1 && !m.clock.interval && reachedLimit(ms, m.clock.limit_ms, m.clock.added) && <span data-timeup>Time up</span>}
         {m.status === 'live' && m.period >= 1 && (
           <span data-live style={{ background: live.fill ?? 'var(--live)', color: live.text, padding: '0 calc(1 * var(--u))', borderRadius: 'calc(0.6 * var(--u))' }}>LIVE</span>
         )}

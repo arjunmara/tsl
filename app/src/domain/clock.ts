@@ -25,3 +25,21 @@ export async function syncClock() {
 }
 
 export const serverNow = () => new Date(Date.now() + offset)
+
+// The Match clock's time limit (0060). One display rule for the console, the Overlay and anything else that prints the clock.
+
+/** Shown time: the elapsed time, never past the period's limit unless added time was asked for. A clock with no limit (before 0060) is uncapped. */
+export const capMs = (ms: number, limit?: number | null, added?: boolean): number => (limit == null || added ? ms : Math.min(ms, limit))
+
+/** "20:00", then "20:00 +1:30" while added time counts; ms is the capped time from capMs. Past an hour the minutes keep counting. */
+export function clockText(ms: number, limit?: number | null, added?: boolean): string {
+  const two = (n: number) => String(n).padStart(2, '0')
+  const mmss = (t: number) => `${two(Math.floor(t / 60))}:${two(t % 60)}`
+  const s = Math.floor(Math.max(0, ms) / 1000)
+  if (!added || limit == null || ms <= limit) return mmss(s)
+  const extra = s - Math.floor(limit / 1000)
+  return `${mmss(Math.floor(limit / 1000))} +${Math.floor(extra / 60)}:${two(extra % 60)}`
+}
+
+/** The period has reached its limit and no added time was asked for: "Time up". */
+export const reachedLimit = (ms: number, limit?: number | null, added?: boolean): boolean => limit != null && !added && ms >= limit

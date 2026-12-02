@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { dividerText, eventText, scorerName, type Console, type ConsoleTeam, type EventKind, type MatchEvent, type SquadPlayer } from '../../domain/console'
+import { dividerText, eventMinute, eventText, scorerName, type Console, type ConsoleTeam, type EventKind, type MatchEvent, type SquadPlayer } from '../../domain/console'
 import { Sheet } from '../../ui/Sheet'
 
 const icons: Record<EventKind, string> = { card: '🟨', foul: '✋', sub: '🔄', timeout: '⏸', missed_penalty: '🥅' }
@@ -33,7 +33,7 @@ export function EventLog({ c, waiting, onEdit }: { c: Console; waiting: Set<stri
             return (
               <li key={e.id} className="body event-goal" data-event={e.id}>
                 <span aria-hidden="true">{icons[e.kind as EventKind]}</span>
-                <span className="body-strong">{e.minute}′</span>
+                <span className="body-strong">{eventMinute(e, c.rules)}</span>
                 <span className="event-goal-text">{text}</span>
                 {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>Waiting</span>}
                 {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Edit event at ${e.minute}′: ${text}`} onClick={() => onEdit(e)}>Edit event</button>}
@@ -45,7 +45,7 @@ export function EventLog({ c, waiting, onEdit }: { c: Console; waiting: Set<stri
           return (
             <li key={e.id} className="body event-goal" data-goal={e.id}>
               <span aria-hidden="true">⚽</span>
-              <span className="body-strong">{e.minute}′</span>
+              <span className="body-strong">{eventMinute(e, c.rules)}</span>
               <span className="event-goal-text">{who}{assist ? ` · assist ${assist}` : ''} · {team(e)?.code}</span>
               {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>Waiting</span>}
               {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Edit goal at ${e.minute}′ by ${who}`} onClick={() => onEdit(e)}>Edit goal</button>}

@@ -1372,7 +1372,8 @@ button.console-air {
 .period-row .ui-button {
   width: 100%;
 }
-.scoreboard-limit {
+.scoreboard-limit,
+.scoreboard-timeup {
   color: var(--live);
 }
 .scoreboard-power {

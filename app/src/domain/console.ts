@@ -1,5 +1,5 @@
 import { runCommand, type CommandResult } from './commands'
-import { serverNow } from './clock'
+import { capMs, reachedLimit, serverNow } from './clock'
 import { inZone } from './format'
 import { supabase } from './supabase'
 
@@ -9,7 +9,9 @@ export type SquadPlayer = { playerId: string; name: string; shirt: number | null
 export type Lineup = { starters: string[]; bench: string[]; kitColour: string; version: number }
 export type ConsoleTeam = { teamId: string; name: string; code: string; registeredKit: string | null; side: 'home' | 'away'; squad: SquadPlayer[]; lineup: Lineup | null }
 /** The Match clock (Story 4.3): elapsedMs plus, while running, the time since anchorAt. period 0: not started; interval: between periods. */
-export type ClockState = { running: boolean; anchorAt: string | null; elapsedMs: number; period: number; interval: boolean }
+export type ClockState = { running: boolean; anchorAt: string | null; elapsedMs: number; period: number; interval: boolean
+  /** This period's time limit in ms and whether added time was asked for (0060); no limit on a clock started before it. */
+  limitMs: number | null; added: boolean }
 /** A Period divider (or clock correction) of the Event log; home and away: the score then. */
 export type MatchEvent = {
   id: string; kind: 'period_start' | 'period_end' | 'match_end' | 'clock_set' | 'goal' | EventKind; period: number; minute: number; enteredAt: string; home: number | null; away: number | null
@@ -25,6 +27,8 @@ export type Console = {
     homeId: string | null; awayId: string | null; homePens: number | null; awayPens: number | null; momId: string | null; fairId: string | null }
   /** periods: regular periods; extraTimePeriods: 0 unless this is a knockout Match with extra time on. */
   rules: { starters: number; maxBench: number; periods: number; extraTimePeriods: number; periodMinutes: number; extraTimeMinutes: number
+    /** One length in minutes per regular period, and the Format's clock (0060). */
+    periodLengths: number[]; clockFormat: 'running' | 'stopped'
     /** Season settings (Story 4.5); null when off. */
     foulWarning: number | null; timeoutsPerPeriod: number | null; limitedSubs: boolean; maxSubs: number | null; powerPlayMinutes: number | null }
   clock: ClockState
@@ -40,9 +44,9 @@ export type Console = {
 type Row = {
   match: { id: string; season_id: string; tournament_id: string; stage: string; round: string; label: string | null; kick_off: string | null; status: string; season_status: string; version: number
     home_team_id?: string | null; away_team_id?: string | null; home_pens?: number | null; away_pens?: number | null; mom_player_id?: string | null; fair_player_id?: string | null }
-  rules: { starters: number; max_bench: number; periods: number; extra_time_periods: number; period_minutes?: number; extra_time_minutes?: number
+  rules: { starters: number; max_bench: number; periods: number; extra_time_periods: number; period_minutes?: number; extra_time_minutes?: number; period_lengths?: number[]; clock?: 'running' | 'stopped' | null
     foul_warning?: number | null; timeouts_per_period?: number | null; substitutions?: string; max_substitutions?: number | null; power_play_minutes?: number | null }
-  clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number; interval: boolean }
+  clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number; interval: boolean; limit_ms?: number | null; added?: boolean }
   score: { home: number; away: number }
   events: { id: string; kind: MatchEvent['kind']; period: number; minute: number; entered_at: string; home: number | null; away: number | null
     team_id?: string | null; player_id?: string | null; assist_id?: string | null; own_goal?: boolean; version?: number
@@ -65,9 +69,11 @@ export async function readConsole(matchId: string): Promise<Console | 'none' | {
         homeId: r.match.home_team_id ?? null, awayId: r.match.away_team_id ?? null, homePens: r.match.home_pens ?? null, awayPens: r.match.away_pens ?? null, momId: r.match.mom_player_id ?? null, fairId: r.match.fair_player_id ?? null },
       rules: { starters: r.rules.starters, maxBench: r.rules.max_bench, periods: r.rules.periods, extraTimePeriods: r.rules.extra_time_periods,
         periodMinutes: r.rules.period_minutes ?? 20, extraTimeMinutes: r.rules.extra_time_minutes ?? 5,
+        periodLengths: r.rules.period_lengths ?? Array(r.rules.periods).fill(r.rules.period_minutes ?? 20), clockFormat: r.rules.clock === 'running' ? 'running' : 'stopped',
         foulWarning: r.rules.foul_warning ?? null, timeoutsPerPeriod: r.rules.timeouts_per_period ?? null, limitedSubs: r.rules.substitutions === 'limited',
         maxSubs: r.rules.max_substitutions ?? null, powerPlayMinutes: r.rules.power_play_minutes ?? null },
-      clock: { running: r.clock.running, anchorAt: r.clock.anchor_at, elapsedMs: r.clock.elapsed_ms, period: r.clock.period, interval: r.clock.interval },
+      clock: { running: r.clock.running, anchorAt: r.clock.anchor_at, elapsedMs: r.clock.elapsed_ms, period: r.clock.period, interval: r.clock.interval,
+        limitMs: r.clock.limit_ms ?? null, added: !!r.clock.added },
       score: r.score,
       events: r.events.map((e) => ({ id: e.id, kind: e.kind, period: e.period, minute: e.minute, enteredAt: e.entered_at, home: e.home, away: e.away,
         teamId: e.team_id, playerId: e.player_id, assistId: e.assist_id, ownGoal: e.own_goal, version: e.version,
@@ -154,9 +160,24 @@ export function lineupReason(starters: number, bench: number, rules: Console['ru
 
 // The Match clock (Story 4.3). Every phone shows the same time: elapsedMs plus, while running, the server-corrected time since anchorAt.
 
-/** The clock's time in milliseconds at `now`. */
+/** The clock's time in milliseconds at `now`: never past the period's limit unless added time was asked for (0060). */
 export const elapsedAt = (c: ClockState, now: Date): number =>
-  c.elapsedMs + (c.running && c.anchorAt ? Math.max(0, now.getTime() - Date.parse(c.anchorAt)) : 0)
+  capMs(c.elapsedMs + (c.running && c.anchorAt ? Math.max(0, now.getTime() - Date.parse(c.anchorAt)) : 0), c.limitMs, c.added)
+
+/** The running period has reached its limit: the console says "Time up". Not between periods, not before kick-off. */
+export const timeUp = (c: ClockState, now: Date): boolean => c.period > 0 && !c.interval && reachedLimit(elapsedAt(c, now), c.limitMs, c.added)
+
+/** The length of period `p` (regular or extra time) in minutes. */
+export const periodLength = (rules: Console['rules'], p: number): number =>
+  p <= rules.periods ? rules.periodLengths?.[p - 1] ?? rules.periodMinutes : rules.extraTimeMinutes
+
+/** The minute of an event in words: "12′", or "20+2′" when it was entered in added time (the stored minute is the period's last, its clock time is past the limit). */
+export function eventMinute(e: MatchEvent, rules: Console['rules']): string {
+  let end = 0
+  for (let p = 1; p <= e.period; p++) end += periodLength(rules, p)
+  const over = (e.clockMs ?? 0) - periodLength(rules, e.period) * 60000
+  return e.clockMs != null && over > 0 && e.minute === end ? `${end}+${Math.floor(over / 60000) + 1}′` : `${e.minute}′`
+}
 
 /** "12:40"; past an hour the minutes keep counting ("105:00"). */
 export const formatClock = (ms: number): string => {
@@ -170,14 +191,14 @@ export function parseClock(text: string): number | null {
   return m && Number(m[1]) <= 360 && (Number(m[1]) < 360 || m[2] === '00') ? (Number(m[1]) * 60 + Number(m[2])) * 1000 : null
 }
 
-/** "1st half" and "2nd half" for two periods, else "period 3"; then "extra time", "extra time 2". */
-export function periodName(n: number, rules: Console['rules']): string {
+/** "1st half" and "2nd half" for two periods, quarters for four, else "period 3"; then "extra time", "extra time 2". */
+export function periodName(n: number, rules: Pick<Console['rules'], 'periods'>): string {
   if (n > rules.periods) return n === rules.periods + 1 ? 'extra time' : `extra time ${n - rules.periods}`
-  return rules.periods === 2 ? ['1st half', '2nd half'][n - 1]! : `period ${n}`
+  return rules.periods === 2 ? ['1st half', '2nd half'][n - 1]! : rules.periods === 4 ? `${['1st', '2nd', '3rd', '4th'][n - 1]} quarter` : `period ${n}`
 }
 
-export type ClockOp = 'start' | 'pause' | 'next' | 'set' | 'end' | 'undo'
-export const clockCommand: Record<ClockOp, string> = { start: 'start_clock', pause: 'pause_clock', next: 'next_period', set: 'set_clock', end: 'end_match', undo: 'undo_period' }
+export type ClockOp = 'start' | 'pause' | 'next' | 'set' | 'end' | 'undo' | 'add'
+export const clockCommand: Record<ClockOp, string> = { start: 'start_clock', pause: 'pause_clock', next: 'next_period', set: 'set_clock', end: 'end_match', undo: 'undo_period', add: 'add_time' }
 
 /** The period button(s) now: what each does and the command it sends, as the server decides it. None before kick-off. */
 export function periodButtons(c: ClockState, rules: Console['rules'], level = false): { label: string; op: 'next' | 'end' }[] {
@@ -196,17 +217,19 @@ export function stepClock(c: ClockState, op: ClockOp, at: Date, rules: Console['
   const to = (p: Partial<ClockState>): ClockState => ({ ...c, anchorAt: stamp, ...p })
   if (op === 'start') {
     if (c.running || c.interval) return null
-    return c.period === 0 ? { clock: to({ running: true, elapsedMs: 0, period: 1 }), status: 'live', event: 'period_start' } : { clock: to({ running: true }) }
+    return c.period === 0 ? { clock: to({ running: true, elapsedMs: 0, period: 1, limitMs: periodLength(rules, 1) * 60000, added: false }), status: 'live', event: 'period_start' } : { clock: to({ running: true }) }
   }
   if (op === 'pause') return c.running ? { clock: to({ running: false, elapsedMs: el }) } : null
   if (c.period === 0) return null
   // Undo of an interval ("Start half-time"): the clock leaves it, running or paused as it was; the period_end divider goes (see dropPeriodEnd).
   if (op === 'undo') return c.interval ? { clock: to({ running: !!resume, interval: false, elapsedMs: resume ? el : c.elapsedMs }), undo: true } : null
-  if (op === 'set') return ms == null || ms < 0 ? null : { clock: to({ elapsedMs: ms }), event: 'clock_set' }
+  if (op === 'set') return ms == null || ms < 0 ? null : { clock: to({ elapsedMs: capMs(ms, c.limitMs, c.added) }), event: 'clock_set' }
+  // Added time: a running period at its limit, in a running-clock Format; it counts on from the limit.
+  if (op === 'add') return c.limitMs != null && rules.clockFormat === 'running' && timeUp(c, at) ? { clock: to({ running: true, elapsedMs: c.running ? c.elapsedMs + Math.max(0, at.getTime() - Date.parse(c.anchorAt ?? stamp)) : c.limitMs, added: true }) } : null
   if (op === 'end') return { clock: to({ running: false, elapsedMs: el }), status: 'finished', event: 'match_end' }
   const btn = periodButtons(c, rules)[0]
   if (!btn || btn.op !== 'next') return null
-  if (c.interval || (c.period === rules.periods && rules.extraTimePeriods > 0)) return { clock: to({ running: true, elapsedMs: 0, period: c.period + 1, interval: false }), event: 'period_start' }
+  if (c.interval || (c.period === rules.periods && rules.extraTimePeriods > 0)) return { clock: to({ running: true, elapsedMs: 0, period: c.period + 1, interval: false, limitMs: periodLength(rules, c.period + 1) * 60000, added: false }), event: 'period_start' }
   return { clock: to({ running: false, elapsedMs: el, interval: true }), event: 'period_end' }
 }
 
@@ -240,7 +263,7 @@ export function applyQueued(c: Console, queued: { name: string; args: Record<str
       const goal = name === 'record_goal'
       x = { ...x, events: [{ id, kind: goal ? 'goal' : a.kind as EventKind, period: a.period as number, minute: a.minute as number, enteredAt: at, home: null, away: null, version: 1,
         teamId: a.team_id as string, playerId: (a.player_id as string | null) ?? null,
-        ...(goal ? { assistId: null, ownGoal: !!a.own_goal } : { playerOnId: (a.player_on_id as string | null) ?? null, card: (a.card as 'yellow' | 'red' | null) ?? null, clockMs: a.clock_ms as number }) }, ...x.events] }
+        ...(goal ? { assistId: null, ownGoal: !!a.own_goal, clockMs: (a.clock_ms as number | undefined) ?? null } : { playerOnId: (a.player_on_id as string | null) ?? null, card: (a.card as 'yellow' | 'red' | null) ?? null, clockMs: a.clock_ms as number }) }, ...x.events] }
     } else if (name === 'add_assist') patch(a.event_id, () => ({ assistId: a.assist_id as string | null }))
     else if (name === 'edit_event') patch(a.event_id, (e) => e.kind === 'goal'
       ? { playerId: a.player_id as string | null, ownGoal: !!a.own_goal, minute: (a.minute as number | undefined) ?? e.minute, assistId: a.own_goal || a.player_id === e.assistId ? null : e.assistId }
@@ -274,8 +297,10 @@ export const goalsOf = (events: MatchEvent[], teamId: string): number => events.
 /** The minute of a goal: the minutes of the earlier periods, plus the whole minutes elapsed in this one, plus 1. */
 export function goalMinute(c: ClockState, rules: Console['rules'], at: Date): number {
   let earlier = 0
-  for (let p = 1; p < c.period; p++) earlier += p <= rules.periods ? rules.periodMinutes : rules.extraTimeMinutes
-  return earlier + Math.floor(elapsedAt(c, at) / 60000) + 1
+  for (let p = 1; p < c.period; p++) earlier += periodLength(rules, p)
+  // At the limit the minute stays the period's last, in added time too.
+  const here = Math.floor(elapsedAt(c, at) / 60000) + 1
+  return earlier + (c.limitMs == null ? here : Math.min(here, Math.ceil(c.limitMs / 60000)))
 }
 
 /** Who scored, in words: the Player's name, "Own goal" or "Unknown scorer". */
@@ -353,7 +378,7 @@ export function powerPlays(c: Console, elapsed: number): { teamId: string; leftM
   const pp = c.rules.powerPlayMinutes
   if (!pp || !c.clock.period || c.match.status === 'finished') return []
   const order = chronological(c.events)
-  const length = (p: number) => (p <= c.rules.periods ? c.rules.periodMinutes : c.rules.extraTimeMinutes) * 60000
+  const length = (p: number) => periodLength(c.rules, p) * 60000
   const out: { teamId: string; leftMs: number }[] = []
   for (const e of c.events) {
     if (e.kind !== 'card' || e.card !== 'red' || !e.teamId) continue

@@ -46,6 +46,11 @@ const mock = { calls: [], events: {}, now: Date.now() }
 const matches = [
   { id: mid(1), stage: 'group', round: 'Group A', label: null, ord: 1, home_team_id: tid(1), away_team_id: tid(2), status: 'scheduled', kick_off: null, et: 0 },
   { id: mid(2), stage: 'knockout', round: 'Final', label: 'F', ord: 2, home_team_id: tid(1), away_team_id: tid(3), status: 'scheduled', kick_off: null, et: 2 },
+  // CLOCK-1: M3 left running for 25 minutes of a 20-minute period in a running-clock Format; M4 reaches its limit on screen, in a stopped-clock Format.
+  { id: mid(3), stage: 'group', round: 'Group B', label: null, ord: 3, home_team_id: tid(1), away_team_id: tid(2), status: 'live', kick_off: null, et: 0, fmt: 'running',
+    clock: { running: true, anchor_at: new Date(Date.now() - 25 * 60000).toISOString(), elapsed_ms: 0, period: 1, interval: false, limit_ms: 1200000, added: false } },
+  { id: mid(4), stage: 'group', round: 'Group C', label: null, ord: 4, home_team_id: tid(1), away_team_id: tid(2), status: 'live', kick_off: null, et: 0, fmt: 'stopped',
+    clock: { running: true, anchor_at: new Date().toISOString(), elapsed_ms: 0, period: 1, interval: false, limit_ms: 3000, added: false } },
 ].map((m) => ({ home_src: null, away_src: null, version: 1, clock: { running: false, anchor_at: null, elapsed_ms: 0, period: 0, interval: false }, ...m }))
 for (const m of matches) mock.events[m.id] = []
 
@@ -54,7 +59,7 @@ function consoleFor(id) {
   const teams = [m.home_team_id, m.away_team_id].map((t, i) => ({ team_id: t, name: byId(t).name, code: byId(t).code, registered_kit: byId(t).kit, side: i === 0 ? 'home' : 'away',
     squad: squad(byId(t)), lineup: { starters: [pid(TEAMS.indexOf(byId(t)) + 1, 1)], bench: [], kit_colour: byId(t).kit, version: 1 } }))
   return { match: { id, season_id: S, tournament_id: T, stage: m.stage, round: m.round, label: m.label, kick_off: m.kick_off, status: m.status, season_status: 'started', version: m.version },
-    rules: { starters: 1, max_bench: 9, periods: 2, extra_time_periods: m.et }, clock: m.clock, score: { home: 0, away: 0 }, events: mock.events[id],
+    rules: { starters: 1, max_bench: 9, periods: 2, extra_time_periods: m.et, ...(m.fmt ? { clock: m.fmt, period_lengths: [20, 25] } : {}) }, clock: m.clock, score: { home: 0, away: 0 }, events: mock.events[id],
     holder: true, held: true, on_air: id === mid(1), teams }
 }
 
@@ -62,12 +67,14 @@ function consoleFor(id) {
 function step(m, cmd, a) {
   const c = m.clock
   const at = Math.min(Date.parse(a.at), Date.now())
-  const el = c.elapsed_ms + (c.running ? at - Date.parse(c.anchor_at) : 0)
+  const raw = c.elapsed_ms + (c.running ? at - Date.parse(c.anchor_at) : 0)
+  const el = c.limit_ms != null && !c.added ? Math.min(raw, c.limit_ms) : raw
   const to = (p) => ({ ...c, anchor_at: new Date(at).toISOString(), ...p })
   const ev = (kind, period, ms) => mock.events[m.id].unshift({ id: a.command_id, kind, period, minute: Math.floor(ms / 60000), entered_at: new Date(at).toISOString(), home: 0, away: 0 })
   if (cmd === 'start_clock') {
     if (c.period === 0) { m.status = 'live'; m.clock = to({ running: true, elapsed_ms: 0, period: 1 }); ev('period_start', 1, 0) } else m.clock = to({ running: true })
-  } else if (cmd === 'pause_clock') m.clock = to({ running: false, elapsed_ms: el })
+  } else if (cmd === 'add_time') m.clock = to({ running: true, elapsed_ms: c.running ? raw : c.limit_ms, added: true })
+  else if (cmd === 'pause_clock') m.clock = to({ running: false, elapsed_ms: el })
   else if (cmd === 'set_clock') { m.clock = to({ elapsed_ms: a.elapsed_ms }); ev('clock_set', c.period, a.elapsed_ms) }
   else if (cmd === 'undo_period') { m.clock = to({ running: a.resume, interval: false }); const i = mock.events[m.id].findIndex((e) => e.kind === 'period_end'); mock.events[m.id].splice(i, 1) }
   else if (cmd === 'end_match') { m.status = 'finished'; m.clock = to({ running: false, elapsed_ms: el }); ev('match_end', c.period, el) }
@@ -94,7 +101,7 @@ async function ctx() {
     // UX-4: M1 is on air with a manual "Starting soon" picked at period 0; the server ends it once the period changes (its stamp no longer matches).
     if (cmd === 'live_scene') return json(route, matches[0].clock.period === 0 ? 'starting_soon' : 'auto')
     if (cmd === 'stream_sponsors') return json(route, [])
-    if (/^(take_scoring|start_clock|pause_clock|next_period|set_clock|end_match|undo_period)$/.test(cmd)) {
+    if (/^(take_scoring|start_clock|pause_clock|next_period|set_clock|end_match|undo_period|add_time)$/.test(cmd)) {
       mock.calls.push({ ...a, cmd, seen: Date.now() })
       if (cmd !== 'take_scoring') {
         const m = matches.find((x) => x.id === a.match_id)
@@ -286,6 +293,44 @@ try {
   assert.equal(calls('pause_clock').length, 2, 'the offline pause did not replay')
   assert.ok(Date.parse(replay.at) >= tapped - 100 && Date.parse(replay.at) < replay.seen - 800, 'the replay lost the time of the tap')
   assert.equal(await op.evaluate(() => document.documentElement.scrollWidth), 390, 'horizontal scroll')
+
+  // CLOCK-1: 25 minutes after a 20-minute period began with nobody touching the phone, the console reads 20:00 and "Time up"; Pause goes, the next period is the main button.
+  const late = await ctx()
+  const t3 = late.page
+  await t3.goto(`${base}/t/${T}/score/${mid(3)}`)
+  await text(t3, 'Group B · RTM v RE8').waitFor()
+  await t3.getByTestId('time-up').waitFor()
+  assert.equal(await clockText(t3), '20:00')
+  assert.equal(await button(t3, 'Pause clock').count() + await button(t3, 'Resume clock').count(), 0, 'Pause clock shown at Time up')
+  assert.equal(await button(t3, 'Start half-time').evaluate((e) => e.classList.contains('ui-primary')), true, 'Start half-time is not the main button')
+  assert.equal(await button(t3, 'Add time').evaluate((e) => e.classList.contains('ui-secondary')), true, 'Add time is not secondary')
+  // Add time (running-clock Format): the clock counts on from the limit, "Time up" and the main button go.
+  await button(t3, 'Add time').click()
+  await sent('add_time', 1)
+  assert.equal(calls('add_time')[0].expected_version, 1)
+  // The clock was running for 25 minutes: added time counts on from the limit, so about 5 minutes are already added.
+  await t3.waitForFunction(() => /^20:00 \+[5-9]:\d\d$/.test(document.querySelector('[data-testid="clock"]').textContent))
+  assert.equal(await t3.getByTestId('time-up').count(), 0, 'Time up after Add time')
+  await button(t3, 'Pause clock').waitFor()
+  await t3.waitForTimeout(1200)
+  assert.match(await clockText(t3), /^20:00 \+[5-9]:\d\d$/)
+  // A goal entered in added time keeps the limit's minute and the log says how far into added time: "20+6′".
+  await t3.getByRole('button', { name: 'GOAL RTM', exact: true }).click()
+  await t3.getByRole('button', { name: 'Unknown scorer', exact: true }).click()
+  assert.match(await t3.locator('[data-goal]').first().locator('.body-strong').innerText(), /^20\+[6-9]′$/)
+  await late.context.close()
+
+  // The limit is reached on screen with no tap; a stopped-clock Format has no Add time.
+  const edge = await ctx()
+  matches[3].clock = { ...matches[3].clock, anchor_at: new Date().toISOString() }
+  await edge.page.goto(`${base}/t/${T}/score/${mid(4)}`)
+  await text(edge.page, 'Group C · RTM v RE8').waitFor()
+  await button(edge.page, 'Pause clock').waitFor()
+  await edge.page.getByTestId('time-up').waitFor()
+  assert.equal(await clockText(edge.page), '00:03')
+  assert.equal(await button(edge.page, 'Pause clock').count(), 0)
+  assert.equal(await button(edge.page, 'Add time').count(), 0, 'Add time in a stopped-clock Format')
+  await edge.context.close()
   console.log('ok')
 } finally {
   await browser.close()

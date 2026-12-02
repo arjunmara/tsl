@@ -368,6 +368,19 @@ try {
     await until(page, async () => mock.reads > reads && (await line.textContent()) === 'OVA4-1OVB02:102ndLIVE', 'catch-up after reconnect', 20000)
     await context.close()
   }
+  // --- CLOCK-1: a period left running for 25 minutes reads its limit and "Time up"; added time counts on from the limit.
+  {
+    const { context, mock, page } = await fresh({ signedIn: false })
+    mock.state = match(1, 0, { running: true, anchor_at: new Date(Date.now() - 25 * 60000).toISOString(), elapsed_ms: 0, period: 1, limit_ms: 1200000, added: false })
+    await page.goto(`${base}/overlay/${KEY}`)
+    const line = page.locator('[data-bug]')
+    await until(page, async () => (await line.textContent().catch(() => '')) === 'OVA1-0OVB20:001stTime upLIVE', 'Time up at the limit')
+    mock.push(match(1, 0, { running: true, anchor_at: new Date(Date.now() - 45000).toISOString(), elapsed_ms: 1200000, period: 1, limit_ms: 1200000, added: true }))
+    await until(page, async () => /^OVA1-0OVB20:00 \+0:4[5-9]1stLIVE$/.test((await line.textContent().catch(() => '')) ?? ''), 'added time')
+    mock.push(match(1, 0, { running: false, anchor_at: null, elapsed_ms: 1290000, period: 1, limit_ms: 1200000, added: true }))
+    await until(page, async () => (await line.textContent().catch(() => '')) === 'OVA1-0OVB20:00 +1:301stLIVE', 'paused in added time')
+    await context.close()
+  }
   console.log('ok')
 } finally {
   await browser.close()

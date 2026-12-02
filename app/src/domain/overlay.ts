@@ -13,7 +13,7 @@ export type OverlayState = {
     home: { code: string; kit: string | null }
     away: { code: string; kit: string | null }
     score: { home: number; away: number }
-    clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number; interval?: boolean }
+    clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number; interval?: boolean; limit_ms?: number | null; added?: boolean }
     period: number
     fouls: { home: number; away: number }
     timeouts: { home: number; away: number }

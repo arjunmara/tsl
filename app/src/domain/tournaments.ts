@@ -13,12 +13,14 @@ export type SeasonAnswers = {
 }
 /** A Season's Match settings, keyed as set_match_settings names them; every value is null until a preset is picked. */
 export type MatchSettings = {
-  format_preset: string | null; periods: number | null; period_minutes: number | null; clock: 'stopped' | 'running' | null
+  format_preset: string | null; periods: number | null; period_minutes: number | null
+  /** One length per regular period (0060); null: every period is period_minutes long. */
+  period_lengths: number[] | null; clock: 'stopped' | 'running' | null
   half_time_minutes: number | null; extra_time: boolean | null; extra_time_periods: number | null; extra_time_minutes: number | null
   shootout: boolean | null; substitutions: 'rolling' | 'limited' | null; max_substitutions: number | null
   foul_warning: number | null; timeouts_per_period: number | null; power_play_minutes: number | null
 }
-export const SETTINGS = ['format_preset', 'periods', 'period_minutes', 'clock', 'half_time_minutes', 'extra_time', 'extra_time_periods',
+export const SETTINGS = ['format_preset', 'periods', 'period_minutes', 'period_lengths', 'clock', 'half_time_minutes', 'extra_time', 'extra_time_periods',
   'extra_time_minutes', 'shootout', 'substitutions', 'max_substitutions', 'foul_warning', 'timeouts_per_period', 'power_play_minutes'] as const
 /** One row of app.format_preset: its defaults as Match settings (format_preset = its key) and its line-up defaults. */
 export type FormatPreset = {

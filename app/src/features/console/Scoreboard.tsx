@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { elapsedAt, formatClock, foulsIn, parseClock, periodName, powerPlays, type Console, type ConsoleTeam } from '../../domain/console'
-import { serverNow } from '../../domain/clock'
+import { clockText, serverNow } from '../../domain/clock'
 import { ConfirmSheet } from '../../ui/ConfirmSheet'
 import { KitDot } from '../../ui/KitDot'
 import { IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
@@ -62,7 +62,7 @@ export function Scoreboard({ c, home, away, kits, canCorrect, onCorrect, onHandO
         <p className="display-xl scoreboard-score">{c.score.home} – {c.score.away}</p>
         {side(away)}
       </div>
-      <p className="scoreboard-time"><Clock clock={c.clock} /> <span className="body-strong scoreboard-period">{periodLabel(c)}</span></p>
+      <p className="scoreboard-time"><Clock clock={c.clock} live={c.match.status === 'live'} /> <span className="body-strong scoreboard-period">{periodLabel(c)}</span></p>
       <PowerPlay c={c} />
       {((canCorrect && c.clock.period > 0) || onHandOver) && (
         <div className="scoreboard-menu">
@@ -75,7 +75,7 @@ export function Scoreboard({ c, home, away, kits, canCorrect, onCorrect, onHandO
               {parsed === null && <p className="meta ui-reason">Use minutes and seconds, like 14:05, up to 360:00.</p>}
               {parsed === null
                 ? <PrimaryButton label="Review the clock change" disabled disabledReason="Enter the time like 14:05." />
-                : <PrimaryButton label="Review the clock change" onClick={() => setAsk({ from: formatClock(elapsedAt(c.clock, serverNow())), to: formatClock(parsed), ms: parsed })} />}
+                : <PrimaryButton label="Review the clock change" onClick={() => setAsk({ from: clockText(elapsedAt(c.clock, serverNow()), c.clock.limitMs, c.clock.added), to: formatClock(parsed), ms: parsed })} />}
             </div>
           )}
         </div>
