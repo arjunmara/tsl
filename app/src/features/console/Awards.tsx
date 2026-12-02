@@ -19,10 +19,10 @@ export const shootoutProblem = (hp: string, ap: string): string | null => {
 
 /**
  * The Awards sheet after the whistle: the shootout first when the Match is a level knockout one, then Man of the Match and Fair Player (each opens
- * the Player picker; Skip is allowed), then "Finish match". Cancel keeps the clock stopped on this phone and closes the sheet.
+ * the Player picker; Skip is allowed), then "Finish match". "Back to the match" undoes the whistle (nothing was sent); closing the sheet otherwise keeps the clock stopped with "Finish match" to reopen it.
  */
-export function AwardsSheet({ fin, setFin, home, away, shootout, nameOf, onFinish }: {
-  fin: Finish; setFin: Dispatch<SetStateAction<Finish | null>>; home: ConsoleTeam; away: ConsoleTeam; shootout: boolean; nameOf: (id: string | null) => string; onFinish: () => void
+export function AwardsSheet({ fin, setFin, home, away, shootout, score, nameOf, onFinish, onBack }: {
+  fin: Finish; setFin: Dispatch<SetStateAction<Finish | null>>; home: ConsoleTeam; away: ConsoleTeam; shootout: boolean; score?: string; nameOf: (id: string | null) => string; onFinish: () => void; onBack?: () => void
 }) {
   const [problem, setProblem] = useState<string | null>(null)
   const set = (p: Partial<Finish>) => setFin((f) => (f ? { ...f, ...p } : f))
@@ -39,7 +39,7 @@ export function AwardsSheet({ fin, setFin, home, away, shootout, nameOf, onFinis
     </div>
   )
   return (
-    <Sheet open={fin.step === 'sheet'} title="Finish the match" onClose={() => setFin((f) => (f && f.step === 'sheet' ? { ...f, step: null } : f))}>
+    <Sheet open={fin.step === 'sheet'} title={score ? `Finish the match at ${score}?` : 'Finish the match'} onClose={() => setFin((f) => (f && f.step === 'sheet' ? { ...f, step: null } : f))}>
       {({ close }) => (
         <>
           {shootout && (
@@ -52,6 +52,7 @@ export function AwardsSheet({ fin, setFin, home, away, shootout, nameOf, onFinis
           )}
           {award('mom', 'Man of the Match', fin.mom, close)}
           {award('fair', 'Fair Player', fin.fair, close)}
+          <p className="meta">Live → Finished. This is logged.</p>
           <div className="ui-sheet-actions">
             <button type="button" className="ui-button ui-primary" onClick={() => {
               const bad = shootout ? shootoutProblem(fin.hp, fin.ap) : null
@@ -59,7 +60,7 @@ export function AwardsSheet({ fin, setFin, home, away, shootout, nameOf, onFinis
               close()
               onFinish()
             }}>Finish match</button>
-            <button type="button" className="ui-button ui-secondary" onClick={close}>Cancel</button>
+            <button type="button" className="ui-button ui-secondary" onClick={() => (close(), onBack?.())}>{onBack ? 'Back to the match' : 'Cancel'}</button>
           </div>
         </>
       )}

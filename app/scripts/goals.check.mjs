@@ -238,8 +238,8 @@ try {
 
   // End the match: the sheet names the derived score.
   await button(op, 'End the match').click()
-  assert.equal(await dialog(op).getByRole('heading').innerText(), 'End the match at 1–0?')
-  await dialog(op).getByRole('button', { name: 'Cancel', exact: true }).click()
+  assert.equal(await dialog(op).getByRole('heading').innerText(), 'Finish the match at 1–0?')
+  await dialog(op).getByRole('button', { name: 'Back to the match', exact: true }).click()
 
   // Offline: the goal shows at once with "Waiting", then replays with the minute and time of the tap.
   const tapped = Date.now()

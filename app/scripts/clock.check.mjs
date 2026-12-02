@@ -197,8 +197,12 @@ try {
 
   // Periods (2 periods, no extra time): Start half-time, then Start 2nd half, then only End the match. The dividers are newest first.
   assert.equal(await button(op, 'Start extra time').count(), 0)
+  assert.equal(await op.locator('.goal-button').count(), 2, 'GOAL buttons before half-time')
   await button(op, 'Start half-time').click()
   await button(op, 'Start 2nd half').waitFor()
+  // UX-6: no GOAL during half-time; cards and subs can still be recorded.
+  assert.equal(await op.locator('.goal-button').count(), 0, 'GOAL during half-time')
+  assert.equal(await op.getByRole('button', { name: 'Record card' }).count(), 1, 'Card missing at half-time')
   // Story 7.3: half-time shows the Undo toast (no assist button) for 8 seconds; Undo restores the clock through undo_period and drops the divider.
   const toast = op.getByRole('group', { name: 'Half-time started' })
   await toast.waitFor()
@@ -224,15 +228,14 @@ try {
   assert.equal(await button(op, 'Start extra time').count(), 0, 'extra time on a group Match')
   assert.deepEqual(await op.locator('.event-log li').allInnerTexts(), ['2nd half started · 0 – 0', 'Half-time started · 0 – 0', '1st half started · 0 – 0'])
 
-  // End the match: the sheet names the score and opens with focus on Cancel; confirming finishes the Match.
+  // End the match (UX-6): one sheet, the Finish sheet, names the score; "Back to the match" undoes the whistle and play goes on.
   await button(op, 'End the match').click()
   const end = op.getByRole('dialog')
-  assert.equal(await end.getByRole('heading').innerText(), 'End the match at 0–0?')
-  assert.equal(await op.evaluate(() => document.activeElement.textContent), 'Cancel')
-  await end.getByRole('button', { name: 'Cancel', exact: true }).click()
+  assert.equal(await end.getByRole('heading').innerText(), 'Finish the match at 0–0?')
+  await end.getByRole('button', { name: 'Back to the match', exact: true }).click()
   assert.equal(calls('end_match').length, 0)
+  await button(op, 'Pause clock').waitFor()
   await button(op, 'End the match').click()
-  await op.getByRole('dialog').getByRole('button', { name: 'End the match', exact: true }).click()
   // The whistle stops the clock here and opens the Awards sheet; nothing is sent until Finish match.
   await op.getByRole('dialog').getByRole('button', { name: 'Finish match', exact: true }).waitFor()
   assert.equal(calls('end_match').length, 0)
@@ -242,7 +245,7 @@ try {
   assert.equal(matches[0].status, 'finished')
   assert.equal(await button(op, 'Pause clock').count() + (await button(op, 'Resume clock').count()) + (await button(op, 'End the match').count()), 0)
 
-  // Extra time: a knockout Match with extra time on offers "Start extra time" (and "End the match" only when not level) in the last regular period.
+  // Extra time: a level knockout Match with extra time on offers only "Start extra time" in the last regular period (a decided one only "End the match").
   await op.goto(`${base}/t/${T}/score/${mid(2)}`)
   await button(op, 'Start clock').click()
   await button(op, 'Start half-time').click()

@@ -118,17 +118,15 @@ const heading = (p) => dialog(p).getByRole('heading').first().innerText()
 const tiles = (p) => dialog(p).locator('.picker-tile').allInnerTexts().then((l) => l.map((t) => t.replace(/\s+/g, ' ').trim()))
 const whistle = async (p, n, score) => {
   await p.goto(`${base}/t/${T}/score/${mid(n)}`)
-  await text(p, 'RTM v RE8').waitFor()
+  await p.getByText(/RTM v RE8$/).first().waitFor()
   await button(p, 'End the match').click()
-  assert.equal(await heading(p), `End the match at ${score}?`)
-  await dialog(p).getByRole('button', { name: 'End the match', exact: true }).click()
-  await dialog(p).getByRole('heading', { name: 'Finish the match' }).waitFor()
+  assert.equal(await heading(p), `Finish the match at ${score}?`)
 }
 
 try {
   const op = await page()
 
-  // Group Match 2-1: the whistle sends nothing; the Awards sheet has no shootout; Skip is allowed; Cancel keeps the clock stopped and Finish match comes back.
+  // Group Match 2-1: the whistle sends nothing; the Awards sheet has no shootout; Skip is allowed; Back to the match undoes the whistle.
   await whistle(op, 1, '2–1')
   assert.equal(calls('end_match').length, 0, 'the whistle sent end_match')
   assert.equal(await dialog(op).getByText('Shootout', { exact: true }).count(), 0, 'a shootout for a group Match')
@@ -140,11 +138,14 @@ try {
   assert.deepEqual([all[0], all[4], all[5], all[10]], ['RTM Player 1 1', 'RTM Player 5 5', 'RE8 Player 1 1', 'Skip'])
   await dialog(op).getByRole('button', { name: 'RTM Player 2', exact: false }).click()
   await text(op, 'Man of the Match: RTM Player 2').waitFor()
-  await dialog(op).getByRole('button', { name: 'Cancel', exact: true }).click()
+  // UX-6: "Back to the match" undoes the whistle (nothing was sent); "End the match" opens the sheet again.
+  await dialog(op).getByRole('button', { name: 'Back to the match', exact: true }).click()
   await closed(op)
   assert.equal(calls('end_match').length, 0)
-  assert.equal(await button(op, 'Resume clock').count() + (await button(op, 'End the match').count()), 0, 'the clock controls came back after Cancel')
-  await button(op, 'Finish match').click()
+  await button(op, 'End the match').click()
+  await dialog(op).getByRole('button', { name: 'Pick Man of the Match', exact: true }).click()
+  await dialog(op).getByRole('button', { name: 'RTM Player 2', exact: false }).click()
+  await text(op, 'Man of the Match: RTM Player 2').waitFor()
   await dialog(op).getByRole('button', { name: 'Finish match', exact: true }).click()
   await sent('end_match', 1)
   const e1 = calls('end_match')[0]
@@ -180,10 +181,9 @@ try {
   // The Scorer console stays where it is after Finish match (no pack).
   const sc = await page(true)
   await sc.goto(`${base}/score/${mid(3)}#AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde`)
-  await text(sc, 'RTM v RE8').waitFor()
+  await sc.getByText(/RTM v RE8$/).first().waitFor()
   await button(sc, 'End the match').click()
-  await dialog(sc).getByRole('button', { name: 'End the match', exact: true }).click()
-  await dialog(sc).getByRole('heading', { name: 'Finish the match' }).waitFor()
+  await dialog(sc).getByRole('heading', { name: /^Finish the match/ }).waitFor()
   await dialog(sc).getByRole('button', { name: 'Finish match', exact: true }).click()
   await sent('end_match', 4)
   await sent('end_match', 4)

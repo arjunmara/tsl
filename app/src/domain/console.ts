@@ -208,7 +208,8 @@ export function periodButtons(c: ClockState, rules: Console['rules'], level = fa
   const last = rules.periods + rules.extraTimePeriods
   if (c.period === 0) return []
   if (c.interval) return [{ label: `Start ${periodName(c.period + 1, rules)}`, op: 'next' }]
-  if (c.period === rules.periods && rules.extraTimePeriods > 0) return [{ label: 'Start extra time', op: 'next' }, ...(level ? [] : [{ label: 'End the match', op: 'end' as const }])]
+  // A level knockout goes to extra time; a decided one can only end (UX-6).
+  if (c.period === rules.periods && rules.extraTimePeriods > 0) return level ? [{ label: 'Start extra time', op: 'next' }] : [{ label: 'End the match', op: 'end' }]
   if (c.period >= last) return [{ label: 'End the match', op: 'end' }]
   return [{ label: c.period === 1 && rules.periods === 2 ? 'Start half-time' : 'Start interval', op: 'next' }]
 }
@@ -230,7 +231,8 @@ export function stepClock(c: ClockState, op: ClockOp, at: Date, rules: Console['
   // Added time: a running period at its limit, in a running-clock Format; it counts on from the limit.
   if (op === 'add') return c.limitMs != null && rules.clockFormat === 'running' && timeUp(c, at) ? { clock: to({ running: true, elapsedMs: c.running ? c.elapsedMs + Math.max(0, at.getTime() - Date.parse(c.anchorAt ?? stamp)) : c.limitMs, added: true }) } : null
   if (op === 'end') return { clock: to({ running: false, elapsedMs: el }), status: 'finished', event: 'match_end' }
-  const btn = periodButtons(c, rules)[0]
+  // Whether a next period exists; the score (level or not) only decides which button the console shows.
+  const btn = periodButtons(c, rules, true)[0]
   if (!btn || btn.op !== 'next') return null
   if (c.interval || (c.period === rules.periods && rules.extraTimePeriods > 0)) return { clock: to({ running: true, elapsedMs: 0, period: c.period + 1, interval: false, limitMs: periodLength(rules, c.period + 1) * 60000, added: false }), event: 'period_start' }
   return { clock: to({ running: false, elapsedMs: el, interval: true }), event: 'period_end' }

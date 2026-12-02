@@ -410,10 +410,8 @@ try {
       // End the match, then the Awards sheet with its shootout, and a Player picker over it.
       await go(mid(4))
       await keyboard(button(page, 'End the match'))
-      await page.getByRole('dialog').waitFor()
-      await clean(at('End the match sheet'))
-      await page.getByRole('dialog').getByRole('button', { name: 'End the match', exact: true }).click()
-      await page.getByRole('dialog', { name: 'Finish the match' }).waitFor()
+      // UX-6: one sheet; "End the match" opens the Finish sheet directly.
+      await page.getByRole('dialog', { name: /^Finish the match/ }).waitFor()
       await page.evaluate(() => (window.__opener = null)) // the End button is gone: focus goes to main
       await clean(at('Awards sheet'))
       await page.getByRole('dialog').getByRole('button', { name: /^Pick Man of the Match/ }).click()

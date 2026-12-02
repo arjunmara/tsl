@@ -6,7 +6,7 @@ import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, period
 import { formatDate, inZone } from '../../domain/format'
 import { overlayLink } from '../../domain/overlay'
 import { messageFor, messages } from '../../domain/messages'
-import { DestructiveButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
+import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { ConfirmSheet } from '../../ui/ConfirmSheet'
 import { Problem } from '../auth/Screen'
 import { setConsoleMode } from '../save-status/mode'
@@ -77,6 +77,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   const [announce, setAnnounce] = useState('')
   // The whistle (Story 4.6): the clock stopped here at `at`; the Awards sheet and Finish match send end_match with that time.
   const [fin, setFin] = useState<Finish | null>(null)
+  // The clock as it was before "End the match", so "Back to the match" on the Finish sheet undoes the whistle (nothing was sent yet).
+  const beforeWhistle = useRef<ConsoleData['clock'] | null>(null)
   // Who holds scoring, read every 2 s (Story 4.8); handOpen: the Hand over sheet.
   const [st, setSt] = useState<ScoringState | null>(null)
   const [handOpen, setHandOpen] = useState(false)
@@ -358,6 +360,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     const at = serverNow()
     const step = stepClock(c.clock, 'end', at, c.rules)
     if (!step) return
+    beforeWhistle.current = c.clock
     setC({ ...c, clock: step.clock })
     setFin({ at: at.toISOString(), step: 'sheet', hp: '', ap: '', mom: null, fair: null })
   }
@@ -562,18 +565,17 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
                   ? null
                   : <PrimaryButton label={c.clock.period === 0 ? 'Start clock' : 'Resume clock'} onClick={() => void clockStep('start')} />}
               <div className="period-row">{buttons.map((b, i) => b.op === 'end'
+                // One confirmation: "End the match" opens the Finish sheet, whose "Finish match" ends it (UX-6).
                 ? timedOut && i === 0
-                  ? <PrimaryButton key={b.label} label={b.label} onClick={() => setAsk({ title: `End the match at ${view.score.home}–${view.score.away}?`, before: 'Live', after: 'Finished',
-                      action: 'End the match', destructive: true, run: whistle })} />
-                  : <DestructiveButton key={b.label} label={b.label} sheetTitle={`End the match at ${view.score.home}–${view.score.away}?`} before="Live" after="Finished"
-                      actionLabel="End the match" note="This is logged." onConfirm={whistle} />
+                  ? <PrimaryButton key={b.label} label={b.label} onClick={whistle} />
+                  : <SecondaryButton key={b.label} label={b.label} onClick={whistle} />
                 : timedOut && i === 0
                   ? <PrimaryButton key={b.label} label={b.label} onClick={() => void clockStep('next')} />
                   : <SecondaryButton key={b.label} label={b.label} onClick={() => void clockStep('next')} />)}
                 {timedOut && c.rules.clockFormat === 'running' && !c.clock.added && <SecondaryButton label="Add time" onClick={() => void clockStep('add')} />}</div>
             </div>
           )}
-          {live && !fin && <GoalButtons home={home} away={away} kits={kits} onGoal={(t) => setPicker({ team: t.teamId })} />}
+          {live && !fin && !c.clock.interval && <GoalButtons home={home} away={away} kits={kits} onGoal={(t) => setPicker({ team: t.teamId })} />}
           {toastEvent && live && <UndoToast key={toastEvent.id} label={toastEvent.kind === 'goal' ? 'Goal recorded' : 'Event recorded'} text={toastText ?? ''}
             onUndo={() => void takeAway(toastEvent.id)}
             onAddAssist={toastEvent.kind !== 'goal' || toastEvent.ownGoal ? null : () => (setToast(null), setPicker({ assist: toastEvent.id }))} onExpire={() => setToast(null)} />}
@@ -610,7 +612,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
         }} />
       {fin && home && away && (
         <>
-          <AwardsSheet fin={fin} setFin={setFin} home={home} away={away} shootout={level} onFinish={finish}
+          <AwardsSheet fin={fin} setFin={setFin} home={home} away={away} shootout={level} score={`${view.score.home}–${view.score.away}`} onFinish={finish}
+            onBack={() => { const was = beforeWhistle.current; setFin(null); if (was) setC((x) => (x && typeof x === 'object' ? { ...x, clock: was } : x)) }}
             nameOf={(id) => (id ? c.teams.flatMap((t) => t.squad).find((p) => p.playerId === id)?.name ?? 'None' : 'None')} />
           <Picker title={fin.step === 'mom' ? 'Who is the Man of the Match?' : fin.step === 'fair' ? 'Who is the Fair Player?' : null} groups={awardGroups(ordered, picksOf)}
             extras={[{ label: 'Skip', value: 'skip' }]} chosen={(fin.step === 'mom' ? fin.mom : fin.fair) ?? 'skip'}
