@@ -82,6 +82,19 @@
   color: var(--ink);
   border-color: var(--ink-muted);
 }
+.ui-pill-live {
+  background: var(--surface);
+  color: var(--live);
+  border-color: var(--live);
+}
+.ui-pill-dot {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: var(--spacing-1);
+  border-radius: 50%;
+  background: currentColor;
+}
 
 /* Confirm sheet: bottom sheet, no transitions (instant under reduced motion and otherwise). */
 .ui-sheet {

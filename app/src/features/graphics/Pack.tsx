@@ -164,7 +164,7 @@ function PackBody({ tournamentId, seasonId, match }: { tournamentId: string; sea
         const cards = pack.players.map((d, i) => ({ d, i: i + 1 })).filter((x) => x.d.kind === k)
         return cards.length === 0
           ? <p key={k} className="meta">{emptyReason[k]}</p>
-          : cards.map(({ d, i }) => <PlayerCard key={`${gen}-${i}`} data={d} onRetry={again} canRender={canRender(i)} onState={set(i)} />)
+          : cards.map(({ d, i }) => <PlayerCard key={`${gen}-${i}`} primary={false} data={d} onRetry={again} canRender={canRender(i)} onState={set(i)} />)
       })}
     </>
   )

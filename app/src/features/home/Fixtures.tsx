@@ -221,7 +221,9 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
         </span>
         {m.status === 'finished'
           ? <span className="match-result"><StatusPill state="done" label="FT" /><span className="body-strong">{resultText(m)}</span></span>
-          : <span className="meta">{kickOffText(m.kickOff)}</span>}
+          : m.status === 'live'
+            ? <span className="match-result"><StatusPill state="live" label="Live" /><span className="body-strong">{resultText(m) || '0–0'}</span></span>
+            : <span className="meta">{kickOffText(m.kickOff)}</span>}
       </>
     )
     return { home, away, body }
@@ -250,9 +252,9 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
 
   return (
     <div className="fixtures">
-      {published && <StatusPill state="done" label="Published" />}
+      {!started && published && <StatusPill state="done" label="Published" />}
       {h.season.status === 'finished' && <p className="meta">{messages.season_finished}</p>}
-      {action}
+      {!started && action}
       <p role="status" aria-live="polite" className="body-strong">{notice}</p>
       {justPublished && onOpenGraphics && <SecondaryButton label="Open the fixtures Graphics" onClick={onOpenGraphics} />}
       <Problem text={problem} />
@@ -273,6 +275,8 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
           <ul className="cards" ref={list}>{matches.map(card)}</ul>
         </DndContext>
       ))}
+      {started && published && <StatusPill state="done" label="Published" />}
+      {started && action}
       {matches.length > 0 && !arranging && standings.data && (
         <Standings seasonId={h.season.id} rows={standings.data.rows} matches={matches} sides={sides} byId={byId}
           canRecord={h.season.status === 'started'} reload={standings.reload} />

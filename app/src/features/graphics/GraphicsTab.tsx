@@ -58,7 +58,7 @@ export function GraphicsTab({ tournamentId, head: h }: { tournamentId: string; h
   const out: { id: string; made: boolean; node: (ok: boolean, set: (s: CardState) => void) => ReactNode }[] = []
   const awardCards: typeof out = []
   const nodes: ReactNode[] = []
-  const card = (d: ListData) => out.push({ id: d.file, made: true, node: (canRender, onState) => <ListCard key={d.file} data={d} onRetry={() => setAttempt((n) => n + 1)} canRender={canRender} onState={onState} /> })
+  const card = (d: ListData) => out.push({ id: d.file, made: true, node: (canRender, onState) => <ListCard key={d.file} data={d} primary={first(d.file)} onRetry={() => setAttempt((n) => n + 1)} canRender={canRender} onState={onState} /> })
   const needs = (title: string, text: string) => out.push({ id: title, made: false, node: () => <Needs key={title} title={title} text={text} /> })
 
   if (structure.structure === 'groups_knockout') {
@@ -107,11 +107,12 @@ export function GraphicsTab({ tournamentId, head: h }: { tournamentId: string; h
     else needs('Champions Graphic', structure.structure === 'league' ? 'Available once every league Match is played' : 'Available once the final is played')
   }
   const seasonAwards = awards.data && (h.season.status === 'started' || h.season.status === 'finished') ? awardGraphics(brand, h.season.number, awards.data, byId, awards.cutouts) : []
-  seasonAwards.forEach((d) => awardCards.push({ id: d.file, made: true, node: (canRender, onState) => <PlayerCard key={d.file} data={d} onRetry={() => setAttempt((n) => n + 1)} canRender={canRender} onState={onState} /> }))
+  seasonAwards.forEach((d) => awardCards.push({ id: d.file, made: true, node: (canRender, onState) => <PlayerCard key={d.file} data={d} primary={first(d.file)} onRetry={() => setAttempt((n) => n + 1)} canRender={canRender} onState={onState} /> }))
 
   // Cards are made one at a time in this order: one waits until each card before it has a PNG or a failure.
   const set = (id: string) => (s: CardState) => setStates((x) => (x[id] === s ? x : { ...x, [id]: s }))
   const rendering = [...out, ...awardCards].filter((c) => c.made).map((c) => c.id)
+  const first = (id: string) => id === rendering[0] // the tab's one Primary Share
   const node = (c: (typeof out)[number]) => c.node(rendering.slice(0, Math.max(rendering.indexOf(c.id), 0)).every((id) => !!states[id]), set(c.id))
   return (
     <>

@@ -132,6 +132,9 @@ try {
   assert.equal(await op.locator('.ui-secondary', { hasText: 'Score this match' }).count(), 1, 'next scheduled Match not offered as a Secondary')
   assert.equal(await op.locator('.ui-primary:visible:not(:disabled)').count(), 1, 'one Primary on the Matches tab: ' + (await op.locator('.ui-primary:visible:not(:disabled)').allTextContents()).join(' | '))
   assert.match(await op.locator('.next-up').innerText(), /RE8\s*v\s*GFC/)
+  // UX-5: a live Match reads Live and its score, not its kick-off time.
+  assert.match(await op.locator('.next-up').innerText(), /live\s*\d–\d/i)
+  assert.equal(await op.locator('.next-up .ui-pill-live').count(), 1)
   assert.equal(await op.locator('li', { hasText: /RTM\s*v\s*GFC/  }).getByRole('button', { name: 'Score this match' }).count(), 0)
 
   // Open the console: full screen, this phone holds scoring, strip with the title and the BS and AD date.

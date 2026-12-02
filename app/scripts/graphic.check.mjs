@@ -362,12 +362,12 @@ try {
     assert.equal(await button(p, 'Download this Graphic').count(), 0)
     await p.waitForFunction(() => document.querySelectorAll('.graphic-card [role="alert"]').length === 6, null, { timeout: 30000 })
     await p.evaluate(() => { window.tslGraphicFail = false })
-    await button(p, 'Try making the graphic again').click()
+    await button(p, 'Try making this Graphic again').click()
     await button(p, 'Download this Graphic').waitFor({ timeout: 30000 })
     assert.equal(await alert.count(), 0)
     // A Player card retries on its own.
-    await p.getByRole('button', { name: 'Try making the goal Graphic for RTM Player 1 5′ again', exact: true }).click()
-    await button(p, 'Download the goal Graphic for RTM Player 1 5′').waitFor({ timeout: 30000 })
+    await p.getByRole('button', { name: 'Try making this Graphic again: Goal Graphic for RTM Player 1 5′', exact: true }).click()
+    await button(p, 'Download this Graphic: Goal Graphic for RTM Player 1 5′').waitFor({ timeout: 30000 })
     await p.context().close()
   }
 
@@ -375,7 +375,7 @@ try {
   {
     const { page: p, mock } = await open()
     await p.goto(`${base}/t/${T}/m/${mid(4)}/pack`)
-    await p.waitForFunction(() => [...document.querySelectorAll('.graphic-card button')].filter((b) => /^Download the /.test(b.textContent)).length === 6, null, { timeout: 60000 })
+    await p.waitForFunction(() => [...document.querySelectorAll('.graphic-card button')].filter((b) => /^Download this Graphic: /.test(b.getAttribute('aria-label') || '')).length === 6, null, { timeout: 60000 })
     const cards = await p.locator('.graphic-card').evaluateAll((cs) => cs.map((c) => ({ head: c.querySelector('h2').textContent, alt: c.querySelector('.graphic-thumb').getAttribute('aria-label') })))
     assert.deepEqual(cards.map((c) => c.head), ['Result Graphic', 'Goal Graphic for Roshan Adhikari 12′', 'Goal Graphic for Own goal (RE8) 20′', 'Goal Graphic for Goal (Eight Eagles) 27′',
       'Goal Graphic for RTM Player 2 33′', 'Man of the Match Graphic for Roshan Adhikari', 'Fair Player Graphic for Dilson Sunar'])
@@ -425,7 +425,7 @@ try {
     // Download: PNG 1080x1350 with the file names; the caption is copied.
     for (const [name, file] of [['goal Graphic for Roshan Adhikari 12′', 'RTM-adhikari-12.png'], ['goal Graphic for Own goal (RE8) 20′', 'RTM-own-goal-20.png'], ['goal Graphic for Goal (Eight Eagles) 27′', 'RE8-goal-27.png'],
       ['Man of the Match Graphic for Roshan Adhikari', 'RTM-man-of-the-match.png'], ['Fair Player Graphic for Dilson Sunar', 'RE8-fair-player.png']]) {
-      const [d] = await Promise.all([p.waitForEvent('download'), button(p, `Download the ${name}`).click()])
+      const [d] = await Promise.all([p.waitForEvent('download'), button(p, `Download this Graphic: ${name.replace(/^./, (c) => c.toUpperCase())}`).click()])
       assert.equal(d.suggestedFilename(), file)
       const buf = readFileSync(await d.path())
       if (process.env.GRAPHIC_SAVE) writeFileSync(`${process.env.GRAPHIC_SAVE}-${file}`, buf)
@@ -523,7 +523,7 @@ try {
     assert.equal(await p.locator('.graphic-card [role="alert"]').count(), 1)
     assert.equal(await button(p, 'Share all Graphics').isDisabled(), true)
     await p.evaluate(() => { window.__fixed = true })
-    await p.getByRole('button', { name: /^Try making the .* again$/ }).click()
+    await p.getByRole('button', { name: /^Try making this Graphic again/ }).click()
     await p.waitForFunction(() => !document.querySelector('.graphic-card [role="alert"]') && document.querySelectorAll('.graphic-card button').length >= 12, null, { timeout: 60000 })
     await p.waitForFunction(() => !document.querySelector('.ui-primary:disabled'), null, { timeout: 30000 })
     await p.context().close()
@@ -559,7 +559,7 @@ try {
   {
     const { page: p } = await open()
     await p.goto(`${base}/t/${T}/m/${mid(1)}/pack`)
-    await p.waitForFunction(() => [...document.querySelectorAll('.graphic-card button')].filter((b) => /^Download the /.test(b.textContent)).length === 5, null, { timeout: 60000 })
+    await p.waitForFunction(() => [...document.querySelectorAll('.graphic-card button')].filter((b) => /^Download this Graphic: /.test(b.getAttribute('aria-label') || '')).length === 5, null, { timeout: 60000 })
     assert.equal(await p.locator('.graphic-card').count(), 6)
     assert.equal(await p.locator('.graphic-card').getByText(/Man of the Match|Fair Player/).count(), 0)
     await p.context().close()
@@ -569,7 +569,7 @@ try {
   for (const brand of COLOURS) {
     const { page: p, mock } = await open({ brand })
     await p.goto(`${base}/t/${T}/m/${mid(4)}/pack`)
-    await p.waitForFunction(() => [...document.querySelectorAll('.graphic-card button')].filter((b) => /^Download the /.test(b.textContent)).length === 6, null, { timeout: 60000 })
+    await p.waitForFunction(() => [...document.querySelectorAll('.graphic-card button')].filter((b) => /^Download this Graphic: /.test(b.getAttribute('aria-label') || '')).length === 6, null, { timeout: 60000 })
     const layers = await audit(p, '.graphic-player')
     const names = new Set(layers.map((l) => l.cls))
     for (const c of ['graphic-word', 'graphic-tag', 'graphic-minute', 'graphic-pname', 'graphic-pteam', 'graphic-assist', 'graphic-mini', 'graphic-when', 'graphic-made', 'graphic-round']) assert.ok(names.has(c), `${brand.primary}: no ${c} layer`)
@@ -609,7 +609,11 @@ try {
     const { page: p, mock } = await open({ list })
     await p.goto(`${base}/t/${T}`)
     await p.getByRole('tab', { name: 'Graphics' }).click()
-    await p.waitForFunction(() => [...document.querySelectorAll('.graphics-grid .graphic-card button')].filter((b) => /^Download the /.test(b.textContent)).length === 10, null, { timeout: 90000 })
+    await p.waitForFunction(() => [...document.querySelectorAll('.graphics-grid .graphic-card button')].filter((b) => /^Download this Graphic: /.test(b.getAttribute('aria-label') || '')).length === 10, null, { timeout: 90000 })
+    // UX-5: one Primary Share on the tab, every Share named for its Graphic, the visible text short.
+    assert.equal(await p.locator('.graphics-grid .graphic-card .ui-primary').count(), 1)
+    const shares = await p.locator('.graphics-grid .graphic-card button', { hasText: 'Share this Graphic' }).evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')))
+    assert.equal(shares.length, 10); assert.equal(new Set(shares).size, 10); assert.ok(shares.every((n) => n.startsWith('Share this Graphic: ')))
     const heads = await p.locator('.graphics-grid .graphic-card h2').allTextContents()
     assert.equal(heads.length, 11)
     const want = [/^Official Draw Graphic$/, /^Fixtures Graphic for .*12 Nov 2033\)$/, /^Fixtures Graphic for .*13 Nov 2033\), Part 1 of 2$/, /^Fixtures Graphic for .*13 Nov 2033\), Part 2 of 2$/,
@@ -643,13 +647,13 @@ try {
     assert.ok(await p.locator('.graphics-grid').first().evaluate((el) => el.nextElementSibling.textContent === 'Season awards'))
     assert.equal(await p.locator('.graphics-grid').last().evaluate((el) => el.nextElementSibling.textContent), 'Post-match packs')
     // Download: a PNG of exactly 1080x1350, named for the Graphic.
-    const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download the Official Draw Graphic', exact: true }).click()])
+    const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download this Graphic: Official Draw Graphic', exact: true }).click()])
     assert.equal(d.suggestedFilename(), 'official-draw.png')
     assert.deepEqual(pngSize(readFileSync(await d.path())), [1080, 1350])
     // A Fixture moved to another day shows on that day's card the next time the card renders.
     lm.find((m) => m.id === mid(10)).kick_off = '2033-11-12T15:00:00+05:45'
     await p.reload()
-    await p.waitForFunction(() => [...document.querySelectorAll('.graphics-grid .graphic-card button')].filter((b) => /^Download the /.test(b.textContent)).length === 10, null, { timeout: 90000 })
+    await p.waitForFunction(() => [...document.querySelectorAll('.graphics-grid .graphic-card button')].filter((b) => /^Download this Graphic: /.test(b.getAttribute('aria-label') || '')).length === 10, null, { timeout: 90000 })
     const moved = await p.locator('.graphics-grid .graphic-thumb').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
     assert.match(moved[1], /09:00 BLU v GRN \(Group B\); 15:00 RTM v RE8 \(Group A\)\./)
     assert.equal(moved[2].split('; ').length, 8)
@@ -698,7 +702,7 @@ try {
     const { page: p, mock } = await open({ list: { structure: 'league', teams: T4, slots: [], matches: lm, rows, published: true } })
     await p.goto(`${base}/t/${T}`)
     await p.getByRole('tab', { name: 'Graphics' }).click()
-    await p.waitForFunction(() => [...document.querySelectorAll('.graphics-grid .graphic-card button')].filter((b) => /^Download the /.test(b.textContent)).length === 3, null, { timeout: 60000 })
+    await p.waitForFunction(() => [...document.querySelectorAll('.graphics-grid .graphic-card button')].filter((b) => /^Download this Graphic: /.test(b.getAttribute('aria-label') || '')).length === 3, null, { timeout: 60000 })
     const heads = await p.locator('.graphics-grid .graphic-card h2').allTextContents()
     assert.equal(heads.length, 5)
     assert.equal(heads[0], 'Fixtures Graphics')
@@ -723,7 +727,7 @@ try {
     const km = (n, round, label, home, away, hsrc, asrc, status, extra = {}) => ({ id: mid(n), stage: 'knockout', round, label, ord: n, home_team_id: home, away_team_id: away, home_src: hsrc, away_src: asrc,
       kick_off: null, status, version: 1, hg: null, ag: null, home_pens: null, away_pens: null, ...extra })
     const sd = (n, h, a) => ({ match_id: mid(n), home_team_id: h, away_team_id: a, home_src: null, away_src: null, home_resolved: h, away_resolved: a })
-    const done = (p, n) => p.waitForFunction((k) => [...document.querySelectorAll('.graphics-grid .graphic-card button')].filter((b) => /^Download the /.test(b.textContent)).length === k, n, { timeout: 90000 })
+    const done = (p, n) => p.waitForFunction((k) => [...document.querySelectorAll('.graphics-grid .graphic-card button')].filter((b) => /^Download this Graphic: /.test(b.getAttribute('aria-label') || '')).length === k, n, { timeout: 90000 })
     const thumbs = (p) => p.locator('.graphics-grid .graphic-thumb').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
     const lists = (p) => p.locator('.graphic-list').evaluateAll((els) => els.map((el) => ({ fits: el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth
       && [...el.querySelectorAll('.graphic-listbody, .graphic-bracket, .graphic-ties')].every((n) => n.scrollHeight <= n.clientHeight + 1), size: [el.offsetWidth, el.offsetHeight],
@@ -793,7 +797,7 @@ try {
     await p.locator('.graphics-grid .graphic-card h2', { hasText: 'Best Goalkeeper Graphic for Dilson Sunar' }).waitFor()
     await pickAward('Player of the Tournament', 'Roshan Adhikari')
     await sent(2)
-    await button(p, 'Download the Player of the Tournament Graphic for Roshan Adhikari').waitFor({ timeout: 60000 })
+    await button(p, 'Download this Graphic: Player of the Tournament Graphic for Roshan Adhikari').waitFor({ timeout: 60000 })
     const card = (t) => p.locator('.graphic-card', { has: p.locator('h2', { hasText: t }) })
     assert.equal(await card('Best Goalkeeper Graphic').locator('.graphic-cutout').count(), 0, 'a cut-out without consent')
     assert.match(await card('Player of the Tournament Graphic').locator('.graphic-cutout').getAttribute('src'), /roshan\.webp/)
@@ -893,7 +897,7 @@ try {
       // The pack of a Match with goals, an own goal, a Man of the Match and a Fair Player: the Result and every Player Graphic.
       const { page: p, mock } = await open({ template: tpl })
       await p.goto(`${base}/t/${T}/m/${mid(4)}/pack`)
-      await p.waitForFunction(() => [...document.querySelectorAll('.graphic-card button')].filter((b) => /^Download the /.test(b.textContent)).length === 6, null, { timeout: 60000 })
+      await p.waitForFunction(() => [...document.querySelectorAll('.graphic-card button')].filter((b) => /^Download this Graphic: /.test(b.getAttribute('aria-label') || '')).length === 6, null, { timeout: 60000 })
       await verify(p, tpl, 7, `${tpl} pack`)
       const d = await download(p)
       assert.deepEqual(pngSize(d.buf), [1080, 1350], `${tpl}: the PNG size`)

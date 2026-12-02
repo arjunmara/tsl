@@ -44,7 +44,8 @@ export function saveBlob(blob: Blob, name: string) {
 /** What a card tells the pack: its PNG, 'failed', or null while it has none (Story 5.4). */
 export type CardState = Blob | 'failed' | null
 /** Pack cards render one at a time in pack order: canRender holds a card back until the ones before it have a PNG or a failure. */
-export type PackProps = { canRender?: boolean; onState?: (s: CardState) => void }
+/** primary: this card's Share is the screen's one Primary (default); a screen with several cards passes it for the first only. */
+export type PackProps = { canRender?: boolean; onState?: (s: CardState) => void; primary?: boolean }
 
 type ViewProps<D> = PackProps & {
   heading: string; data: D | null; problem: string | null; text: string; file: string; retryLabel: string; shareLabel: string; downloadLabel: string
@@ -55,7 +56,10 @@ type ViewProps<D> = PackProps & {
  * A Graphic card (Stories 5.1, 5.3): a 4:5 thumbnail of the Template, Share (Primary) and Download (Secondary). The PNG is made on this phone as soon as
  * the data is in, so a tap can share at once; nothing is uploaded or stored.
  */
-function GraphicView<D>({ heading, data, problem: dataProblem, text, file: fileName, retryLabel, shareLabel, downloadLabel, onRetry, children, canRender = true, onState }: ViewProps<D>) {
+/** Visible text is short; the accessible name adds which Graphic, and still contains the visible text. */
+const named = (visible: string, full: string, heading: string) => full.toLowerCase() === visible.toLowerCase() ? undefined : `${visible}: ${heading}`
+
+function GraphicView<D>({ heading, data, problem: dataProblem, text, file: fileName, retryLabel, shareLabel, downloadLabel, onRetry, children, canRender = true, onState, primary = true }: ViewProps<D>) {
   const [made, setMade] = useState<{ k: string; text: string } | null>(null)
   const [done, setDone] = useState<{ k: string; b: Blob } | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -138,11 +142,13 @@ function GraphicView<D>({ heading, data, problem: dataProblem, text, file: fileN
         {!png && !problem && <div className="graphic-placeholder skeleton-card"><p className="meta">Making the Graphic…</p></div>}
       </div>
       <Problem text={problem} />
-      {problem && <SecondaryButton label={retryLabel} onClick={() => (setMade(null), setAttempt((n) => n + 1), onRetry())} />}
+      {problem && <SecondaryButton label="Try making this Graphic again" aria-label={named('Try making this Graphic again', retryLabel, heading)}
+        onClick={() => (setMade(null), setAttempt((n) => n + 1), onRetry())} />}
       {png && (
         <div className="ui-sheet-actions">
-          <PrimaryButton label={shareLabel} onClick={() => void share()} />
-          <SecondaryButton label={downloadLabel} onClick={() => void saveAndCopy()} />
+          {primary ? <PrimaryButton label="Share this Graphic" aria-label={named('Share this Graphic', shareLabel, heading)} onClick={() => void share()} />
+            : <SecondaryButton label="Share this Graphic" aria-label={named('Share this Graphic', shareLabel, heading)} onClick={() => void share()} />}
+          <SecondaryButton label="Download this Graphic" aria-label={named('Download this Graphic', downloadLabel, heading)} onClick={() => void saveAndCopy()} />
         </div>
       )}
       <p role="status" aria-live="polite" className="body-strong">{notice}</p>
@@ -155,7 +161,7 @@ function GraphicView<D>({ heading, data, problem: dataProblem, text, file: fileN
 export function ResultCard({ data, onRetry, ...pack }: { data: ResultData; onRetry: () => void } & PackProps) {
   return (
     <GraphicView {...pack} heading="Result Graphic" data={data} problem={null} text={caption(data)} file={graphicFile(data)}
-      retryLabel="Try making the graphic again" shareLabel="Share this Graphic" downloadLabel="Download this Graphic" onRetry={onRetry}>
+      retryLabel="Try making this Graphic again" shareLabel="Share this Graphic" downloadLabel="Download this Graphic" onRetry={onRetry}>
       {(ref, d) => <Result ref={ref} data={d} />}
     </GraphicView>
   )

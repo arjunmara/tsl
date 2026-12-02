@@ -3270,7 +3270,7 @@ q "update app.takeover_request set expires_at = now() - interval '1 second' wher
 V=$(mver $HV2)
 [ "$(tov $D22 3680 $HV2)|$(tov $A 3681 $HV2)|$(who $HV2)|$(mver $HV2)" = "not_authorized|ok|$A:$D21|$V" ] || fail "handover: Organiser take over"
 [ "$(q "select count(*) from app.activity_log where command_id='$(cmd 3681)' and table_name='match'")|$(tov $A 3682 $HV2)|$(mver $HV2)" = "1|ok|$V" ] || fail "handover: Organiser take over logged, again changes nothing"
-[ "$(ssf $D21 $HV2 mine)|$(ssf $D21 $HV2 holder_label)|$(ssf $A $HV2 mine)" = "false|none|true" ] || fail "handover: the old holder reads an Organiser holding"
+[ "$(ssf $D21 $HV2 mine)|$(ssf $D21 $HV2 holder_label)|$(ssf $A $HV2 mine)|$(ssf $A $HV2 holder_label)" = "false|none|true|A's phone" ] || fail "handover: the old holder reads an Organiser holding (a Scorer phone gets no name, an Organiser does)"
 [ "$(tov $A 3683 $HV4)" = match_finished ] || fail "handover: take over a finished Match"
 # A move closes the Match's other pending asks (Ana's ask on HV1 is still pending; handing HV1 to Bikash's phone closes it).
 [ "$(hv $D21 3684 $HV1 $(dev $D22))|$(rq $HV1 pending)" = "ok|" ] || fail "handover: a move closes pending asks"

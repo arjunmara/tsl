@@ -866,3 +866,9 @@ Apply after 0059, test first, then live. Paste the file into the SQL Editor as `
 - Matches started before 0060 have no `limit_ms` and keep counting as before. `console_match` rules gain `period_lengths` and `clock`; the Overlay's `match.clock` gains `limit_ms` and `added`; `undo_period` keeps the limit.
 
 Check: in a test Season set 1st half 1 minute and 2nd half 2 minutes in Format, start a Match and wait: the console and the Overlay stop at 01:00 with "Time up" and "Start half-time" becomes the main button; with a running clock, "Add time" counts `01:00 +0:05`. `check.sh` covers lengths (wrong count, 0 and 61 refused), the limit per period including extra time, pause, set and end after the limit, `add_time` refusals (before the limit, stopped clock, non-holder, anon), pre-0060 clocks and the Overlay pass-through.
+
+## Apply 0061_holder_named.sql (UX-5)
+
+Apply after 0060, test first, then live. Paste the file into the SQL Editor as `postgres` and run it; running it again changes nothing. `app.holder_label` still returns a Scorer phone's label; when an Organiser holds scoring it now returns their name taken from their sign-in email ("arjun@example.com" reads "Arjun's phone"), so the console says "Scoring on Arjun's phone." instead of "an organiser's phone". Only other Organisers of the Tournament see the name; a Scorer phone still reads "an organiser's phone", so no email-derived name reaches Scorers. No app change is needed.
+
+Check: open a Match scored by one Organiser as another Organiser; the banner names the first. `check.sh` covers the Scorer-phone label unchanged and an Organiser holder named for Organisers and not for a Scorer phone.
