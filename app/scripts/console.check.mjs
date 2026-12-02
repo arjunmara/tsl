@@ -200,7 +200,8 @@ try {
 
   // Confirm: both lineups go in one command, home first.
   await button(op, 'Confirm line-ups').click()
-  await text(op, 'Line-ups confirmed.').waitFor()
+  await text(op, 'Line-ups confirmed · RE8 6 · RTM 13').waitFor()
+  assert.equal(await op.getByLabel(/^Start /).count(), 0, 'line-up lists stay open after Confirm')
   const sent = calls('confirm_lineups')
   assert.equal(sent.length, 1)
   assert.equal(sent[0].home.team_id, tid(2))
@@ -208,6 +209,18 @@ try {
   assert.deepEqual([sent[0].home.starters.length, sent[0].home.bench.length, sent[0].away.starters.length, sent[0].away.bench.length], [5, 1, 5, 8])
   assert.deepEqual([sent[0].home.kit_colour, sent[0].away.kit_colour], ['#0000ff', '#ffffff'])
   assert.equal(sent[0].match_id, mid(1))
+
+  // UX-4: Change line-ups reopens the lists; Fill line-up takes Squad order (starters, then bench up to the limit); three taps re-confirm.
+  await button(op, 'Change line-ups').click()
+  await button(op, 'Fill line-up for RTM').click()
+  await text(op, 'Starting 5 of 5 · Bench 9 of 9').first().waitFor()
+  assert.equal(await tick('RTM', 14, true).isChecked(), true)
+  assert.equal(await tick('RTM', 15, true).isChecked() || await tick('RTM', 15).isChecked(), false, 'beyond the bench limit stays unpicked')
+  await button(op, 'Fill line-up for RE8').click()
+  await text(op, 'Starting 5 of 5 · Bench 5 of 9').first().waitFor()
+  await button(op, 'Confirm line-ups').click()
+  await text(op, 'Line-ups confirmed · RE8 10 · RTM 14').waitFor()
+  assert.deepEqual(calls('confirm_lineups').at(-1).away.starters.map((x) => x.slice(-2)), ['01', '02', '03', '04', '05'])
 
   // Show on stream: the strip shows it, in live red, only for this Match.
   await button(op, 'Show on stream').click()
@@ -270,7 +283,7 @@ try {
   // Reopen: the saved lineups show and the Match is still the On-air Match.
   await op.goto(`${base}/t/${T}/score/${mid(1)}`)
   await text(op, 'Group A · RE8 v RTM').waitFor()
-  await text(op, 'Starting 5 of 5 · Bench 1 of 9').waitFor()
+  await text(op, 'Line-ups confirmed · RE8 10 · RTM 14').waitFor()
   await op.locator('.console-air').waitFor()
 
   // Nobody holds the Match and taking it is refused: a reason and "Score this match"; then it can be taken.

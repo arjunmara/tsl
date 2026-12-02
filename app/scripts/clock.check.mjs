@@ -55,7 +55,7 @@ function consoleFor(id) {
     squad: squad(byId(t)), lineup: { starters: [pid(TEAMS.indexOf(byId(t)) + 1, 1)], bench: [], kit_colour: byId(t).kit, version: 1 } }))
   return { match: { id, season_id: S, tournament_id: T, stage: m.stage, round: m.round, label: m.label, kick_off: m.kick_off, status: m.status, season_status: 'started', version: m.version },
     rules: { starters: 1, max_bench: 9, periods: 2, extra_time_periods: m.et }, clock: m.clock, score: { home: 0, away: 0 }, events: mock.events[id],
-    holder: true, held: true, on_air: false, teams }
+    holder: true, held: true, on_air: id === mid(1), teams }
 }
 
 // The server's rules for a clock command, as the migration decides them.
@@ -91,6 +91,9 @@ async function ctx() {
     const a = JSON.parse(req.postData())
     const cmd = path.replace('/rest/v1/rpc/', '')
     if (cmd === 'console_match') return json(route, consoleFor(a.p_match_id))
+    // UX-4: M1 is on air with a manual "Starting soon" picked at period 0; the server ends it once the period changes (its stamp no longer matches).
+    if (cmd === 'live_scene') return json(route, matches[0].clock.period === 0 ? 'starting_soon' : 'auto')
+    if (cmd === 'stream_sponsors') return json(route, [])
     if (/^(take_scoring|start_clock|pause_clock|next_period|set_clock|end_match|undo_period)$/.test(cmd)) {
       mock.calls.push({ ...a, cmd, seen: Date.now() })
       if (cmd !== 'take_scoring') {
@@ -121,6 +124,9 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 const calls = (name) => mock.calls.filter((c) => c.cmd === name)
 const sent = async (name, n) => { for (let i = 0; i < 60 && calls(name).length < n; i++) await new Promise((r) => setTimeout(r, 100)); assert.equal(calls(name).length, n, `${name} sent`) }
 const secs = (t) => { const [m, s] = t.split(':').map(Number); return m * 60 + s }
+const until = async (page, fn, what, ms = 8000) => {
+  for (const t = Date.now(); !(await fn()); await page.waitForTimeout(50)) if (Date.now() - t > ms) assert.fail(`timed out: ${what}`)
+}
 const clockText = (page) => page.getByTestId('clock').innerText()
 
 try {
@@ -131,8 +137,11 @@ try {
   // Start: the clock runs, the button becomes "Pause clock" (with a filled square), no confirmation. The clock and period are never in a live region.
   assert.equal(await clockText(op), '00:00')
   await text(op, 'Not started').waitFor()
+  await until(op, async () => /On the stream · Starting soon \(manual\)/.test(await op.locator('.console-air').innerText()), 'manual scene before kick-off')
   await button(op, 'Start clock').click()
   await button(op, 'Pause clock').waitFor()
+  // The chip follows the accepted Start clock, with no reload.
+  await until(op, async () => /On the stream · Auto/.test(await op.locator('.console-air').innerText()), 'chip still shows the old manual scene after Start clock')
   assert.equal(await op.locator('.clock-pause-icon').count(), 1)
   await sent('start_clock', 1)
   assert.equal(calls('start_clock')[0].expected_version, 1)

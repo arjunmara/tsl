@@ -120,7 +120,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -3805,6 +3805,15 @@ q "update app.live_state set on_air_match_id = '$OM2' where tournament_id = '$TO
 q "update app.live_state set on_air_match_id = null where tournament_id = '$TO'; update app.match set status = 'live' where id = '$OM2'" >/dev/null
 [ "$(scn)|$(q "select state->'next_fixture' from app.overlay_state where tournament_id='$TO'")" = 'none|null' ] || fail "scene: nothing next is not none: $(ovs)"
 q "update app.live_state set on_air_match_id = '$OM1' where tournament_id = '$TO'" >/dev/null
+# --- 0059 (UX-4): a manual scene resets when the On-air Match changes; re-showing the same Match keeps it.
+q "update app.live_state set on_air_match_id = '$OM1', scene_override = null where tournament_id = '$TO'" >/dev/null
+[ "$(ssc $A 5901 break)|$(lsc $A)" = 'ok|break' ] || fail "0059: set a manual scene"
+q "update app.live_state set on_air_match_id = '$OM1' where tournament_id = '$TO'" >/dev/null
+[ "$(lsc $A)" = break ] || fail "0059: the same On-air Match lost its manual scene"
+q "update app.live_state set on_air_match_id = '$OM2' where tournament_id = '$TO'" >/dev/null
+[ "$(q "select coalesce(scene_override, 'null') || '|' || coalesce(scene_stamp, 'null') from app.live_state where tournament_id = '$TO'")|$(lsc $A)" = 'null|null|auto' ] \
+  || fail "0059: a new On-air Match kept the old manual scene: $(lsc $A)"
+[ "$(scn)" != break ] || fail "0059: the Overlay still shows the old manual scene: $(ovs)"
 # --- Sponsor ticker and ad pop-up (Story 7.4, 0049), through the real commands. SCA scores the On-air Match OM1 again; A is an Organiser.
 q "update app.match set scoring_device = '$SCA' where id = '$OM1'; update app.live_state set on_air_match_id = '$OM1', scene_override = null where tournament_id = '$TO'" >/dev/null
 sad() { tc "$1" "show_ad('$(cmd "$2")', '$SO', '$3', ${4:-10})"; }

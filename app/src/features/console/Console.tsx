@@ -146,6 +146,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     if (wasWaiting.current && !waitingNow && waitedFlag.on && typeof c === 'object' && c?.holder) {
       waitedFlag.on = false
       void reread()
+      void readScene(sceneSeason).then((x) => x && setScene(x))
     }
     wasWaiting.current = waitingNow
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only the queue emptying matters
@@ -316,6 +317,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     const r = await send(clockCommand[op], { season_id: scope, match_id: matchId, expected_version: expected, at: at.toISOString(), ...(op === 'set' ? { elapsed_ms: ms } : {}),
       ...(op === 'undo' ? { resume: ms === 1 } : {}), ...end?.args }, { scope: matchId, commandId: cid })
     if (r.ok || r.code === 'queued') setHalf(pending)
+    // The server resets a manual scene on a period change; read it once the command is accepted, not before it reaches the server.
+    if (r.ok) void readScene(scope).then((x) => x && setScene(x))
     // Finish match (Organiser): on to the Post-match pack, whether it went through or is waiting for a signal.
     const toPack = () => end && !scorer && navigate(`/t/${tournamentId}/m/${matchId}/pack`)
     if (r.ok) return (setFin(null), toPack())
@@ -576,7 +579,13 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
           </div>
         </>
       )}
-      {ready && drafts && c.match.status === 'scheduled' && (
+      {ready && drafts && c.match.status === 'scheduled' && confirmed && (
+        <div className="prematch card">
+          <p className="body-strong" role="status">Line-ups confirmed · {home.code} {Object.keys(drafts[home.teamId]?.picks ?? {}).length} · {away.code} {Object.keys(drafts[away.teamId]?.picks ?? {}).length}</p>
+          {!readOnly && <SecondaryButton label="Change line-ups" onClick={() => setConfirmed(false)} />}
+        </div>
+      )}
+      {ready && drafts && c.match.status === 'scheduled' && !confirmed && (
         <PreMatch c={c} teams={ordered} drafts={drafts} setDrafts={(d) => (setConfirmed(false), setDrafts(d))} readOnly={readOnly} confirmed={confirmed} busy={busy}
           onSwap={() => (setConfirmed(false), setSwapped((s) => !s))} onConfirm={() => void confirm()} />
       )}

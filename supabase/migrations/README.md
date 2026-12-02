@@ -850,3 +850,9 @@ select app.deliver_custom_template('<tournament id>', '<registry key>');  -- {"o
 ```
 
 It needs the Tournament's paid request (`not_entitled` otherwise) and a key of 1 to 40 characters from `a-z 0-9 _ -` (`key_invalid`). The Tournament's Settings → Graphics then shows "Custom" as a sixth template; the Organiser taps "Use this template". A key missing from the registry renders as Classic (with Classic's mark rules). `check.sh` covers: delivery without an entitlement, no client can deliver, `set_template custom` before and after delivery, and another Tournament refused.
+
+## Apply 0059_scene_resets_with_on_air.sql (UX-4)
+
+Apply after 0058, test first, then live. Paste the file into the SQL Editor as `postgres` and run it; running it again changes nothing. It adds one trigger on `app.live_state`: when the On-air Match changes ("Show on stream" on another Match), the manual scene ("Break", "Starting soon", "Score bug") is cleared, so the Overlay and the console's stream chip go back to Auto for the new Match. Putting the same Match on air again keeps its manual scene.
+
+Check: in a console, pick "Break" in the stream menu, open another Match and tap "Show on stream"; the chip reads "On the stream · Auto". `check.sh` covers the same Match kept, a new Match reset, and the Overlay scene no longer the old one.
