@@ -11,7 +11,10 @@ import { useConsoleMode } from './mode'
  * The page header's Save status for the signed-in user: shown only while changes wait or are refused, then
  * "Saved" briefly. Tapping it lists the changes, refused ones first; the review button opens the hand-back sheet.
  */
-export function SaveStatusBar() {
+// The wizard's bar unmounts mid-save when the first save of /new moves to step 1; with `carry`, the next wizard bar still says "Saved".
+let busyLeftAt = -Infinity
+
+export function SaveStatusBar({ carry = false }: { carry?: boolean } = {}) {
   const { entries, sending } = useOutbox()
   const online = useOnline()
   const mode = useConsoleMode()
@@ -21,7 +24,11 @@ export function SaveStatusBar() {
   if (review && !stopped.length) setReview(false)
   const busy = sending || entries.length > 0
   const [wasBusy, setWasBusy] = useState(busy)
-  const [saved, setSaved] = useState(false)
+  const [saved, setSaved] = useState(() => carry && !busy && performance.now() - busyLeftAt < 3000)
+  // Runs when this bar stops being busy or unmounts while busy: the moment the save left it.
+  useEffect(() => () => {
+    if (carry && busy) busyLeftAt = performance.now()
+  }, [busy, carry])
   if (busy !== wasBusy) {
     setWasBusy(busy)
     setSaved(!busy)

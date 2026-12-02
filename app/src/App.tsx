@@ -62,10 +62,10 @@ function ScreenBoundary({ children }: { children: ReactNode }) {
 const crashTest = import.meta.env.DEV || new URLSearchParams(location.search).has('crashtest')
 /**
  * The page-wide Save status, except where a screen shows it itself: the Tournament home, an open Team and the Settings list (in the App bar),
- * the Registration link form (only while it's open) and the scoring console (inside it, before the Event log).
+ * the setup wizard (in its header), the Registration link form (only while it's open) and the scoring console (inside it, before the Event log).
  */
 function PageSaveStatus() {
-  return /^\/(t\/[^/]+(\/settings|\/teams\/[^/]+|\/score\/[^/]+)?|register|score(\/[^/]+)?|overlay\/[^/]+)\/?$/.test(useLocation().pathname) ? null : <SaveStatusBar />
+  return /^\/(t\/[^/]+(\/settings|\/setup\/\d+|\/teams\/[^/]+|\/score\/[^/]+)?|new|register|score(\/[^/]+)?|overlay\/[^/]+)\/?$/.test(useLocation().pathname) ? null : <SaveStatusBar />
 }
 
 /** Every Organiser page of a Tournament (the scoring console too): the pages and, over them, a Scorer phone's ask to take over scoring (Story 4.8). */

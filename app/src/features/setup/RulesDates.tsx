@@ -6,7 +6,7 @@ import { messages } from '../../domain/messages'
 import type { SeasonAnswers } from '../../domain/tournaments'
 import { Field } from '../../ui/Field'
 import { useForm } from '../auth/form'
-import { Frame, SeasonStarted, useLeave } from './Frame'
+import { Frame, SeasonStarted, SettingsMode, useLeave } from './Frame'
 
 type Props = { tournamentId: string; seasonId: string; initial: SeasonAnswers }
 type Key = keyof SeasonAnswers
@@ -16,7 +16,7 @@ type Key = keyof SeasonAnswers
  * saved value as one versioned edit (the outbox fills in expected_version). Next saves every field, records the step
  * as finished and opens the next one.
  */
-function useSeasonStep({ tournamentId, seasonId, initial }: Props, step: number, command: string, keys: readonly Key[]) {
+function useSeasonStep({ tournamentId, seasonId, initial }: Props, step: number, command: string, keys: readonly Key[], defaults: Partial<Record<Key, string>> = {}) {
   const navigate = useNavigate()
   const leave = useLeave(tournamentId, step)
   const { ref, showErrors, values } = useForm()
@@ -49,6 +49,8 @@ function useSeasonStep({ tournamentId, seasonId, initial }: Props, step: number,
     save(Object.fromEntries(keys.flatMap((k) => {
       const el = els?.namedItem(k) as HTMLInputElement | HTMLTextAreaElement | null
       const v = el?.value.trim() ?? ''
+      // A prefilled default is saved by Next only.
+      if (v && v === defaults[k] && !last.current[k]) return []
       return el && el.getAttribute('aria-invalid') !== 'true' && (v || !(DATES as readonly string[]).includes(k)) ? [[k, v]] : []
     })))
     leave()
@@ -60,12 +62,16 @@ function useSeasonStep({ tournamentId, seasonId, initial }: Props, step: number,
 // Code points, as the server's char_length counts them.
 const atMost = (n: number, message: string) => (v: string) => ([...v].length <= n ? null : message)
 const RULES = ['description', 'rules', 'photo_consent'] as const
+const CONSENT_DEFAULT = "Teams agree that photos of their Players and Staff may be taken at Matches and used on this Tournament's Graphics and stream. A Player under 18 needs a parent's or guardian's consent, recorded at registration. Ask the Organiser to remove any photo."
 
 /** Step 2, Description & rules. The photo-consent statement is needed before Next. */
 export function StepTwo(props: Props) {
   // Once the Season has started only the description changes (it saves on leaving the field, no sheet); the rest is text.
   const started = useContext(SeasonStarted)
-  const { ref, next, back, field } = useSeasonStep(props, 2, 'set_season_rules', started === 'started' ? ['description'] : RULES)
+  // The default is offered only in the create flow, where Next saves it; a Settings section shows what is saved.
+  const settings = useContext(SettingsMode)
+  const offer = !started && !settings
+  const { ref, saved, next, back, field } = useSeasonStep(props, 2, 'set_season_rules', started === 'started' ? ['description'] : RULES, offer ? { photo_consent: CONSENT_DEFAULT } : {})
   return (
     <Frame step={2} onBack={back} onNext={next}>
       <form ref={ref} noValidate className="wizard-fields wizard-single" onSubmit={(e) => (e.preventDefault(), next())}>
@@ -73,7 +79,7 @@ export function StepTwo(props: Props) {
         <fieldset disabled={!!started} className="wizard-fields">
           <Field label="Rules" multiline {...field('rules')} validate={atMost(10000, messages.rules_long)} />
           <Field label="Photo-consent statement" multiline required requiredMessage={messages.consent_required}
-            {...field('photo_consent')} validate={atMost(2000, messages.consent_long)} />
+            {...field('photo_consent')} value={saved.photo_consent || (offer ? CONSENT_DEFAULT : '')} validate={atMost(2000, messages.consent_long)} />
         </fieldset>
       </form>
     </Frame>
@@ -81,6 +87,7 @@ export function StepTwo(props: Props) {
 }
 
 const venueProblem = (v: string) => ([...v.trim()].length > 80 || /\p{Cc}/u.test(v) ? messages.venue_invalid : null)
+const DATE_HINT = 'Shown to fans in BS and AD, like Saturday · Kartik 14, 2083 BS (31 Oct 2026).'
 const DATES = ['starts_on', 'ends_on', 'registration_deadline'] as const
 
 /** Step 3, Dates. Each date shows in BS and AD; a deadline after the start or an end before it says why and isn't saved. */
@@ -97,7 +104,7 @@ export function StepThree(props: Props) {
   }
   const date = (k: Key, required: string) => ({
     ...field(k), type: 'date' as const, min: BS_RANGE.min, max: BS_RANGE.max, required: true, requiredMessage: required,
-    validate: order(k), hint: (v: string) => formatDate(v) || null,
+    validate: order(k), hint: (v: string) => formatDate(v) || null, emptyHint: DATE_HINT,
   })
   return (
     <Frame step={3} onBack={back} onNext={next}>

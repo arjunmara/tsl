@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { messages } from '../../domain/messages'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
+import { SaveStatusBar } from '../save-status/SaveStatusBar'
 
 export const STEPS = ['Name & logo', 'Description & rules', 'Dates', 'Format', 'Line-up rules', 'Structure', 'Sponsors']
 
@@ -12,6 +13,9 @@ export const SeasonStarted = createContext<false | 'started' | 'finished'>(false
 
 /** The number of a past Season being viewed (Settings, ?season=): everything in it is read-only. */
 export const PastSeason = createContext<number | null>(null)
+
+/** The Tournament the create-flow header shows: set by the step loader (undefined while it loads); StepOne passes its live values as Frame props instead. */
+export const WizardBrand = createContext<{ name: string; logo: string | null } | undefined>(undefined)
 
 /** Where Back goes from this step: the previous step (step 1: My tournaments), or Settings in a Settings section. */
 export function useLeave(tournamentId: string, step: number) {
@@ -28,9 +32,12 @@ export function useLeave(tournamentId: string, step: number) {
  * In a Settings section: "Settings · Name" and only "Back to settings"; Enter never submits (each field saves when left).
  * backLabel and nextLabel replace "Back" / "Back to settings" and "Next" (step 7's "Finish setup", its editor's "Back to Sponsors").
  */
-export function Frame({ step, onBack, onNext, backLabel, nextLabel = 'Next', children }: {
-  step: number; onBack: () => void; onNext?: () => void; backLabel?: string; nextLabel?: string; children: ReactNode
+export function Frame({ step, onBack, onNext, backLabel, nextLabel = 'Next', name, logo, children }: {
+  step: number; onBack: () => void; onNext?: () => void; backLabel?: string; nextLabel?: string; name?: string; logo?: string | null; children: ReactNode
 }) {
+  const brand = useContext(WizardBrand)
+  const shownName = name ?? brand?.name
+  const shownLogo = logo !== undefined ? logo : brand?.logo
   const settings = useContext(SettingsMode)
   const season = useContext(SeasonStarted)
   const locked = !!season && ((step >= 2 && step <= 6) || (season === 'finished' && step === 7))
@@ -53,10 +60,18 @@ export function Frame({ step, onBack, onNext, backLabel, nextLabel = 'Next', chi
   }
   return (
     <main className="wizard">
-      <h1 className="title">Step {step} of 7 · {STEPS[step - 1]}</h1>
-      <div className="wizard-progress" aria-hidden="true">
-        <div style={{ width: `${((step - 1) / 7) * 100}%` }} />
-      </div>
+      <header className="wizard-head">
+        <div className="resume-head wizard-who">
+          {shownLogo ? <img className="wizard-logo" src={shownLogo} alt="" />
+            : shownName !== undefined && <span className="wizard-logo resume-initial" aria-hidden="true">{[...shownName.trim()][0]?.toUpperCase() ?? ''}</span>}
+          <p className="body-strong wizard-name">{shownName === undefined ? '' : shownName.trim() || 'New tournament'}</p>
+        </div>
+        <h1 className="meta">Step {step} of 7 · {STEPS[step - 1]}</h1>
+        <div className="wizard-progress" aria-hidden="true">
+          <div style={{ width: `${(step / 7) * 100}%` }} />
+        </div>
+        <div className="wizard-save"><SaveStatusBar carry /></div>
+      </header>
       {children}
       <div className="wizard-bar">
         <div className="wizard-bar-inner">

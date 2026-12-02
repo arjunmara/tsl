@@ -91,7 +91,9 @@ export function MyTournaments() {
       ) : list.length === 0 && waiting.length === 0 ? (
         <div className="empty">
           <p className="body-strong">No tournaments yet.</p>
+          <p className="body">Set one up in 7 short steps: name, rules, dates, format, line-ups, structure and Sponsors. Teams then register with a link you share.</p>
           {create}
+          <p className="meta">Invited by another Organiser? Open the invite link they sent you on this phone.</p>
         </div>
       ) : (
         <>

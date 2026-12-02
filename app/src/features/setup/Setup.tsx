@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { forgetRefused, queuedFor, send, type OutboxEntry, type Upload } from '../../domain/commands'
 import { messageFor, messages } from '../../domain/messages'
@@ -13,10 +13,11 @@ import { Problem } from '../auth/Screen'
 import { resizeImage } from '../../domain/image'
 import { brandDefaults, readable, textColours } from '../../ui/brand'
 import { StepFour } from './Format'
-import { Frame, PastSeason, SeasonStarted, SettingsMode, useLeave } from './Frame'
+import { Frame, PastSeason, SeasonStarted, SettingsMode, useLeave, WizardBrand } from './Frame'
 import { StepFive, StepSix } from './LineupStructure'
 import { overlaySponsors, StepSeven } from './Sponsors'
 import { StepThree, StepTwo } from './RulesDates'
+import { SampleGraphic } from './Sample'
 
 export type Values = { name: string; primary: string; secondary: string; logoPath: string | null; logoBlob: Blob | null }
 type Branding = { name?: string; brand_primary?: string; brand_secondary?: string; logo_path?: string }
@@ -276,17 +277,19 @@ function LoadStepBody({ tournamentId, step, onStarted, onPast }: {
   const failed = problem?.step === step && !ready ? problem.text : null
   if (ready && !settings && step > ready.setupStep + 1) return <Navigate to={`/t/${tournamentId}/setup/1`} replace />
   const props = ready && { tournamentId, seasonId: ready.seasonId, initial: ready.answers }
-  if (ready && step === 1) return <StepOne tournamentId={tournamentId} seasonId={ready.seasonId} initial={ready.initial} />
-  if (props && step === 2) return <StepTwo {...props} />
-  if (props && step === 3) return <StepThree {...props} />
-  if (ready && step === 4) return <StepFour tournamentId={tournamentId} seasonId={ready.seasonId} initial={ready.settings} presets={ready.presets} />
+  const brand = ready ? { name: ready.initial.name, logo: ready.initial.logoPath ? logoUrl(ready.initial.logoPath) : null } : undefined
+  const wrap = (n: ReactNode) => <WizardBrand.Provider value={brand}>{n}</WizardBrand.Provider>
+  if (ready && step === 1) return wrap(<StepOne tournamentId={tournamentId} seasonId={ready.seasonId} initial={ready.initial} />)
+  if (props && step === 2) return wrap(<StepTwo {...props} />)
+  if (props && step === 3) return wrap(<StepThree {...props} />)
+  if (ready && step === 4) return wrap(<StepFour tournamentId={tournamentId} seasonId={ready.seasonId} initial={ready.settings} presets={ready.presets} />)
   if (ready && step === 5) {
-    return <StepFive tournamentId={tournamentId} seasonId={ready.seasonId} initial={ready.lineup}
-      defaults={ready.presets.find((p) => p.key === ready.settings.format_preset)?.lineup} />
+    return wrap(<StepFive tournamentId={tournamentId} seasonId={ready.seasonId} initial={ready.lineup}
+      defaults={ready.presets.find((p) => p.key === ready.settings.format_preset)?.lineup} />)
   }
-  if (ready && step === 6) return <StepSix tournamentId={tournamentId} seasonId={ready.seasonId} initial={ready.structure} />
-  if (ready && step === 7) return <StepSeven tournamentId={tournamentId} seasonId={ready.seasonId} initial={ready.sponsors} blobs={ready.blobs} />
-  return (
+  if (ready && step === 6) return wrap(<StepSix tournamentId={tournamentId} seasonId={ready.seasonId} initial={ready.structure} />)
+  if (ready && step === 7) return wrap(<StepSeven tournamentId={tournamentId} seasonId={ready.seasonId} initial={ready.sponsors} blobs={ready.blobs} />)
+  return wrap(
     <Frame step={step} onBack={back}>
       {failed ? (
         <>
@@ -299,7 +302,7 @@ function LoadStepBody({ tournamentId, step, onStarted, onPast }: {
           <div className="skeleton-card" />
         </div>
       )}
-    </Frame>
+    </Frame>,
   )
 }
 
@@ -429,7 +432,7 @@ function StepOne({ tournamentId, seasonId, initial, isNew = false }: { tournamen
 
   const fileId = useId()
   return (
-    <Frame step={1} onBack={leave} onNext={() => void goNext()}>
+    <Frame step={1} onBack={leave} onNext={() => void goNext()} name={v.name} logo={logoSrc}>
       <div className="wizard-body">
         <form ref={ref} noValidate className="wizard-fields" onSubmit={(e) => (e.preventDefault(), void goNext())}>
           <Field label="Tournament name" name="name" autoComplete="off" value={v.name} onSave={saveName} required
@@ -452,17 +455,7 @@ function StepOne({ tournamentId, seasonId, initial, isNew = false }: { tournamen
             onSave={(c) => saveColour('secondary', c)} />
           {chip.adjusted && <Swatches chosen={v.secondary} panel={chip.panel} />}
         </form>
-        <figure className="sample" style={{ background: v.primary }}>
-          <figcaption className="meta sample-caption">Sample Graphic</figcaption>
-          <div className="sample-panel" style={{ background: look.panel, color: look.text }}>
-            {logoSrc ? <img className="sample-logo" src={logoSrc} alt="" />
-              : <span className="sample-logo sample-initial" aria-hidden="true">{[...v.name.trim()][0]?.toUpperCase() ?? ''}</span>}
-            <p className="sample-name">{v.name.trim() || 'Your tournament'}</p>
-            <p className="sample-result">
-              Team A <span className="sample-score" style={{ background: chip.panel, color: chip.text }}>3 – 1</span> Team B
-            </p>
-          </div>
-        </figure>
+        <SampleGraphic name={v.name} logo={logoSrc} primary={v.primary} secondary={v.secondary} />
       </div>
     </Frame>
   )

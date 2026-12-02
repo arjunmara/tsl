@@ -325,66 +325,70 @@
 .swatch {
   width: 1.5rem;
   height: 1.5rem;
-  border: 1px solid var(--line);
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-sm);
+}
+.colour-input::-webkit-color-swatch {
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-sm);
+}
+.colour-input::-moz-color-swatch {
+  border: 2px solid var(--ink-muted);
   border-radius: var(--rounded-sm);
 }
 
-/* Sample Graphic: 4:5, brand colours only (inline), text navy or white. */
+/* Sample Graphic: the Classic Result Template scaled to a 4:5 box. */
 .sample {
-  aspect-ratio: 4 / 5;
   width: 100%;
   max-width: 24rem;
-  padding: var(--spacing-4);
-  border-radius: var(--rounded-lg);
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  position: relative;
-}
-.sample-caption {
-  position: absolute;
-  top: var(--spacing-2);
-  left: var(--spacing-2);
-  padding: 0 var(--spacing-2);
-  background: var(--surface);
-  color: var(--ink);
-  border-radius: var(--rounded-sm);
-}
-.sample-panel {
-  padding: var(--spacing-4);
-  border-radius: var(--rounded-md);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
   gap: var(--spacing-2);
 }
-.sample-logo {
-  width: 4rem;
-  height: 4rem;
-  object-fit: contain;
-}
-.sample-initial,
 .resume-initial {
   display: grid;
   place-items: center;
   font-family: var(--display-lg-font-family);
   font-size: var(--display-lg-font-size);
 }
-.sample-name {
-  font-family: var(--display-lg-font-family);
-  font-size: var(--display-lg-font-size);
-  letter-spacing: var(--display-lg-letter-spacing);
-  line-height: var(--display-lg-line-height);
-  overflow-wrap: anywhere;
+
+/* Wizard header: logo and name, step, progress, and the Save status in a slot of fixed height, so a save moves nothing. */
+.wizard-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
 }
-.sample-result {
-  font-family: var(--body-strong-font-family);
-  font-weight: var(--body-strong-font-weight);
+.wizard-who {
+  min-height: 2rem;
 }
-.sample-score {
-  padding: 0 var(--spacing-2);
-  border-radius: var(--rounded-sm);
-  font-variant-numeric: tabular-nums;
+.wizard-logo {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: var(--rounded-full);
+  object-fit: cover;
+}
+.wizard-logo.resume-initial {
+  font-size: 1rem;
+  background: var(--line);
+}
+.wizard-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wizard-save {
+  position: relative;
+  min-height: 3rem;
+}
+/* Fits the slot at normal text size, so a save moves nothing; at 200% text or with a refusal list it grows instead of covering the form. */
+.wizard-save .save-bar {
+  position: static;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
 }
 
 /* Resume card on My tournaments. */

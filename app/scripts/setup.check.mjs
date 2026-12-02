@@ -227,7 +227,7 @@ try {
   {
     const { context, mock, page } = await fresh()
     const id = await createVia(page, 'Gulmi Cup')
-    const sample = page.locator('.sample')
+    const sample = page.locator('.sample .graphic-classic')
     assert.equal(await page.getByText('Darkened behind text so it stays readable.').count(), 0, 'note shown for navy')
     await pick(page, 'Main colour', '#1b5e20')
     assert.equal(await bg(sample), 'rgb(27, 94, 32)', 'sample not updated')
@@ -239,7 +239,7 @@ try {
     await until(page, () => calls(mock, 'set_tournament_branding').length === 2, 'rename not sent')
     const { command_id: _d, cmd: _m, ...rename } = calls(mock, 'set_tournament_branding')[1]
     assert.deepEqual(rename, { tournament_id: id, expected_version: 2, name: 'Gulmi Gold Cup' })
-    assert.match(await page.locator('.sample-name').textContent(), /Gulmi Gold Cup/)
+    assert.match(await page.locator('.sample').textContent(), /Gulmi Gold Cup/)
     await button(page, 'Next').click()
     await page.waitForURL(onStep(2))
     await page.getByRole('heading', { name: 'Step 2 of 7 · Description & rules' }).waitFor()
@@ -455,16 +455,7 @@ try {
     const swatches = await page.locator('.swatch').evaluateAll((ss) => ss.map((s) => getComputedStyle(s).backgroundColor))
     assert.equal(swatches[0], 'rgb(122, 122, 122)')
     assert.notEqual(swatches[1], swatches[0], 'no adjusted swatch')
-    const ratio = await page.locator('.sample-panel').evaluate((el) => {
-      const lum = (c) => {
-        const [r, g, b] = c.match(/\d+/g).slice(0, 3).map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 })
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-      }
-      const s = getComputedStyle(el)
-      const [a, b] = [lum(s.color), lum(s.backgroundColor)].sort((x, y) => y - x)
-      return (a + 0.05) / (b + 0.05)
-    })
-    assert.ok(ratio >= 4.5, `text on the panel is ${ratio.toFixed(2)}:1`)
+    assert.equal(await page.locator('.swatch').first().evaluate((el) => getComputedStyle(el).borderTopWidth), '2px', 'swatch ring')
     await pick(page, 'Main colour', '#0a1a3f')
     await page.getByText('Darkened behind text so it stays readable.').waitFor({ state: 'detached' })
     await context.close()
@@ -539,6 +530,8 @@ try {
     const season = () => mock.rows.get(id).season[0]
     await button(page, 'Next').click()
     await page.getByRole('heading', { name: 'Step 2 of 7 · Description & rules' }).waitFor()
+    assert.match(await page.getByLabel('Photo-consent statement').inputValue(), /^Teams agree that photos of their Players and Staff/, 'no consent default')
+    await page.getByLabel('Photo-consent statement').fill('')
     await button(page, 'Next').click()
     await page.getByText('Add the photo-consent statement Teams agree to.', { exact: true }).waitFor()
     assert.ok(await page.getByLabel('Photo-consent statement').evaluate((el) => el === document.activeElement), 'Next did not focus the statement')
@@ -644,7 +637,7 @@ try {
     await page.getByLabel('Photo-consent statement').fill('Photos may be posted.')
     await button(page, 'Next').click()
     await page.getByLabel('Season starts').waitFor()
-    assert.equal(await page.locator('main').getByRole('alert').count(), 0, 'offline step 3 shows an error')
+    assert.equal(await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).count(), 0, 'offline step 3 shows an error')
     await button(page, 'Back').click()
     await page.waitForURL(onStep(2))
     assert.equal(await page.getByLabel('Photo-consent statement').inputValue(), 'Photos may be posted.')
@@ -774,7 +767,7 @@ try {
     await page.getByLabel('Season starts').waitFor()
     await button(page, 'Next').click()
     await page.getByRole('heading', { name: 'Match settings · Custom' }).waitFor()
-    assert.equal(await page.locator('main').getByRole('alert').count(), 0, 'offline step 4 shows an error')
+    assert.equal(await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).count(), 0, 'offline step 4 shows an error')
     await context.close()
   }
 
@@ -956,6 +949,48 @@ try {
     await context.close()
   }
 
+  // --- Wizard header and defaults (UX-2): "New tournament", 1/7, a Save slot that moves nothing, the consent default saved by Next, the date hint.
+  {
+    const { context, mock, page } = await fresh()
+    // Empty My tournaments: what happens next, one Primary, and where an invite goes.
+    await page.goto(base + '/')
+    await page.getByText('Set one up in 7 short steps: name, rules, dates, format, line-ups, structure and Sponsors. Teams then register with a link you share.', { exact: true }).waitFor()
+    await page.getByText('Invited by another Organiser? Open the invite link they sent you on this phone.', { exact: true }).waitFor()
+    assert.equal(await page.locator('main .ui-primary').count(), 1, 'one Primary on the empty list')
+    await page.goto(base + '/new')
+    await page.getByRole('heading', { name: 'Step 1 of 7 · Name & logo' }).waitFor()
+    assert.equal(await page.locator('.wizard-name').textContent(), 'New tournament')
+    assert.equal(await page.locator('.wizard-progress > div').evaluate((el) => Math.round(el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width * 7)), 1, 'bar 1/7')
+    await page.getByLabel('Tournament name').fill('Gulmi Cup')
+    await page.getByLabel('Tournament name').press('Tab')
+    await page.waitForURL(onStep(1))
+    // A rename on the created Tournament: the Save status comes and goes in its slot, and the first field never moves.
+    const first = () => page.getByLabel('Tournament name').evaluate((el) => el.getBoundingClientRect().y)
+    const y0 = await first()
+    await page.getByLabel('Tournament name').fill('Gulmi Gold Cup')
+    await page.getByLabel('Tournament name').press('Tab')
+    const seen = []
+    for (let i = 0; i < 40; i++) {
+      seen.push(await first())
+      await page.waitForTimeout(50)
+    }
+    assert.ok(seen.every((y) => y === y0), `field moved while saving: ${[...new Set(seen)]}`)
+    await status(page).getByText('Saved', { exact: true }).waitFor({ timeout: 15000 })
+    assert.equal(await first(), y0, 'field moved when saved')
+    assert.equal(await page.locator('body > .save-bar, #root > .save-bar').count(), 0, 'page-wide Save bar on a wizard route')
+    assert.equal(await page.locator('.wizard-name').textContent(), 'Gulmi Gold Cup')
+    const id = [...mock.rows.keys()][0]
+    await button(page, 'Next').click()
+    await page.getByRole('heading', { name: 'Step 2 of 7 · Description & rules' }).waitFor()
+    await button(page, 'Next').click()
+    await page.getByRole('heading', { name: 'Step 3 of 7 · Dates' }).waitFor()
+    await until(page, () => /^Teams agree that photos/.test(mock.rows.get(id).season[0].photo_consent), 'consent default not saved')
+    assert.equal(await page.getByText('Shown to fans in BS and AD, like Saturday · Kartik 14, 2083 BS (31 Oct 2026).', { exact: true }).count(), 3, 'date hint on each empty date')
+    await page.getByLabel('Season starts').fill('2026-10-31')
+    assert.equal(await page.getByText('Shown to fans in BS and AD', { exact: false }).count(), 2, 'hint replaced once set')
+    await context.close()
+  }
+
   // --- Laptop: content at most 960px, centred, sample beside the fields. Phone: one column, the bar fixed at the bottom.
   {
     const { context, page } = await fresh({ viewport: { width: 1280, height: 900 } })
@@ -964,7 +999,7 @@ try {
     assert.ok(box.width <= 960, `content ${box.width}px wide`)
     assert.ok(Math.abs(box.x - (1280 - box.x - box.width)) <= 1, 'content not centred')
     const fields = await page.locator('.wizard-fields').boundingBox()
-    const sample = await page.locator('.sample').boundingBox()
+    const sample = await page.locator('.sample .graphic-thumb').boundingBox()
     assert.ok(sample.x >= fields.x + fields.width && Math.abs(sample.y - fields.y) < 40, 'sample not beside the fields')
     assert.ok(Math.abs(sample.height / sample.width - 5 / 4) < 0.01, 'sample not 4:5')
     await page.setViewportSize({ width: 390, height: 844 })

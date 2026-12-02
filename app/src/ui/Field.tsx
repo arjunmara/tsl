@@ -23,11 +23,13 @@ export type FieldProps = {
   max?: string
   /** Words shown under the field for its current value, e.g. a date in BS and AD; null shows nothing. */
   hint?: (value: string) => string | null
+  /** Words shown under the field while it is empty. */
+  emptyHint?: string
 }
 
 // Saves on blur, only when the value changed and is valid. No page Save button.
 export function Field({
-  label, value, onSave, validate, required, requiredMessage, showErrors, inputMode, type = 'text', autoComplete, name, multiline, min, max, hint,
+  label, value, onSave, validate, required, requiredMessage, showErrors, inputMode, type = 'text', autoComplete, name, multiline, min, max, hint, emptyHint,
 }: FieldProps) {
   const id = useId()
   const errorId = useId()
@@ -50,7 +52,7 @@ export function Field({
   // An empty optional field is always valid, so it can be cleared.
   const problem = t === '' ? (required ? requiredMessage ?? `${label} is required.` : null) : validate?.(t) ?? null
   const error = touched || showErrors ? problem : null
-  const note = t && hint ? hint(t) : null
+  const note = t ? (hint ? hint(t) : null) : emptyHint ?? null
 
   function blur() {
     setFocused(false)

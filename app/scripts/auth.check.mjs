@@ -125,8 +125,8 @@ async function pass(page) {
   await page.evaluate(() => window.__pass())
 }
 const sentToken = (p) => called(p).at(-1)?.body.gotrue_meta_security?.captcha_token
-// The page's own alert; the Save status header (outside main) may hold another.
-const alertText = async (page) => (await page.locator('main').getByRole('alert').textContent()).trim()
+// The page's own alert; the wizard's Save status (inside main) holds an empty one.
+const alertText = async (page) => (await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).textContent()).trim()
 
 async function signedIn(email = 'org@example.com', opts) {
   const { context, page } = await fresh({ stored: session(email), ...opts })
@@ -174,7 +174,7 @@ try {
     // Wrong/expired OTP: words + Send a new code.
     await code.fill('000000')
     await button(page, 'Verify email').click()
-    await page.locator('main').getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), "That code didn't work or has expired.")
     await pass(page)
     await button(page, 'Send a new code').click()
@@ -203,7 +203,7 @@ try {
     assert.deepEqual([called('/verify')[0].body.token_hash, called('/verify')[0].body.type], ['good', 'signup'])
     await page.evaluate(() => localStorage.clear())
     await page.goto(base + '/auth/callback?token_hash=bad&type=signup')
-    await page.locator('main').getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), "That link didn't work or has expired.")
     await button(page, 'Send a new code').click()
     await waitPath(page, '/check-email')
@@ -223,7 +223,7 @@ try {
     assert.equal((await page.locator(`[id="${why}"]`).textContent()).trim(), "Checking you're not a robot…")
     await pass(page)
     await signInButton.click()
-    await page.locator('main').getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), 'Email or password is wrong.')
     assert.equal(sentToken('/token?password'), 'tok', 'sign in without captcha token')
 
@@ -249,7 +249,7 @@ try {
     assert.equal(called('/otp').length, 0)
     await page.getByLabel('Email').fill('nobody@example.com')
     await send.click()
-    await page.locator('main').getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), 'No account uses this email. Check it, or create an account.')
     await page.getByLabel('Email').fill('stored@example.com')
     await pass(page)
@@ -262,7 +262,7 @@ try {
     assert.equal(await page.locator('input[type="password"]').count(), 0, 'password asked for')
     await code.fill('999999')
     await button(page, 'Sign in with this code').click()
-    await page.locator('main').getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), "That code didn't work or has expired.")
     await code.fill('123456')
     await button(page, 'Sign in with this code').click()
@@ -306,7 +306,7 @@ try {
     await page.getByLabel('Code').fill('000000')
     await page.getByLabel('New password').fill('brand-new-pass')
     await button(page, 'Save new password').click()
-    await page.locator('main').getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), "That code didn't work or has expired.")
     await pass(page)
     await button(page, 'Send a new code').click()
@@ -424,7 +424,7 @@ try {
     const reads = ['error']
     const { context, page } = await fresh({ stored: session('org@example.com'), listRead: () => reads.shift() })
     await page.goto(base + '/')
-    await page.locator('main').getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), "Couldn't load your tournaments. Try loading them again.")
     assert.ok(await button(page, 'Create new tournament').isVisible(), 'error: no Create')
     await button(page, 'Try loading again').click()
@@ -437,7 +437,7 @@ try {
     const seed = [{ id: 't1', name: 'Gulmi Cup', season: [{ number: 1, status: 'setup' }] }]
     const { context, page } = await fresh({ stored: session('org@example.com'), listRead: () => (down ? 'offline' : undefined), seed })
     await page.goto(base + '/')
-    await page.locator('main').getByRole('alert').waitFor({ timeout: 15000 })
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor({ timeout: 15000 })
     assert.equal(await alertText(page), "Can't reach the server. Check your signal and try again.")
     assert.ok(await button(page, 'Create new tournament').isVisible(), 'offline: no Create')
     await context.setOffline(true)
@@ -445,7 +445,7 @@ try {
     await context.setOffline(false)
     await page.locator('.card').waitFor()
     assert.match(await page.locator('.card').textContent(), /Gulmi Cup/)
-    assert.equal(await page.locator('main').getByRole('alert').count(), 0, 'error still shown after reload')
+    assert.equal(await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).count(), 0, 'error still shown after reload')
     await context.close()
   }
 
@@ -509,7 +509,7 @@ try {
     await page.getByLabel('Password').fill('long-enough-1')
     await pass(page)
     await button(page, 'Create account').click()
-    await page.locator('main').getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), 'An account with this email already exists.')
     assert.equal(path(page), '/sign-up')
     assert.ok(await page.getByRole('link', { name: 'reset your password' }).isVisible())
@@ -538,7 +538,7 @@ try {
   {
     const { context, page } = await fresh({ offlineVerifies: 1 })
     await page.goto(base + '/auth/callback?token_hash=good&type=signup')
-    await page.locator('main').getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.match(await alertText(page), /^Can't reach the server/)
     await button(page, 'Try the link again').click()
     await waitPath(page, '/')
