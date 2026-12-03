@@ -9,7 +9,7 @@ import { copyOverlayLink } from '../overlay-link'
  * Story 7.4 adds the Season's Sponsors, each with "Show ad" (10 seconds on the Overlay, a new one replaces it).
  * No Confirm sheet: the choice is sent at once and logged.
  */
-export function StreamMenu({ scene, onPick, sponsors, onShowAd, open, setOpen, copyKey }: { scene: Scene | null; onPick: (s: Scene) => void; sponsors: StreamSponsor[]; onShowAd: (s: StreamSponsor) => void
+export function StreamMenu({ scene, onPick, sponsors, onShowAd, open, setOpen, copyKey, lineupsReady = true }: { scene: Scene | null; lineupsReady?: boolean; onPick: (s: Scene) => void; sponsors: StreamSponsor[]; onShowAd: (s: StreamSponsor) => void
   open: boolean; setOpen: (o: boolean) => void; copyKey?: string | null }) {
   const [notice, setNotice] = useState('')
   return (
@@ -22,10 +22,11 @@ export function StreamMenu({ scene, onPick, sponsors, onShowAd, open, setOpen, c
       {open && (
         <div id="stream-scene" role="group" aria-label="Scene" className="scene-group">
           {scenes.map((s) => (
-            <button key={s} type="button" className="ui-button ui-secondary picker-tile scene-tile" aria-pressed={scene === s} onClick={() => onPick(s)}>{sceneLabels[s]}</button>
+            <button key={s} type="button" className="ui-button ui-secondary picker-tile scene-tile" aria-pressed={scene === s} disabled={s === 'lineups' && !lineupsReady} aria-describedby={s === 'lineups' && !lineupsReady ? 'lineups-reason' : undefined} onClick={() => onPick(s)}>{sceneLabels[s]}</button>
           ))}
         </div>
       )}
+      {open && !lineupsReady && <p id="lineups-reason" className="meta">Confirm both line-ups first.</p>}
       {open && sponsors.length > 0 && (
         <ul id="stream-sponsors" aria-label="Sponsors" className="sponsor-ads">
           {sponsors.map((x) => (

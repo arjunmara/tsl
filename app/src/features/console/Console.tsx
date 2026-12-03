@@ -516,10 +516,12 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   // Pre-match step: a scheduled Match whose line-ups are not confirmed yet shows only the stream action and the line-ups.
   const pre = !!ready && c.match.status === 'scheduled' && !confirmed
   const canStream = c.match.seasonStatus === 'started' && c.teams.length === 2 && c.match.status !== 'finished'
-  const sceneText = !scene || scene === 'auto' ? 'Auto' : `${sceneLabels[scene]} (manual)`
+  const lineupsReady = c.teams.length === 2 && c.teams.every((t) => !!t.lineup)
+  // A Line-ups pick without both line-ups falls back to the automatic scene in the database (0066), so it reads Auto here too.
+  const sceneText = !scene || scene === 'auto' || (scene === 'lineups' && !lineupsReady) ? 'Auto' : `${sceneLabels[scene]} (manual)`
   const airText = <><span className="console-air-dot" aria-hidden="true">●</span>{`On the stream · ${sceneText}`}</>
   const menu = streamOk && !fin && c.match.status !== 'finished'
-    ? <StreamMenu scene={scene} onPick={(s) => void pickScene(s)} sponsors={sponsors} onShowAd={(x) => void showAd(x)} open={menuOpen} setOpen={setMenuOpen} copyKey={copyKey} /> : null
+    ? <StreamMenu scene={scene} onPick={(s) => void pickScene(s)} sponsors={sponsors} onShowAd={(x) => void showAd(x)} open={menuOpen} setOpen={setMenuOpen} copyKey={copyKey} lineupsReady={lineupsReady} /> : null
   const title = ready ? `${c.match.round ? `${c.match.round} · ` : ''}${home.code} v ${away.code}` : 'Match'
   // Why the controls are read-only, in words (Following covers a Match held elsewhere).
   const unheld = c.match.status !== 'finished' && c.match.seasonStatus === 'started' && c.teams.length === 2 && !c.holder && !c.held

@@ -2,7 +2,7 @@ import { Component, useEffect, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { capMs, clockText, reachedLimit, serverNow, syncClock } from '../../domain/clock'
 import { formatDate, inZone } from '../../domain/format'
-import { DEFAULT_LAYOUT, layerHeight, logoUrl, placeOf, watchOverlay, type LayerKey, type Layout, type OverlayState } from '../../domain/overlay'
+import { DEFAULT_LAYOUT, layerHeight, logoUrl, placeOf, watchOverlay, type LayerKey, type Layout, type LineupSide, type OverlayState } from '../../domain/overlay'
 import { brandDefaults, inkFor, textColours, token } from '../../ui/brand'
 
 type Match = NonNullable<OverlayState['match']>
@@ -61,7 +61,7 @@ export function Overlay() {
   // The scene is derived in the database; a state with no scene (before 0048) is the score bug.
   const shown = shownLayers(state, state.scene ?? 'score_bug')
   if (!shown.length) return null
-  return <Stage>{shown.map((k) => <LayerBox key={k} layer={k} layout={state.layout}>{layerNode(k, state, state.layout)}</LayerBox>)}</Stage>
+  return <Stage>{shown.map((k) => <LayerBox key={k} layer={boxOf(k)} layout={state.layout}>{layerNode(k, state, state.layout)}</LayerBox>)}</Stage>
 }
 
 /** The full-frame box the Layers are placed in (the Overlay page; the editor has its own 16:9 stage). */
@@ -87,16 +87,21 @@ export function LayerBox({ layer, layout, children, ...rest }: { layer: LayerKey
 }
 
 /** Which Layers a scene shows: the scene's own, the ticker under the score bug, and the pop-up in every scene. */
-export const sceneLayers = (scene: NonNullable<OverlayState['scene']>): LayerKey[] =>
-  scene === 'score_bug' ? ['score_bug', 'ticker', 'popup'] : scene === 'break' ? ['break', 'popup'] : scene === 'starting_soon' ? ['starting_soon', 'popup'] : ['popup']
+export type SceneLayer = LayerKey | 'lineups'
+export const sceneLayers = (scene: NonNullable<OverlayState['scene']>): SceneLayer[] =>
+  scene === 'score_bug' ? ['score_bug', 'ticker', 'popup'] : scene === 'break' ? ['break', 'popup'] : scene === 'starting_soon' ? ['starting_soon', 'popup']
+    : scene === 'lineups' ? ['lineups', 'popup'] : ['popup']
+/** The line-ups are drawn where the break screen sits (no Layout key of their own). */
+// Line-ups take the break screen's place; picked by hand, they show even when the break screen is hidden.
+const boxOf = (k: SceneLayer): LayerKey => (k === 'lineups' ? 'break' : k)
 
 /** The Layers on air: the scene's own that have something to show (a Match, a pop-up) and are not hidden in the Layout. */
-function shownLayers(state: OverlayState, scene: NonNullable<OverlayState['scene']>): LayerKey[] {
-  return sceneLayers(scene).filter((k) => placeOf(state.layout, k).visible && (k === 'popup' ? !!state.sponsor : k === 'starting_soon' || !!state.match))
+function shownLayers(state: OverlayState, scene: NonNullable<OverlayState['scene']>): SceneLayer[] {
+  return sceneLayers(scene).filter((k) => (k === 'lineups' || placeOf(state.layout, boxOf(k)).visible) && (k === 'popup' ? !!state.sponsor : k === 'lineups' ? !!state.lineups : k === 'starting_soon' || !!state.match))
 }
 
 /** One Layer's content, for the Overlay and the editor. `sample` shows a placeholder where the real thing needs a stored image. */
-export function layerNode(k: LayerKey, state: OverlayState, layout?: Layout | null, sample?: boolean): ReactNode {
+export function layerNode(k: SceneLayer, state: OverlayState, layout?: Layout | null, sample?: boolean): ReactNode {
   const m = state.match
   switch (k) {
     case 'score_bug': return m ? <ScoreBug m={m} state={state} /> : null
@@ -104,6 +109,7 @@ export function layerNode(k: LayerKey, state: OverlayState, layout?: Layout | nu
     case 'popup': return <Popup state={state} sample={sample} />
     case 'break': return m ? <Break m={m} state={state} /> : null
     case 'starting_soon': return <StartingSoon state={state} />
+    case 'lineups': return state.lineups ? <Lineups state={state} l={state.lineups} /> : null
   }
 }
 
@@ -288,6 +294,38 @@ function Break({ m, state }: { m: Match; state: OverlayState }) {
       </div>
       {state.ads && state.ads.length > 0 && <Ads paths={state.ads} />}
     </Card>
+  )
+}
+
+/** Both Teams' line-ups side by side (home left): each headed by its code and name on its kit colour, then Starting and Bench as "number name". Text shrinks to fit 12 + 12 a side; it never scrolls. */
+function Lineups({ state, l }: { state: OverlayState; l: NonNullable<OverlayState['lineups']> }) {
+  const { bar, primary, secondary, chip } = look(state)
+  const lines = Math.max(...[l.home, l.away].map((s) => s.starters.length + s.bench.length)) + 2
+  // 66 of the box's 80 units go to the lists; a row is at most as tall as the break screen's text.
+  const row = Math.min(SIZE, 66 / Math.max(lines, 1))
+  const rows = (list: LineupSide['starters']) => list.map((p, i) => (
+    <div key={i} style={{ display: 'flex', gap: 'calc(1 * var(--u))', height: `calc(${row} * var(--u))`, lineHeight: `calc(${row} * var(--u))`, overflow: 'hidden', whiteSpace: 'nowrap' }}>
+      {p.number !== null && <span style={{ minWidth: 'calc(3 * var(--u))', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{p.number}</span>}
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
+    </div>))
+  const side = (s: LineupSide, which: 'home' | 'away') => (
+    <div data-lineup={which} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ ...chip(s.kit), padding: 'calc(0.6 * var(--u)) calc(1.6 * var(--u))', borderRadius: 'calc(0.6 * var(--u))', marginBottom: 'calc(1 * var(--u))', fontSize: `calc(${SIZE * 1.1} * var(--u))`, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{s.code} · {s.name}</div>
+      <div style={{ fontSize: `calc(${row * 0.78} * var(--u))`, opacity: 1 }}>
+        <div style={{ height: `calc(${row} * var(--u))`, lineHeight: `calc(${row} * var(--u))`, fontWeight: 700, textTransform: 'uppercase' }}>Starting</div>
+        {rows(s.starters)}
+        <div style={{ height: `calc(${row} * var(--u))`, lineHeight: `calc(${row} * var(--u))`, fontWeight: 700, textTransform: 'uppercase' }}>Bench</div>
+        {rows(s.bench)}
+      </div>
+    </div>)
+  return (
+    <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div data-scene="lineups" style={{ display: 'flex', gap: 'calc(4 * var(--u))', width: '100%', maxHeight: '100%', overflow: 'hidden', ...FONT, fontSize: `calc(${SIZE} * var(--u))`, lineHeight: 1.25,
+        background: bar.fill ?? primary, color: bar.text, borderBottom: `calc(0.8 * var(--u)) solid ${secondary}`, borderRadius: 'calc(1.2 * var(--u))', padding: 'calc(2.5 * var(--u)) calc(4 * var(--u))' }}>
+        {side(l.home, 'home')}
+        {side(l.away, 'away')}
+      </div>
+    </div>
   )
 }
 

@@ -272,6 +272,32 @@ try {
     assert.equal(await words(), 'Starting soonOv A FC v Ov C FCSaturday · Kartik 14, 2083 BS (31 Oct 2026) · 15:45 Nepal time')
     await show(soon({}), async () => /Time to be announced/.test(await words()))
     assert.equal(await words(), 'Starting soonOv A FC v Ov C FCTime to be announced')
+    // Line-ups (0066): both Teams side by side, shirt number and name only, at the break screen's place; no lineups in the state: nothing but the popup.
+    const side = (code, n) => ({ code, name: `${code} FC`, kit: code === 'OVA' ? '#ff0000' : '#0000ff',
+      starters: Array.from({ length: n }, (_, i) => ({ number: i + 1, name: `${code} Starter ${i + 1}` })),
+      bench: Array.from({ length: n }, (_, i) => ({ number: i === 0 ? null : 20 + i, name: `${code} Bench ${i + 1}` })) })
+    const lineups = (n) => ({ ...match(0, 0, { running: false, anchor_at: null, elapsed_ms: 0, period: 0 }, { scene: 'lineups' }), scene: 'lineups', lineups: { home: side('OVA', n), away: side('OVB', n) } })
+    for (const [w, h] of [[1920, 1080], [1280, 720]]) {
+      await page.setViewportSize({ width: w, height: h })
+      await show(lineups(12), async () => (await page.locator('[data-lineup]').count()) === 2)
+      const g = await page.evaluate(() => {
+        const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)') return c } return 'rgb(0, 0, 0)' }
+        const cols = [...document.querySelectorAll('[data-lineup]')].map((c) => c.getBoundingClientRect())
+        const box = document.querySelector('[data-scene=lineups]').getBoundingClientRect()
+        const leaves = [...document.querySelectorAll('[data-lineup] span, [data-lineup] > div > div')].filter((e) => e.children.length === 0 && e.textContent.trim())
+        return { cols: cols.map((r) => r.x), box: { x: box.x, y: box.y, r: box.right, b: box.bottom }, text: document.querySelector('[data-scene=lineups]').innerText,
+          ink: leaves.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, b: r.bottom, fg: getComputedStyle(e).color, bg: bgOf(e) } }) }
+      })
+      assert.ok(g.cols[0] < g.cols[1], 'home is left')
+      assert.ok(g.box.x >= 0 && g.box.y >= 0 && g.box.r <= w && g.box.b <= h, `line-ups outside ${w}x${h}`)
+      assert.ok(g.ink.every((x) => x.b <= g.box.b), 'a row spilled out of the box')
+      for (const x of g.ink) assert.ok(ratio(rgb(x.fg), rgb(x.bg)) >= 4.5, `contrast of "${x.t}": ${x.fg} on ${x.bg}`)
+      assert.match(g.text, /OVA · OVA FC[\s\S]*Starting[\s\S]*1\s+OVA Starter 1[\s\S]*Bench[\s\S]*OVA Bench 1/i)
+      assert.ok(!/null|undefined/.test(g.text), 'a missing number printed')
+      assert.equal(await page.locator('a, button, nav, [role=alert]').count(), 0, 'controls on the line-ups')
+    }
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await show({ ...lineups(2), lineups: null }, async () => (await page.locator('#root *').count()) === 0)
     // None: transparent. Then the score bug returns with the scene.
     await show({ ...soon({}), scene: 'none', next_fixture: null }, async () => (await page.locator('#root *').count()) === 0)
     await show(match(1, 0, { running: true, anchor_at: new Date().toISOString(), elapsed_ms: 1000, period: 1 }, { scene: 'score_bug' }), async () => (await page.locator('[data-bug]').count()) === 1)

@@ -246,9 +246,12 @@ try {
   // Story 7.3: the stream menu. Auto is pressed; four 64 px choices; no sheet; one set_scene per pick; the pressed one follows the server.
   await button(op, 'Open stream menu').first().click()
   const scenes = op.getByRole('group', { name: 'Scene' })
-  assert.deepEqual(await scenes.getByRole('button').allInnerTexts(), ['Auto', 'Score bug', 'Break', 'Starting soon'])
+  assert.deepEqual(await scenes.getByRole('button').allInnerTexts(), ['Auto', 'Score bug', 'Break', 'Starting soon', 'Line-ups'])
   const pressed = async () => scenes.locator('[aria-pressed="true"]').allInnerTexts()
   assert.deepEqual(await pressed(), ['Auto'])
+  // 0066: the Line-ups tile is disabled, with its reason in view, exactly while a line-up is unconfirmed.
+  const lineupsOff = await scenes.getByRole('button', { name: 'Line-ups' }).isDisabled()
+  assert.equal(await op.getByText('Confirm both line-ups first.').count(), lineupsOff ? 1 : 0, 'the Line-ups reason follows the tile')
   for (const b of await scenes.getByRole('button').all()) assert.ok((await b.boundingBox()).height >= 64, 'a scene target under 64px')
   await scenes.getByRole('button', { name: 'Break', exact: true }).click()
   await until(op, async () => (await pressed()).join() === 'Break', 'Break pressed')

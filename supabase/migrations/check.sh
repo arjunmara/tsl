@@ -3707,7 +3707,7 @@ sent() { q "select count(*) from realtime.sent where topic = 'overlay:$(ovk)'"; 
 q "insert into app.entitlement (season_id, kind, source) select s.id, 'paid_season', 'complimentary' from app.season s join app.tournament t on t.id = s.tournament_id
    where t.name = 'Overlay Cup' and s.number = 1" >/dev/null
 [ "$(q "select tournament_id from app.entitlement where season_id = '$SO'")" = $TO ] || fail "overlay: entitlement tournament not set from the Season"
-[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state from app.overlay_state where tournament_id='$TO')) k")" = 'ads,branding,layout,match,next_fixture,power_play,scene,sponsor,sponsors' ] \
+[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state from app.overlay_state where tournament_id='$TO')) k")" = 'ads,branding,layout,lineups,match,next_fixture,power_play,scene,sponsor,sponsors' ] \
   || fail "overlay: state keys: $(ovs)"
 [ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state->'match' from app.overlay_state where tournament_id='$TO')) k")" = 'away,clock,fouls,home,id,period,periods,rules,score,status,timeouts' ] \
   || fail "overlay: match keys"
@@ -4525,6 +4525,37 @@ out=$(as anon "select app.deliver_template_design('$(cmd 65009)', '$TC', 'sample
 [ "$(dd $A 65010 $TC tsl-bold)|$(as $A "select app.template_design_for('$TC') -> 'layout' -> 'version'")|$(q "select template_key from app.custom_template where tournament_id = '$TC'")" = 'ok|1|tsl-bold' ] || fail "0065: the Organiser does not read the delivered design"
 [ "$(tpl $A 65011 $TC $(tv $TC) custom)" = ok ] || fail "0065: set_template custom after delivery"
 dd $A 65012 $TC sample >/dev/null
+
+# --- 0066 (LINEUP-2): the lineups scene. TO's On-air Match OM1 is put back to live with its current Teams LH v LV; shirt numbers and names only reach the state while the scene is lineups.
+LH=$(q "select home_team_id from app.match where id = '$OM1'") LV=$(q "select away_team_id from app.match where id = '$OM1'")
+LP1=a0660000-0000-4000-8000-000000000001 LP2=a0660000-0000-4000-8000-000000000002 LP3=a0660000-0000-4000-8000-000000000003 LP4=a0660000-0000-4000-8000-000000000004
+q "update app.match set scoring_device = '$SCA', status = 'live', clock = '{\"running\": true, \"anchor_at\": \"2030-01-01T09:00:00Z\", \"elapsed_ms\": 5000, \"period\": 1, \"interval\": false}' where id = '$OM1'; update app.live_state set on_air_match_id = '$OM1', scene_override = null, scene_stamp = null where tournament_id = '$TO';
+  insert into app.player (id, tournament_id, name, date_of_birth, photo_path, is_cutout) values ('$LP1', '$TO', 'Zed Late', '2001-02-03', '$TO/ph.webp', true), ('$LP2', '$TO', 'Amy First', '2002-02-03', null, null),
+    ('$LP3', '$TO', 'No Number', '2003-02-03', null, null), ('$LP4', '$TO', 'Away Bee', '2004-02-03', null, null);
+  insert into app.squad_entry (tournament_id, team_id, player_id, shirt_number) values ('$TO', '$LH', '$LP1', 7), ('$TO', '$LH', '$LP2', 7 + 1), ('$TO', '$LH', '$LP3', 9), ('$TO', '$LV', '$LP4', 3);
+  update app.squad_entry set shirt_number = null where player_id = '$LP3';
+  insert into app.match_lineup (tournament_id, season_id, match_id, team_id, side, starters, bench, kit_colour) values
+    ('$TO', '$SO', '$OM1', '$LH', 'home', '{$LP1,$LP2}', '{$LP3}', '#112233')" >/dev/null
+lu() { q "select coalesce(state->'lineups', 'null'::jsonb) from app.overlay_state where tournament_id='$TO'"; }
+# One line-up only: the forced scene falls back to the automatic one, nothing is shown.
+[ "$(ssc $A 66001 lineups)|$(scn)|$(lu)|$(lsc $A)" = 'ok|score_bug|null|lineups' ] || fail "0066: lineups without both line-ups: $(ovs)"
+q "insert into app.match_lineup (tournament_id, season_id, match_id, team_id, side, starters, bench, kit_colour) values ('$TO', '$SO', '$OM1', '$LV', 'away', '{$LP4}', '{}', '#445566')" >/dev/null
+[ "$(scn)" = lineups ] || fail "0066: both line-ups confirmed but the scene is $(scn)"
+[ "$(q "select (state->'lineups'->'home'->>'code') || (state->'lineups'->'away'->>'code') || '|' || (state->'lineups'->'home'->>'kit') from app.overlay_state where tournament_id='$TO'")" = "$(q "select h.code || a.code from app.team h, app.team a where h.id = '$LH' and a.id = '$LV'")|#112233" ] || fail "0066: Team code or kit: $(lu)"
+[ "$(q "select (state->'lineups'->'home'->'starters')::text || (state->'lineups'->'home'->'bench')::text || (state->'lineups'->'away'->'starters')::text from app.overlay_state where tournament_id='$TO'")" \
+  = '[{"name": "Zed Late", "number": 7}, {"name": "Amy First", "number": 8}][{"name": "No Number", "number": null}][{"name": "Away Bee", "number": 3}]' ] || fail "0066: line-up rows: $(lu)"
+[ "$(q "select count(*) from (select jsonb_object_keys(p) from app.overlay_state, jsonb_array_elements(state->'lineups'->'home'->'starters' || (state->'lineups'->'home'->'bench') || (state->'lineups'->'away'->'starters')) p where tournament_id='$TO' group by 1) k")" = 2 ] || fail "0066: a Player carries more than number and name"
+[ "$(q "select (state::text ~* '(photo|dob|date_of_birth|eligib)')::text from app.overlay_state where tournament_id='$TO'")" = false ] || fail "0066: private Player data in the state"
+# A Player leaves the line-up: gone from the state. A number change shows.
+q "update app.match_lineup set starters = '{$LP1}' where match_id = '$OM1' and team_id = '$LH'; update app.squad_entry set shirt_number = 10 where player_id = '$LP1'" >/dev/null
+[ "$(q "select (state->'lineups'->'home'->'starters')::text from app.overlay_state where tournament_id='$TO'")" = '[{"name": "Zed Late", "number": 10}]' ] || fail "0066: a removed Player stayed: $(lu)"
+# Auto clears it; anon and a non-member are refused; the scoring phone may; a period change clears the override as for any scene.
+[ "$(ssc $A 66002 auto)|$(scn)|$(lu)" = 'ok|score_bug|null' ] || fail "0066: Auto: $(ovs)"
+[ "$(ssc $SCA 66003 lineups)|$(scn)|$(ssc $B 66004 auto)|$(scn)" = 'ok|lineups|not_authorized|lineups' ] || fail "0066: phone / non-member"
+[ "$(q "select count(*) from app.command_result where command_id = '$(cmd 66004)' and result->>'ok' = 'true'")" = 0 ] || fail "0066: a refused scene command succeeded"
+out=$(as anon "select app.set_scene('$(cmd 66005)', '$SO', 'lineups')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0066: anon can execute set_scene: $out"
+r66="$(np $SCA 66006)|$(scn)|$(lu)"; [ "$r66" = 'ok|break|null' ] || fail "0066: half-time kept the line-ups scene: $r66"
+q "delete from app.match_lineup where match_id = '$OM1'; update app.live_state set scene_override = null, scene_stamp = null where tournament_id = '$TO'" >/dev/null
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

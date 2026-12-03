@@ -3,7 +3,10 @@ import { supabase } from './supabase'
 
 export * from './layout'
 
-/** What the stream may see (supabase/migrations/0046): no Player field, photo or Eligibility data. Empty while the Season is not Paid. */
+/** One Team's line-up on the stream: nothing of a Player but shirt number (null when none) and name. */
+export type LineupSide = { code: string; name: string; kit: string | null; starters: { number: number | null; name: string }[]; bench: { number: number | null; name: string }[] }
+
+/** What the stream may see (supabase/migrations/0046): no photo, date of birth or Eligibility data; Player fields only in `lineups` (0066). Empty while the Season is not Paid. */
 export type OverlayState = {
   match?: {
     id: string
@@ -20,7 +23,9 @@ export type OverlayState = {
   } | null
   power_play?: { short: 'home' | 'away'; period: number; start_ms: number; end_ms: number } | null
   /** Derived in the database (0048): score_bug, break, starting_soon or none. Missing or null: the score bug. */
-  scene?: 'score_bug' | 'break' | 'starting_soon' | 'none' | null
+  scene?: 'score_bug' | 'break' | 'starting_soon' | 'lineups' | 'none' | null
+  /** Both Teams' confirmed line-ups while the scene is lineups (0066): shirt number and Player name only. Null or missing: nothing to draw. */
+  lineups?: { home: LineupSide; away: LineupSide } | null
   /** The Season's ad images (paths in the tournament-assets bucket), in Sponsor order. */
   ads?: string[]
   next_fixture?: { home: string; away: string; home_name?: string; away_name?: string; kickoff_at: string | null } | null

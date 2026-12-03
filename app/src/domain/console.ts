@@ -440,6 +440,6 @@ export async function readStreamSponsors(seasonId: string): Promise<StreamSponso
     return []
   }
 }
-export const scenes = ['auto', 'score_bug', 'break', 'starting_soon'] as const
+export const scenes = ['auto', 'score_bug', 'break', 'starting_soon', 'lineups'] as const
 export type Scene = (typeof scenes)[number]
-export const sceneLabels: Record<Scene, string> = { auto: 'Auto', score_bug: 'Score bug', break: 'Break', starting_soon: 'Starting soon' }
+export const sceneLabels: Record<Scene, string> = { auto: 'Auto', score_bug: 'Score bug', break: 'Break', starting_soon: 'Starting soon', lineups: 'Line-ups' }
