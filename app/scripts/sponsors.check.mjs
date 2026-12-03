@@ -312,6 +312,14 @@ try {
     await until(page, () => calls(mock, 'edit_sponsor').length === 1, 'queued edits not sent', 20000)
     await button(page, 'Finish setup').click()
     await page.waitForURL((u) => u.pathname === `/t/${T}`)
+    // The queued step reaches the phone's store a moment after the tap; reloading sooner would lose it (a test race, not the app's).
+    await until(page, () => page.evaluate(() => new Promise((res) => {
+      const r = indexedDB.open('tsl-outbox')
+      r.onsuccess = () => {
+        const q = r.result.transaction('entries').objectStore('entries').getAll()
+        q.onsuccess = () => res(q.result.some((e) => e.name === 'set_setup_step' && e.args.step === 7))
+      }
+    })), 'Finish setup not queued')
     await page.goto(base + '/')
     await button(page, 'Open Gulmi Cup').waitFor()
     assert.equal(mock.row.season[0].setup_step, 6)

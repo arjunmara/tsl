@@ -131,11 +131,13 @@ export async function sendMine(seq: number) {
 
 /**
  * A row's version as just read from the server. Becomes the base only when none of this user's entries for the row
- * (its scope or versionOf) is pending, since a pending one may already be applied in what was read.
+ * (its scope or versionOf) is pending, since a pending one may already be applied in what was read, and never lower than the base it has.
  */
 export async function noteVersion(id: string, version: number) {
   await db.transaction('rw', db.entries, db.versions, async () => {
     if (await db.entries.filter((e) => e.state === 'pending' && (e.scope === id || e.versionOf === id)).count()) return
+    // Versions only go up: a read that started before a save and lands after it must not put the older version back.
+    if (((await db.versions.get(id))?.version ?? 0) > version) return
     await db.versions.put({ id, version })
   })
 }
