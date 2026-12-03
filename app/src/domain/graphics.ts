@@ -1,4 +1,5 @@
-import { eventMinute, goalsOf, readConsole, type Console, type ConsoleTeam, type MatchEvent } from './console'
+import { keepConsole, keptConsole, myQueued } from './commands'
+import { applyQueued, eventMinute, goalsOf, readConsole, type Console, type ConsoleTeam, type MatchEvent } from './console'
 import { formatDate, inZone } from './format'
 import type { Match } from './matches'
 import { cutOutUrls } from './playerPhotos'
@@ -32,7 +33,7 @@ function goalsOfTeam(c: Console, t: ConsoleTeam, all: ConsoleTeam[]): Side['goal
     .map(({ who, minute }) => ({ who, minute }))
 }
 
-type Loaded = { c: Console; d: ResultData }
+type Loaded = { c: Console; d: ResultData; kept: boolean }
 type Failed = { code: 'offline' | 'unknown' | 'unavailable' }
 /** What every Template shows besides the Match: the Tournament's look, the Season's venue and tier, its Sponsors and the design. */
 type Info = { name: string; template: Template; logoPath: string | null; primary: string | null; secondary: string | null; paid: boolean; venue: string; sponsors: { name: string; logo: string }[]; design: TemplateDesign | null }
@@ -65,15 +66,64 @@ async function organiserInfo(tournamentId: string, own: string): Promise<Info | 
     venue: (v.data as { venue: string | null } | null)?.venue ?? '', sponsors: 'code' in s ? [] : s.sponsors.map((x) => ({ name: x.caption, logo: logoUrl(x.logo_path) })), design }
 }
 
+/**
+ * A Match's console for its pack: the server's, else (no signal) the one this phone kept when it last showed the Match, with its waiting changes on top
+ * (Story 5.4 part D). `kept` says it came from the phone.
+ */
+export async function packConsole(matchId: string): Promise<{ c: Console | 'none' | { code: 'offline' | 'unknown' }; kept: boolean }> {
+  const c = await readConsole(matchId)
+  try {
+    if (typeof c === 'object' && 'code' in c && c.code === 'offline') {
+      const k = await keptConsole(matchId)
+      if (k) return { c: applyQueued(k.console as Console, await myQueued(), k.applied), kept: true }
+    }
+    // A finished Match read with a signal is kept, so the pack opens again with none; never over the console's own copy (it tracks waiting changes).
+    if (typeof c === 'object' && 'match' in c && c.match.status === 'finished' && !(await keptConsole(matchId))) await keepConsole(matchId, c, [])
+  } catch {
+    // The phone's store can't be read: the server's answer stands.
+  }
+  return { c, kept: false }
+}
+
+/** The last pack information this phone read, kept for opening the pack again with no signal. */
+const infoKey = (k: string) => `tsl-pack-info:${k}`
+function keepInfo(k: string, info: Info) {
+  try {
+    localStorage.setItem(infoKey(k), JSON.stringify(info))
+  } catch {
+    // Blocked or full storage: drop the older copy rather than show it as current later.
+    try {
+      localStorage.removeItem(infoKey(k))
+    } catch {
+      // Blocked storage: nothing kept.
+    }
+  }
+}
+function keptInfo(k: string): Info | null {
+  try {
+    const i = JSON.parse(localStorage.getItem(infoKey(k)) ?? 'null') as Info | null
+    // A copy from an older app version (another shape) is not used.
+    return i && typeof i.name === 'string' && Array.isArray(i.sponsors) && typeof i.template === 'string' ? i : null
+  } catch {
+    return null
+  }
+}
+
 /** The console and what every Template of a finished Match shows; { code } when the server can't be reached or doesn't answer. A Scorer phone (scorer) reads scorer_pack instead. */
 async function load(tournamentId: string, seasonId: string, match: Match, scorer: boolean): Promise<Loaded | Failed> {
-  const [c, scored] = await Promise.all([readConsole(match.id), scorer ? scorerInfo(match.id) : null])
+  const [{ c, kept: keptC }, scored] = await Promise.all([packConsole(match.id), scorer ? scorerInfo(match.id) : null])
   if (typeof c !== 'object' || !('match' in c)) return { code: c === 'none' ? (scorer ? 'unavailable' : 'unknown') : c.code }
   // The Match's own Season: the Tournament's latest one may be a later Season with another venue and other Sponsors.
   const own = c.match.seasonId || seasonId
-  const info = scorer ? scored : await organiserInfo(tournamentId, own)
+  const key = scorer ? `scorer:${match.id}` : `${tournamentId}:${own}`
+  let info = scorer ? scored : await organiserInfo(tournamentId, own)
   if (!info) return { code: 'unavailable' }
+  // No signal: the information this phone kept last time; with none kept, the pack can't be made.
+  const offline = 'code' in info && info.code === 'offline'
+  if (offline) info = keptInfo(key) ?? info
   if ('code' in info) return info
+  if (!offline) keepInfo(key, info)
+  const kept = keptC || offline
   const homeT = c.teams.find((x) => x.teamId === c.match.homeId) ?? c.teams[0]
   const awayT = c.teams.find((x) => x.teamId === c.match.awayId) ?? c.teams[1]
   if (!homeT || !awayT) return { code: 'unknown' }
@@ -87,7 +137,7 @@ async function load(tournamentId: string, seasonId: string, match: Match, scorer
     pens: c.match.homePens != null && c.match.awayPens != null ? { home: c.match.homePens, away: c.match.awayPens } : null,
     date: day ? formatDate(day) : '', venue: info.venue, sponsors: info.sponsors,
   }
-  return { c, d }
+  return { c, d, kept }
 }
 
 const matchMetaOf = (m: Match) => (m.label && m.label !== m.round ? `${m.round} · ${m.label}` : m.round)
@@ -123,7 +173,8 @@ export type PlayerData = {
   /** What the card is called ("goal Graphic for Roshan Adhikari 12′"), the share caption and the file name. */
   title: string; caption: string; file: string
 }
-export type Pack = { result: ResultData; players: PlayerData[] }
+/** `kept`: made from what this phone kept, with no signal ("Showing what's on this phone."). */
+export type Pack = { result: ResultData; players: PlayerData[]; kept?: boolean }
 
 /** The line that stands in for a kind with no Graphics. */
 export const emptyReason: Record<Kind, string> = {
@@ -141,7 +192,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-'
 export async function packData(tournamentId: string, seasonId: string, match: Match, scorer = false): Promise<Pack | Failed> {
   const r = await load(tournamentId, seasonId, match, scorer)
   if (!('d' in r)) return r
-  const { c, d } = r
+  const { c, d, kept } = r
   const teamOf = (id: string | null | undefined) => c.teams.find((t) => t.teamId === id)
   const player = (id: string | null | undefined) => {
     const t = c.teams.find((x) => x.squad.some((p) => p.playerId === id))
@@ -154,7 +205,8 @@ export async function packData(tournamentId: string, seasonId: string, match: Ma
   const awards = [['Man of the Match', c.match.momId], ['Fair Player', c.match.fairId]] as const
   const ids = [...goals.filter((e) => !e.ownGoal).map((e) => e.playerId), ...cards.map((e) => e.playerId), ...missed.map((e) => e.playerId), ...awards.map(([, id]) => id)].filter((id): id is string => !!id)
   // A Scorer phone gets no Player photos or cut-outs (SC-1): the Graphics draw as for a Player without one.
-  const cutouts = scorer ? new Map<string, string>() : await cutOutUrls(c.match.seasonId || seasonId, ids)
+  // No signal: signed photo links can't be made, so no cut-outs either.
+  const cutouts = scorer || kept ? new Map<string, string>() : await cutOutUrls(c.match.seasonId || seasonId, ids)
   const score = `${d.home.name} ${d.home.score}, ${d.away.name} ${d.away.score}`
   const when = [d.date, d.venue].filter(Boolean).join(', ')
   const out: PlayerData[] = []
@@ -210,5 +262,5 @@ export async function packData(tournamentId: string, seasonId: string, match: Ma
     if (t > 1) d.title += ` (${t})`
     if (f > 1) d.file = d.file.replace(/\.png$/, `-${f}.png`)
   }
-  return { result: d, players: out }
+  return { result: d, players: out, kept }
 }

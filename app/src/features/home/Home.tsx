@@ -23,10 +23,42 @@ export type Head = {
 }
 
 // The last server read per Tournament, so the home opens offline after one visit in this page load.
-const lastHead = new Map<string, Head>()
+// The last read of each Tournament head, also kept on the phone so a page opened with no signal (the Post-match pack, Story 5.4 part D) still has it.
+const memo = new Map<string, Head>()
+const store = (k: string) => `tsl-head:${k}`
+const lastHead = {
+  get(k: string): Head | undefined {
+    if (memo.has(k)) return memo.get(k)
+    try {
+      const h = JSON.parse(localStorage.getItem(store(k)) ?? 'null') as Head | null
+      // A copy from an older app version (another shape) is not used.
+      if (!h || typeof h.name !== 'string' || !h.season?.id || !Array.isArray(h.seasons)) return undefined
+      const head = { ...h, logoBlob: null }
+      memo.set(k, head)
+      return head
+    } catch {
+      return undefined
+    }
+  },
+  set(k: string, h: Head) {
+    memo.set(k, h)
+    try {
+      localStorage.setItem(store(k), JSON.stringify({ ...h, logoBlob: null }))
+    } catch {
+      // Blocked or full storage: kept in memory only.
+    }
+  },
+}
 const headKey = (id: string, seasonId?: string) => `${id}:${seasonId ?? ''}`
 /** Forgets the last reads of the Tournament (a new Season makes them stale). */
-export const forgetHead = (id: string) => void [...lastHead.keys()].forEach((k) => k.startsWith(`${id}:`) && lastHead.delete(k))
+export const forgetHead = (id: string) => {
+  for (const k of [...memo.keys()]) if (k.startsWith(`${id}:`)) memo.delete(k)
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(store(`${id}:`))) localStorage.removeItem(k)
+  } catch {
+    // Blocked storage: nothing kept.
+  }
+}
 /** The query string that keeps a past Season open on a link ('' for the current Season). */
 export const seasonQs = (h: Head) => (h.seasons[0]?.id === h.season.id ? '' : `?season=${h.season.id}`)
 

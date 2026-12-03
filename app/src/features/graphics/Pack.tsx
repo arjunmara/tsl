@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { readConsole } from '../../domain/console'
-import { combinedCaption, emptyReason, graphicFile, packData, type Kind, type Pack as PackT } from '../../domain/graphics'
+import { combinedCaption, emptyReason, graphicFile, packConsole, packData, type Kind, type Pack as PackT } from '../../domain/graphics'
 import { matchMeta, matchSeason, seasonMatches, type Match } from '../../domain/matches'
 import { messages } from '../../domain/messages'
 import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
@@ -158,6 +157,7 @@ function PackBody({ tournamentId, seasonId, match, scorer = false }: { tournamen
   return (
     <>
       <p className="meta">{matchMeta(match)}</p>
+      {pack.kept && <p role="status" className="banner body-strong">{messages.pack_kept}</p>}
       {allReady
         ? <PrimaryButton label="Share all Graphics" onClick={() => void shareAll()} />
         : <PrimaryButton label="Share all Graphics" disabled disabledReason="Available once every Graphic is made." />}
@@ -186,7 +186,7 @@ export function ScorerPackPage() {
   useEffect(() => {
     if (!ok) return
     let live = true
-    void readConsole(matchId).then((c) => {
+    void packConsole(matchId).then(({ c }) => {
       if (!live) return
       if (c === 'none') return setFound('missing')
       if ('code' in c) return setFound(c.code)

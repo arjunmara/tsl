@@ -101,7 +101,15 @@ export async function checkVerified(): Promise<'verified' | 'unverified' | 'none
 }
 
 // The kept scoring consoles of this user go too (Story 4.7).
-export const signOut = async () => (await clearKeptConsoles(), run(() => supabase.auth.signOut({ scope: 'local' })))
+/** What the app kept on this phone for opening pages with no signal: Tournament heads, Match lists and pack information. */
+function clearKeptReads() {
+  try {
+    for (const k of Object.keys(localStorage)) if (/^tsl-(head|matches|pack-info):/.test(k)) localStorage.removeItem(k)
+  } catch {
+    // Blocked storage: nothing kept.
+  }
+}
+export const signOut = async () => (clearKeptReads(), await clearKeptConsoles().catch(() => {}), run(() => supabase.auth.signOut({ scope: 'local' })))
 
 /** A Registration link's Team-manager session: anonymous, no account, guarded by CAPTCHA like sign-in (AD-19). */
 export const signInAnonymously = (captchaToken?: string) =>

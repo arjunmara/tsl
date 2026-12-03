@@ -81,6 +81,7 @@ async function page(scorer = false) {
   await context.route(`${SUPA}/rest/v1/**`, (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    if (mock.down) return route.abort('internetdisconnected')
     const path = new URL(req.url()).pathname
     if (path === '/rest/v1/tournament') return json(route, [{ id: T, name: 'Gulmi Cup', brand_primary: '#0a1a3f', brand_secondary: '#f58220', logo_path: null, version: 1, season: [season] }])
     if (path === '/rest/v1/team') return json(route, TEAMS.map((t) => ({ id: t.id, name: t.name, code: t.code, kit_colour: t.kit, status: 'approved', registration_link: [], version: 1 })))
@@ -209,6 +210,13 @@ try {
   await op.getByText(/40\+2′/).first().waitFor()
   await op.getByRole('button', { name: 'Share all Graphics' }).waitFor()
   await until(op, async () => (await op.locator('.ui-primary:visible:not(:disabled)').count()) <= 1, 'more than one Primary on the pack')
+  // Story 5.4 part D: with no signal the pack opens again from what this phone kept, and says so.
+  assert.equal(await op.getByText("Can't reach the server. Showing what's on this phone.").count(), 0)
+  mock.down = true
+  await op.reload()
+  await op.getByText("Can't reach the server. Showing what's on this phone.").waitFor({ timeout: 60000 })
+  await op.getByText(/40\+2′/).first().waitFor()
+  mock.down = false
   // SC-1: the Scorer phone opens the pack of the Match it scored (no photos asked for), and not another Match's.
   const scBefore = mock.calls.length
   await sc.goto(`${base}/score/${mid(4)}/pack`)
