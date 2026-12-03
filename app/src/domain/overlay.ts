@@ -63,11 +63,13 @@ export async function overlayLink(tournamentId: string): Promise<{ key: string; 
   }
 }
 
-/** The state behind a key, or null when the key matches nothing or the read failed (the page keeps what it shows). */
+/** The state behind a key; {} when the key matches nothing (replaced: the page goes blank); null when the read failed (the page keeps what it shows). */
 export async function readOverlay(key: string): Promise<OverlayState | null> {
   try {
     const { data, error } = await supabase.schema('app').rpc('overlay_by_key', { p_key: key })
-    return error || !data || typeof data !== 'object' ? null : (data as OverlayState)
+    // No error and no row: the key was replaced (OV-1), so the page shows nothing. A failed read keeps what it shows.
+    if (error) return null
+    return data && typeof data === 'object' ? (data as OverlayState) : {}
   } catch {
     return null
   }

@@ -300,7 +300,7 @@ function Break({ m, state }: { m: Match; state: OverlayState }) {
 /** Both Teams' line-ups side by side (home left): each headed by its code and name on its kit colour, then Starting and Bench as "number name". Text shrinks to fit 12 + 12 a side; it never scrolls. */
 function Lineups({ state, l }: { state: OverlayState; l: NonNullable<OverlayState['lineups']> }) {
   const { bar, primary, secondary, chip } = look(state)
-  const lines = Math.max(...[l.home, l.away].map((s) => s.starters.length + s.bench.length)) + 2
+  const lines = Math.max(...[l.home, l.away].map((s) => s.starters.length + s.bench.length + (s.bench.length ? 2 : 1)))
   // 66 of the box's 80 units go to the lists; a row is at most as tall as the break screen's text.
   const row = Math.min(SIZE, 66 / Math.max(lines, 1))
   const rows = (list: LineupSide['starters']) => list.map((p, i) => (
@@ -314,7 +314,7 @@ function Lineups({ state, l }: { state: OverlayState; l: NonNullable<OverlayStat
       <div style={{ fontSize: `calc(${row * 0.78} * var(--u))`, opacity: 1 }}>
         <div style={{ height: `calc(${row} * var(--u))`, lineHeight: `calc(${row} * var(--u))`, fontWeight: 700, textTransform: 'uppercase' }}>Starting</div>
         {rows(s.starters)}
-        <div style={{ height: `calc(${row} * var(--u))`, lineHeight: `calc(${row} * var(--u))`, fontWeight: 700, textTransform: 'uppercase' }}>Bench</div>
+        {s.bench.length > 0 && <div style={{ height: `calc(${row} * var(--u))`, lineHeight: `calc(${row} * var(--u))`, fontWeight: 700, textTransform: 'uppercase' }}>Bench</div>}
         {rows(s.bench)}
       </div>
     </div>)

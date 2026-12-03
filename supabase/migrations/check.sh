@@ -4557,6 +4557,24 @@ out=$(as anon "select app.set_scene('$(cmd 66005)', '$SO', 'lineups')" 2>&1 || t
 r66="$(np $SCA 66006)|$(scn)|$(lu)"; [ "$r66" = 'ok|break|null' ] || fail "0066: half-time kept the line-ups scene: $r66"
 q "delete from app.match_lineup where match_id = '$OM1'; update app.live_state set scene_override = null, scene_stamp = null where tournament_id = '$TO'" >/dev/null
 
+# --- 0067 (OV-1): an Organiser makes a new Overlay link. A is an Organiser of TO; SCA is a Scorer phone of SO; B is not a member.
+rok() { tc "$1" "rotate_overlay_key('$(cmd "$2")', '$TO')"; }
+k0=$(ovk); s0=$(ovs)
+[ "$(rok $SCA 67001)|$(rok $B 67002)|$(ovk)" = "not_authorized|not_authorized|$k0" ] || fail "0067: a Scorer phone or non-member rotated: $(rok $SCA 67001)"
+out=$(as anon "select app.rotate_overlay_key('$(cmd 67003)', '$TO')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0067: anon can execute rotate_overlay_key: $out"
+[ "$(rok $A 67004)" = ok ] || fail "0067: Organiser refused"
+k1=$(ovk)
+[ "$k1" != "$k0" ] && [ "${#k1}" -ge 43 ] || fail "0067: key not replaced"
+[ "$(as $A "select app.overlay_link('$TO')->>'key'")" = "$k1" ] || fail "0067: overlay_link does not return the new key"
+[ "$(q "select app.overlay_by_key('$k0') is null")|$(q "select app.overlay_by_key('$k1') = state from app.overlay_state where tournament_id = '$TO'")" = 't|t' ] || fail "0067: old or new key lookup"
+[ "$(q "select payload = '{}'::jsonb from realtime.sent where topic = 'overlay:$k0' order by id desc limit 1")|$(q "select payload = '$s0'::jsonb from realtime.sent where topic = 'overlay:$k1' order by id desc limit 1")" = 't|t' ] \
+  || fail "0067: old topic not blanked or new topic not sent"
+[ "$(as $A "select count(*) from app.activity_view where command_id = '$(cmd 67004)' and table_name = 'overlay_state' and reason = 'Overlay link replaced'")" = 1 ] || fail "0067: not in the Activity log"
+[ "$(q "select count(*) from app.activity_log where tournament_id = '$TO' and (before::text like '%$k0%' or after::text like '%$k0%' or before::text like '%$k1%' or after::text like '%$k1%' or reason like '%$k0%' or reason like '%$k1%')")" = 0 ] || fail "0067: the key is in the Activity log"
+[ "$(rok $A 67004)|$(ovk)" = "ok|$k1" ] || fail "0067: replay rotated again"
+[ "$(rok $A 67005)|$([ "$(ovk)" != "$k1" ] && echo changed)" = 'ok|changed' ] || fail "0067: a second command did not rotate"
+[ "$(q "select count(*) from app.command_result where command_id in ('$(cmd 67001)', '$(cmd 67002)', '$(cmd 67003)') and result->>'ok' = 'true'")" = 0 ] || fail "0067: a refused command succeeded"
+
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.
 all_sums() { { legacy_sums; for t in $(psql -c "select tablename from pg_tables where schemaname = 'app' order by 1"); do

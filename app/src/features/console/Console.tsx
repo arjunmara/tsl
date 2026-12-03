@@ -120,7 +120,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     return () => {
       live = false
     }
-  }, [streamOk, scorer, tid])
+    // Read again each time the stream menu opens: another phone may have made a new Overlay link (OV-1).
+  }, [streamOk, scorer, tid, menuOpen])
 
   // Reads the console again, keeping the changes still in the outbox (waiting or held for the hand-back) as they are shown here.
   async function reread(full = false, hadScoring = true) {

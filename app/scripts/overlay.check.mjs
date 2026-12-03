@@ -8,6 +8,7 @@ import { build, preview } from 'vite'
 const SUPA = 'https://fake.supabase.co'
 const ME = '00000000-0000-4000-8000-000000000001'
 const T = '22222222-0000-4000-8000-000000000001'
+const NEW_KEY = 'n3w-AbC_123456789012345678901234567890123'
 const KEY = 'k3y-AbC_123456789012345678901234567890123'
 const outDir = 'node_modules/.overlay-dist'
 Object.assign(process.env, { VITE_SUPABASE_URL: SUPA, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fake' })
@@ -43,7 +44,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 
 /** mock.link: overlay_link's answer; mock.state: overlay_by_key's; mock.down: Supabase rest unreachable; mock.sockets: open Broadcast sockets. */
 async function fresh({ signedIn = true } = {}) {
-  const mock = { link: { key: KEY, paid: true }, state: {}, down: false, reads: 0, sockets: [], joined: [], delay: 0 }
+  const mock = { link: { key: KEY, paid: true }, state: {}, down: false, reads: 0, rotated: [], rotateRefuses: false, sockets: [], joined: [], delay: 0 }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 720 } })
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
@@ -61,6 +62,12 @@ async function fresh({ signedIn = true } = {}) {
     if (path === '/rest/v1/tournament') return json(route, [tournament])
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
     if (path === '/rest/v1/rpc/overlay_link') return json(route, mock.link)
+    if (path === '/rest/v1/rpc/rotate_overlay_key') {
+      mock.rotated.push(JSON.parse(req.postData()))
+      if (mock.rotateRefuses) return json(route, { ok: false, code: 'not_authorized', message: 'Not allowed.' })
+      mock.link = { key: NEW_KEY, paid: true }
+      return json(route, { ok: true, code: null, message: 'New Overlay link made.' })
+    }
     if (path === '/rest/v1/rpc/overlay_by_key') {
       mock.reads++
       assert.equal(JSON.parse(req.postData()).p_key, KEY)
@@ -108,6 +115,35 @@ try {
     await page.getByText("Copied. Paste it into OBS or PRISM's web widget.", { exact: true }).waitFor()
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${base}/overlay/${KEY}`)
     assert.equal(await page.getByText('The Overlay is part of the Paid tier.').count(), 0)
+    await context.close()
+  }
+  // --- Settings: Make a new Overlay link (OV-1): Keep this link sends nothing; Make a new link sends once, reloads the key and copies the new link; a refusal says why.
+  {
+    const { context, mock, page } = await fresh()
+    await page.goto(`${base}/t/${T}/settings/overlay`)
+    const open = page.getByRole('button', { name: 'Make a new Overlay link', exact: true })
+    await open.click()
+    await page.getByRole('heading', { name: 'Make a new Overlay link?' }).waitFor()
+    await page.getByText('The old link stops working at once. Paste the new link into PRISM (or OBS) before you go live.', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Keep this link', exact: true }).click()
+    await page.getByRole('heading', { name: 'Make a new Overlay link?' }).waitFor({ state: 'hidden' })
+    assert.equal(mock.rotated.length, 0, 'Keep this link sent a command')
+    await open.click()
+    await page.getByRole('button', { name: 'Make a new link', exact: true }).click()
+    await page.getByText('New Overlay link made. Copy it into PRISM.', { exact: true }).waitFor()
+    assert.equal(mock.rotated.length, 1)
+    assert.equal(mock.rotated[0].tournament_id, T)
+    await page.getByRole('button', { name: 'Copy Overlay link', exact: true }).click()
+    await page.getByText("Copied. Paste it into OBS or PRISM's web widget.", { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${base}/overlay/${NEW_KEY}`)
+    mock.rotateRefuses = true
+    await open.click()
+    await page.getByRole('button', { name: 'Make a new link', exact: true }).click()
+    await page.getByText("Only this tournament's organisers can change it.", { exact: true }).waitFor()
+    // Offline: disabled with its reason visible.
+    await context.setOffline(true)
+    await page.getByText('Making a new link needs a signal.', { exact: true }).waitFor()
+    assert.equal(await open.isDisabled(), true)
     await context.close()
   }
   // --- Settings: not paid shows no link and no button.
