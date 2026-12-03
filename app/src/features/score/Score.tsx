@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { scorerMatches, type ScorerMatch } from '../../domain/console'
+import { scoredMatches, scorerMatches, type ScoredMatch, type ScorerMatch } from '../../domain/console'
 import { kickOffText } from '../home/Fixtures'
 import { hasSession, signInAnonymously, signOut } from '../../domain/auth'
 import { serverNow } from '../../domain/clock'
@@ -184,8 +184,11 @@ function ApprovedMatches({ seasonId }: { seasonId: string }) {
   const [note] = useState(() => (state as { note?: string } | null)?.note ?? '')
   const [list, setList] = useState<ScorerMatch[] | 'offline' | 'unknown' | null>(null)
   const [attempt, setAttempt] = useState(0)
+  // The finished Matches this phone scored; a failed read just leaves the section out.
+  const [scored, setScored] = useState<ScoredMatch[]>([])
   useEffect(() => {
     let live = true
+    void scoredMatches(seasonId).then((r) => live && setScored('code' in r ? [] : r))
     void scorerMatches(seasonId).then((r) => live && setList('code' in r ? r.code : r))
     return () => {
       live = false
@@ -217,6 +220,23 @@ function ApprovedMatches({ seasonId }: { seasonId: string }) {
           </li>
         ))}
       </ul>
+      {scored.length > 0 && (
+        <section aria-labelledby="scored-title">
+          <h2 id="scored-title" className="body-strong">Matches you scored</h2>
+          <ul className="cards">
+            {scored.map((m) => {
+              const home = m.homeCode ?? '?'
+              const away = m.awayCode ?? '?'
+              return (
+                <li key={m.matchId} className="card match-card">
+                  <span className="match-sides">{`${m.round} · ${home} ${m.hg ?? 0}–${m.ag ?? 0} ${away}`}</span>
+                  <SecondaryButton label={`Open the post-match pack for ${home} v ${away}`} onClick={() => navigate({ pathname: `/score/${m.matchId}/pack`, hash })} />
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
     </>
   )
 }

@@ -158,6 +158,19 @@ export async function scorerMatches(seasonId: string): Promise<ScorerMatch[] | {
   }
 }
 
+/** A finished Match this phone scored (0068). */
+export type ScoredMatch = { matchId: string; round: string; label: string | null; homeCode: string | null; awayCode: string | null; hg: number | null; ag: number | null }
+export async function scoredMatches(seasonId: string): Promise<ScoredMatch[] | { code: 'offline' | 'unknown' }> {
+  try {
+    const { data, error, status } = await supabase.schema('app').rpc('scored_matches', { p_season_id: seasonId })
+    if (error) return { code: status === 0 || !navigator.onLine ? 'offline' : 'unknown' }
+    return ((data ?? []) as { match_id: string; round: string; label: string | null; home_code: string | null; away_code: string | null; hg: number | null; ag: number | null }[])
+      .map((r) => ({ matchId: r.match_id, round: r.round, label: r.label, homeCode: r.home_code, awayCode: r.away_code, hg: r.hg, ag: r.ag }))
+  } catch {
+    return { code: 'offline' }
+  }
+}
+
 /** Why the line-up can't be confirmed yet, in words (the server says the same); null when it can. */
 export function lineupReason(starters: number, bench: number, rules: Console['rules']): string | null {
   if (starters !== rules.starters) return `Line-up needs ${rules.starters} ${rules.starters === 1 ? 'starter' : 'starters'}. You've picked ${starters}.`

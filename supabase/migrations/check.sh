@@ -120,7 +120,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -4574,6 +4574,41 @@ k1=$(ovk)
 [ "$(rok $A 67004)|$(ovk)" = "ok|$k1" ] || fail "0067: replay rotated again"
 [ "$(rok $A 67005)|$([ "$(ovk)" != "$k1" ] && echo changed)" = 'ok|changed' ] || fail "0067: a second command did not rotate"
 [ "$(q "select count(*) from app.command_result where command_id in ('$(cmd 67001)', '$(cmd 67002)', '$(cmd 67003)') and result->>'ok' = 'true'")" = 0 ] || fail "0067: a refused command succeeded"
+
+# --- 0068 (SC-1): the phones that held a Match read its pack. S26 (above): D21 took HV1 and HV4, handed HV1 to D22 and took it back; HV3 was held by D24 and an Organiser; HV2 stays live.
+q "update app.match set status = 'finished' where id in ('$HV1', '$HV3')" >/dev/null
+sp() { as "$1" "select coalesce(app.scorer_pack('$2')::text, 'null')"; }
+sm() { as "$1" "select coalesce(jsonb_path_query_array(app.scored_matches('$S26'), '\$.match_id')::text, '[]')"; }
+ms_who() { q "select coalesce(string_agg(user_id::text, ',' order by user_id), '') from app.match_scorer where match_id='$1'"; }
+[ "$(ms_who $HV1)|$(ms_who $HV4)" = "$D21,$D22|$D21" ] || fail "0068: holders recorded: $(ms_who $HV1)|$(ms_who $HV4)"
+# Another phone gets scoring of live HV2 (take-over moves scoring_device the same way): it is recorded too.
+q "update app.match set scoring_device = '$D24' where id = '$HV2'" >/dev/null
+[ "$(ms_who $HV2 | grep -c "$D24")" = 1 ] || fail "0068: a new holder is not recorded: $(ms_who $HV2)"
+# Backfill: empty the table and apply the file again; the same holders come back.
+q "delete from app.match_scorer" >/dev/null
+psql < "$dir/0068_scorer_packs.sql" >/dev/null
+[ "$(q "select count(*) from app.match m where m.scoring_device is not null and not exists (select 1 from app.match_scorer w where w.match_id = m.id and w.user_id = m.scoring_device)")" = 0 ] || fail "0068: backfill missed a current holder"
+[ "$(ms_who $HV1)|$(ms_who $HV4)" = "$D21,$D22|$D21" ] || fail "0068: backfill: $(ms_who $HV1)|$(ms_who $HV4)"
+# The pack: the scoring phones get it; nobody else does.
+[ "$(sp $D21 $HV1)" != null ] && [ "$(sp $D22 $HV1)" != null ] && [ "$(sp $D21 $HV4)" != null ] || fail "0068: a scoring phone has no pack"
+[ "$(sp $D21 $HV3)|$(sp $D22 $HV4)|$(sp $D21 $HV2)|$(sp $D24 $HV1)|$(sp $D23 $HV1)|$(sp $D7 $HV1)|$(sp $A $HV1)|$(sp $B $HV1)|$(sp anon $HV1)" = 'null|null|null|null|null|null|null|null|null' ] \
+  || fail "0068: a pack reached a phone that did not score the finished Match"
+[ "$(as $D21 "select (select string_agg(k, ',' order by k) from jsonb_object_keys(j) k)||'/'||(select string_agg(k, ',' order by k) from jsonb_object_keys(j->'tournament') k)||'/'||(select string_agg(k, ',' order by k) from jsonb_object_keys(j->'season') k)||'/'||jsonb_typeof(j->'sponsors') from app.scorer_pack('$HV1') j")" \
+  = 'design,season,sponsors,tournament/brand_primary,brand_secondary,delivered,id,logo_path,name,template/id,paid,venue/array' ] || fail "0068: pack keys"
+[ "$(as $D21 "select (j->'tournament'->>'id')||(j->'season'->>'id') = '$T15'||'$S26' from app.scorer_pack('$HV1') j")" = t ] || fail "0068: pack ids"
+q "insert into app.sponsor (id, tournament_id, season_id, logo_path, caption) values ('$(cmd 68010)', '$T15', '$S26', 'x/logo.webp', 'Himal Cement')" >/dev/null
+[ "$(as $D21 "select (j->'sponsors'->0->>'caption')||'|'||(j->'season'->>'paid') from app.scorer_pack('$HV1') j")" = 'Himal Cement|false' ] || fail "0068: pack sponsors and tier"
+out=$(sp $D21 $HV1)
+for w in email photo date_of_birth dob '@'; do [[ $out != *"$w"* ]] || fail "0068: pack contains $w"; done
+# The list: only the phone's finished Matches, newest first; empty for the rest.
+[ "$(sm $D21)|$(sm $D22)|$(sm $D24)|$(sm $D23)|$(sm $D7)|$(sm $A)|$(sm anon)" = "[\"$HV4\", \"$HV1\"]|[\"$HV1\"]|[\"$HV3\"]|[]|[]|[]|[]" ] || fail "0068: scored_matches: $(sm $D21)|$(sm $D22)|$(sm $D24)"
+[ "$(as $D21 "select (j->0->>'home_code')||(j->0->>'away_code')||(j->0->>'round') from app.scored_matches('$S26') j")" = 'NNTTWNGroup A' ] || fail "0068: scored_matches fields"
+# No client reads the table; revoking a phone cuts it off from the pack and the list.
+[ "$(as $D21 "select count(*) from app.match_scorer" 2>&1 | grep -c 'permission denied')" = 1 ] || fail "0068: a client reads match_scorer"
+q "update app.scorer_device set status = 'revoked', revoked_at = now() where user_id = '$D22'" >/dev/null
+[ "$(sp $D22 $HV1)|$(sm $D22)" = 'null|[]' ] && [ "$(sp $D21 $HV1)" != null ] || fail "0068: a revoked phone still reads the pack"
+out=$(as anon "select app.scorer_pack('$HV1')" 2>&1) || true
+[ "$(psql -c "select has_function_privilege('anon','app.scorer_pack(uuid)','execute') and has_function_privilege('authenticated','app.scored_matches(uuid)','execute') and not has_function_privilege('anon','app.match_scorer_record()','execute')")" = t ] || fail "0068: grants"
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

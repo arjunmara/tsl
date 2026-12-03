@@ -50,13 +50,18 @@ export function validLayout(l: unknown): l is Layout {
   })
 }
 
+/** A design as the server gives it ({ layout, background_path }); null when it is not a valid layout. */
+export function parseDesign(data: unknown): TemplateDesign | null {
+  const d = data as { layout?: unknown; background_path?: unknown } | null
+  return d && validLayout(d.layout) ? { layout: d.layout, backgroundPath: typeof d.background_path === 'string' ? d.background_path : null } : null
+}
+
 /** The design delivered to a Tournament (null when it has none, the answer isn't a valid layout, or it couldn't be read: the Graphic then falls back as a Template with no design does). */
 export async function templateDesignFor(tournamentId: string): Promise<TemplateDesign | null> {
   try {
     const { data, error } = await supabase.schema('app').rpc('template_design_for', { p_tournament_id: tournamentId })
     if (error) return null
-    const d = data as { layout?: unknown; background_path?: unknown } | null
-    return d && validLayout(d.layout) ? { layout: d.layout, backgroundPath: typeof d.background_path === 'string' ? d.background_path : null } : null
+    return parseDesign(data)
   } catch {
     return null
   }

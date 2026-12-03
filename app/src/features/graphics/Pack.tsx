@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { readConsole } from '../../domain/console'
 import { combinedCaption, emptyReason, graphicFile, packData, type Kind, type Pack as PackT } from '../../domain/graphics'
 import { matchMeta, matchSeason, seasonMatches, type Match } from '../../domain/matches'
 import { messages } from '../../domain/messages'
@@ -71,7 +72,7 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
   )
 }
 
-function PackBody({ tournamentId, seasonId, match }: { tournamentId: string; seasonId: string; match: Match }) {
+function PackBody({ tournamentId, seasonId, match, scorer = false }: { tournamentId: string; seasonId: string; match: Match; scorer?: boolean }) {
   const [pack, setPack] = useState<PackT | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -83,9 +84,9 @@ function PackBody({ tournamentId, seasonId, match }: { tournamentId: string; sea
   const shown = useRef('')
   useEffect(() => {
     let live = true
-    void packData(tournamentId, seasonId, match).then((r) => {
+    void packData(tournamentId, seasonId, match, scorer).then((r) => {
       if (!live) return
-      if ('code' in r) return setProblem(r.code === 'offline' ? messages.offline : messages.graphic_failed)
+      if ('code' in r) return setProblem(r.code === 'offline' ? messages.offline : r.code === 'unavailable' ? messages.pack_scorer_only : messages.graphic_failed)
       setProblem(null)
       // Signing makes a new URL every read: only changed content (the cut-out aside) needs new PNGs.
       const k = JSON.stringify({ ...r, players: r.players.map((d) => ({ ...d, base: 0, cutout: !!d.cutout })), result: r.result })
@@ -99,7 +100,7 @@ function PackBody({ tournamentId, seasonId, match }: { tournamentId: string; sea
     return () => {
       live = false
     }
-  }, [tournamentId, seasonId, match, attempt])
+  }, [tournamentId, seasonId, match, scorer, attempt])
 
   const again = () => setAttempt((n) => n + 1)
   const set = (i: number) => (s: CardState) => setStates((x) => (x[i] === s ? x : Object.assign([...x], { [i]: s })))
@@ -171,6 +172,61 @@ function PackBody({ tournamentId, seasonId, match }: { tournamentId: string; sea
           : cards.map(({ d, i }) => <PlayerCard key={`${gen}-${i}`} primary={false} data={d} onRetry={again} canRender={canRender(i)} onState={set(i)} />)
       })}
     </>
+  )
+}
+
+/** /score/:matchId/pack: the Post-match pack on a Scorer phone that scored the Match (SC-1). Outside the Organiser shell; no Player photos, no links to Organiser screens. */
+export function ScorerPackPage() {
+  const { matchId = '' } = useParams()
+  const navigate = useNavigate()
+  const { hash } = useLocation()
+  const [found, setFound] = useState<{ seasonId: string; tournamentId: string; match: Match } | 'missing' | 'offline' | 'unknown' | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const ok = UUID.test(matchId)
+  useEffect(() => {
+    if (!ok) return
+    let live = true
+    void readConsole(matchId).then((c) => {
+      if (!live) return
+      if (c === 'none') return setFound('missing')
+      if ('code' in c) return setFound(c.code)
+      const m = c.match
+      setFound({ seasonId: m.seasonId, tournamentId: m.tournamentId, match: { id: m.id, stage: m.stage as Match['stage'], round: m.round, label: m.label, ord: 0, homeTeamId: m.homeId, awayTeamId: m.awayId,
+        homeSrc: null, awaySrc: null, kickOff: m.kickOff, version: m.version, status: m.status, hg: c.score.home, ag: c.score.away, homePens: m.homePens, awayPens: m.awayPens } })
+    })
+    return () => {
+      live = false
+    }
+  }, [matchId, ok, attempt])
+  const back = () => navigate({ pathname: '/score', hash })
+  const retry = () => (setFound(null), setAttempt((n) => n + 1))
+  return (
+    <main className="home">
+      <header className="home-bar">
+        <IconButton label="Back to Matches you scored" onClick={back}>{backIcon}</IconButton>
+        <h1 className="title home-title">Post-match pack</h1>
+      </header>
+      <div className="home-panel">
+        {!ok || found === 'missing' ? (
+          <>
+            <Problem text={messages.pack_scorer_only} />
+            <SecondaryButton label="Back to Matches you scored" onClick={back} />
+          </>
+        ) : found === null ? (
+          <div aria-busy="true"><p className="ui-visually-hidden">Loading</p><div className="skeleton-card" /></div>
+        ) : typeof found === 'string' ? (
+          <>
+            <Problem text={found === 'offline' ? messages.offline : messages.fixtures_unknown} />
+            <SecondaryButton label="Try loading the pack again" onClick={retry} />
+          </>
+        ) : found.match.status !== 'finished' ? (
+          <>
+            <p className="body">{messages.pack_not_finished}</p>
+            <SecondaryButton label="Check the pack again" onClick={retry} />
+          </>
+        ) : <PackBody tournamentId={found.tournamentId} seasonId={found.seasonId} match={found.match} scorer />}
+      </div>
+    </main>
   )
 }
 

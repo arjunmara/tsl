@@ -167,6 +167,7 @@ export const messages = {
   image_saved_no_copy: 'Image saved. Copy the caption below.',
   images_saved: 'Images saved. Caption copied.',
   images_saved_no_copy: 'Images saved. Copy the caption below.',
+  pack_scorer_only: 'This pack is only on the phone that scored the Match.',
   pack_not_finished: "This Match isn't finished yet. Its pack opens once it is.",
   preset_required: 'Pick a format preset.',
   structure_required: 'Pick a Structure.',

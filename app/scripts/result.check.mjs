@@ -91,6 +91,10 @@ async function page(scorer = false) {
     const cmd = path.replace('/rest/v1/rpc/', '')
     if (cmd === 'console_match') return json(route, consoleFor(a.p_match_id))
     if (/^(standings|match_sides)$/.test(cmd)) return json(route, [])
+    // SC-1: only the Match this phone scored (mid 4) has a Scorer pack.
+    if (cmd === 'scorer_pack') return json(route, a.p_match_id === mid(4) ? { tournament: { id: T, name: 'Gulmi Cup', logo_path: null, brand_primary: '#0a1a3f', brand_secondary: '#f58220',
+      template: 'classic', delivered: null }, season: { id: S, venue: 'Tamghas ground', paid: true }, sponsors: [], design: null } : null)
+    if (cmd === 'scored_matches') return json(route, [])
     if (/^(record_goal|edit_event|delete_event|add_assist)$/.test(cmd)) return json(route, (mock.calls.push({ ...a, cmd, seen: Date.now() }), eventCommand(cmd, a)))
     if (/^(end_match|set_awards|type_result)$/.test(cmd)) {
       mock.calls.push({ ...a, cmd, seen: Date.now() })
@@ -205,6 +209,18 @@ try {
   await op.getByText(/40\+2′/).first().waitFor()
   await op.getByRole('button', { name: 'Share all Graphics' }).waitFor()
   await until(op, async () => (await op.locator('.ui-primary:visible:not(:disabled)').count()) <= 1, 'more than one Primary on the pack')
+  // SC-1: the Scorer phone opens the pack of the Match it scored (no photos asked for), and not another Match's.
+  const scBefore = mock.calls.length
+  await sc.goto(`${base}/score/${mid(4)}/pack`)
+  await sc.getByText(/40\+2′/).first().waitFor()
+  await sc.getByRole('button', { name: 'Share all Graphics' }).waitFor()
+  assert.equal(await sc.getByRole('link', { name: /Open|Edit|Settings/ }).count(), 0, 'Organiser links on the Scorer pack')
+  assert.equal(mock.calls.slice(scBefore).filter((c) => /photo|cut/.test(c.cmd)).length, 0, 'photos read on a Scorer phone')
+  // A finished Match this phone didn't hold: no pack.
+  matches[2].status = 'finished'
+  await sc.goto(`${base}/score/${mid(3)}/pack`)
+  await sc.getByText('This pack is only on the phone that scored the Match.').waitFor()
+  matches[2].status = 'live'
   const tabs = async () => {
     await op.goto(`${base}/t/${T}`)
     await op.getByRole('tab', { name: 'Graphics', exact: true }).click()

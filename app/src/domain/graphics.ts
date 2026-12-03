@@ -3,8 +3,8 @@ import { formatDate, inZone } from './format'
 import type { Match } from './matches'
 import { cutOutUrls } from './playerPhotos'
 import { supabase } from './supabase'
-import { designOf, type TemplateDesign } from './templateDesign'
-import { logoUrl, seasonPaid, seasonSponsors, tournamentSetup, type Template } from './tournaments'
+import { designOf, parseDesign, type TemplateDesign } from './templateDesign'
+import { logoUrl, seasonPaid, seasonSponsors, TEMPLATES, tournamentSetup, type Template } from './tournaments'
 
 // The Result Graphic's data and caption (Story 5.1). Nothing here is stored: the Graphic is made on the device from what the server says now.
 
@@ -33,16 +33,47 @@ function goalsOfTeam(c: Console, t: ConsoleTeam, all: ConsoleTeam[]): Side['goal
 }
 
 type Loaded = { c: Console; d: ResultData }
-/** The console and what every Template of a finished Match shows; { code } when the server can't be reached or doesn't answer. */
-async function load(tournamentId: string, seasonId: string, match: Match): Promise<Loaded | { code: 'offline' | 'unknown' }> {
-  const [c, t] = await Promise.all([readConsole(match.id), tournamentSetup(tournamentId)])
-  if (typeof c !== 'object' || !('match' in c)) return { code: c === 'none' ? 'unknown' : c.code }
-  // The Match's own Season: the Tournament's latest one may be a later Season with another venue and other Sponsors.
-  const own = c.match.seasonId || seasonId
+type Failed = { code: 'offline' | 'unknown' | 'unavailable' }
+/** What every Template shows besides the Match: the Tournament's look, the Season's venue and tier, its Sponsors and the design. */
+type Info = { name: string; template: Template; logoPath: string | null; primary: string | null; secondary: string | null; paid: boolean; venue: string; sponsors: { name: string; logo: string }[]; design: TemplateDesign | null }
+
+/** A Scorer phone's pack information (0068 scorer_pack): null when the phone didn't score the Match, or it isn't finished or the phone is no longer approved. */
+async function scorerInfo(matchId: string): Promise<Info | null | Failed> {
+  try {
+    const { data, error, status } = await supabase.schema('app').rpc('scorer_pack', { p_match_id: matchId })
+    if (error) return { code: status === 0 || !navigator.onLine ? 'offline' : 'unknown' }
+    if (!data) return null
+    const r = data as { tournament: { name: string; logo_path: string | null; brand_primary: string | null; brand_secondary: string | null; template: string; delivered: string | null }
+      season: { venue: string | null; paid: boolean }; sponsors: { caption: string; logo_path: string }[]; design: unknown }
+    const t = r.tournament
+    const custom = t.template === 'custom' && t.delivered ? (`custom:${t.delivered}` as const) : null
+    return { name: t.name, template: custom ?? TEMPLATES.find((x) => x === t.template) ?? 'classic', logoPath: t.logo_path, primary: t.brand_primary, secondary: t.brand_secondary,
+      paid: r.season.paid === true, venue: r.season.venue ?? '', sponsors: r.sponsors.map((x) => ({ name: x.caption, logo: logoUrl(x.logo_path) })), design: t.delivered ? parseDesign(r.design) : null }
+  } catch {
+    return { code: 'offline' }
+  }
+}
+
+/** The Organiser's reads of the same information. */
+async function organiserInfo(tournamentId: string, own: string): Promise<Info | Failed> {
+  const t = await tournamentSetup(tournamentId)
   if ('code' in t) return t
   if (!t.tournament?.season) return { code: 'unknown' }
   const [s, v, paid, design] = await Promise.all([seasonSponsors(own), supabase.schema('app').from('season').select('venue').eq('id', own).maybeSingle(), seasonPaid(own), designOf(t.tournament.delivered, tournamentId)])
   if (v.error) return { code: 'unknown' }
+  return { name: t.tournament.name, template: t.tournament.template, logoPath: t.tournament.logoPath, primary: t.tournament.brandPrimary, secondary: t.tournament.brandSecondary, paid,
+    venue: (v.data as { venue: string | null } | null)?.venue ?? '', sponsors: 'code' in s ? [] : s.sponsors.map((x) => ({ name: x.caption, logo: logoUrl(x.logo_path) })), design }
+}
+
+/** The console and what every Template of a finished Match shows; { code } when the server can't be reached or doesn't answer. A Scorer phone (scorer) reads scorer_pack instead. */
+async function load(tournamentId: string, seasonId: string, match: Match, scorer: boolean): Promise<Loaded | Failed> {
+  const [c, scored] = await Promise.all([readConsole(match.id), scorer ? scorerInfo(match.id) : null])
+  if (typeof c !== 'object' || !('match' in c)) return { code: c === 'none' ? (scorer ? 'unavailable' : 'unknown') : c.code }
+  // The Match's own Season: the Tournament's latest one may be a later Season with another venue and other Sponsors.
+  const own = c.match.seasonId || seasonId
+  const info = scorer ? scored : await organiserInfo(tournamentId, own)
+  if (!info) return { code: 'unavailable' }
+  if ('code' in info) return info
   const homeT = c.teams.find((x) => x.teamId === c.match.homeId) ?? c.teams[0]
   const awayT = c.teams.find((x) => x.teamId === c.match.awayId) ?? c.teams[1]
   if (!homeT || !awayT) return { code: 'unknown' }
@@ -50,12 +81,11 @@ async function load(tournamentId: string, seasonId: string, match: Match): Promi
     code: x.code, name: x.name, kit: x.lineup?.kitColour ?? x.registeredKit, score: scored ?? goalsOf(c.events, x.teamId), goals: goalsOfTeam(c, x, c.teams) })
   const day = match.kickOff ? inZone(match.kickOff).date : ''
   const d: ResultData = {
-    paid, template: t.tournament.template, design, tournament: t.tournament.name, logo: t.tournament.logoPath ? logoUrl(t.tournament.logoPath) : null,
-    primary: t.tournament.brandPrimary, secondary: t.tournament.brandSecondary, round: matchMetaOf(match),
+    paid: info.paid, template: info.template, design: info.design, tournament: info.name, logo: info.logoPath ? logoUrl(info.logoPath) : null,
+    primary: info.primary, secondary: info.secondary, round: matchMetaOf(match),
     home: side(homeT, match.hg), away: side(awayT, match.ag),
     pens: c.match.homePens != null && c.match.awayPens != null ? { home: c.match.homePens, away: c.match.awayPens } : null,
-    date: day ? formatDate(day) : '', venue: (v.data as { venue: string | null } | null)?.venue ?? '',
-    sponsors: 'code' in s ? [] : s.sponsors.map((x) => ({ name: x.caption, logo: logoUrl(x.logo_path) })),
+    date: day ? formatDate(day) : '', venue: info.venue, sponsors: info.sponsors,
   }
   return { c, d }
 }
@@ -107,9 +137,9 @@ export const combinedCaption = (p: Pack) => [caption(p.result), ...p.players.map
 const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name
 const slug = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'player'
 
-/** The Post-match pack of a finished Match, read fresh; { code } when the server can't be reached or doesn't answer. */
-export async function packData(tournamentId: string, seasonId: string, match: Match): Promise<Pack | { code: 'offline' | 'unknown' }> {
-  const r = await load(tournamentId, seasonId, match)
+/** The Post-match pack of a finished Match, read fresh ('unavailable': a Scorer phone that didn't score it); { code } when the server can't be reached or doesn't answer. */
+export async function packData(tournamentId: string, seasonId: string, match: Match, scorer = false): Promise<Pack | Failed> {
+  const r = await load(tournamentId, seasonId, match, scorer)
   if (!('d' in r)) return r
   const { c, d } = r
   const teamOf = (id: string | null | undefined) => c.teams.find((t) => t.teamId === id)
@@ -123,7 +153,8 @@ export async function packData(tournamentId: string, seasonId: string, match: Ma
   const missed = inOrder((e) => e.kind === 'missed_penalty')
   const awards = [['Man of the Match', c.match.momId], ['Fair Player', c.match.fairId]] as const
   const ids = [...goals.filter((e) => !e.ownGoal).map((e) => e.playerId), ...cards.map((e) => e.playerId), ...missed.map((e) => e.playerId), ...awards.map(([, id]) => id)].filter((id): id is string => !!id)
-  const cutouts = await cutOutUrls(c.match.seasonId || seasonId, ids)
+  // A Scorer phone gets no Player photos or cut-outs (SC-1): the Graphics draw as for a Player without one.
+  const cutouts = scorer ? new Map<string, string>() : await cutOutUrls(c.match.seasonId || seasonId, ids)
   const score = `${d.home.name} ${d.home.score}, ${d.away.name} ${d.away.score}`
   const when = [d.date, d.venue].filter(Boolean).join(', ')
   const out: PlayerData[] = []

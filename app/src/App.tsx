@@ -13,7 +13,7 @@ import { SeasonsPage } from './features/home/Seasons'
 import { NewTournament, SettingsSection, SetupStep } from './features/setup/Setup'
 import { Home } from './features/home/Home'
 import { MatchDetail } from './features/home/MatchDetail'
-import { PackPage } from './features/graphics/Pack'
+import { PackPage, ScorerPackPage } from './features/graphics/Pack'
 import { Settings } from './features/home/Settings'
 import { Activity } from './features/home/Activity'
 import { CoOrganisers } from './features/home/CoOrganisers'
@@ -102,6 +102,7 @@ export function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/score" element={<Score />} />
           <Route path="/score/:matchId" element={<Console scorer />} />
+          <Route path="/score/:matchId/pack" element={<ScorerPackPage />} />
           <Route path="/overlay/:key" element={<OverlayPage />} />
           <Route path="/pay/return/:provider/:paymentId" element={<PayReturn />} />
           <Route element={<RequireSession />}>

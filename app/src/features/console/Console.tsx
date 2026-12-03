@@ -541,6 +541,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
           ? <button type="button" className="console-air body-strong" aria-expanded={menuOpen} aria-label={`On the stream · ${sceneText}. ${menuOpen ? 'Close' : 'Open'} stream menu`} onClick={() => setMenuOpen(!menuOpen)}>{airText}</button>
           : <p className="console-air body-strong">{airText}</p>)}
       </header>
+      {scorer && c.match.status === 'finished' && <PrimaryButton label="Open the post-match pack" onClick={() => navigate({ pathname: `/score/${matchId}/pack`, hash })} />}
       {!c.holder && c.held && <Following st={st} scorer={scorer} canAsk={running} busy={busy} onAsk={askToTake}
         onTake={() => setAsk({ title: `Take over scoring from ${st?.holderLabel ?? "an organiser's phone"}?`, before: `Scoring on ${st?.holderLabel ?? "an organiser's phone"}`, after: 'Scoring on this phone', action: 'Take over scoring', run: takeOver })} />}
       {!(ready && home && away) && <SaveStatusBar />}
