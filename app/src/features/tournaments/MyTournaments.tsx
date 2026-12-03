@@ -27,7 +27,7 @@ export function MyTournaments() {
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   // This user's changes still on the device; the list reloads as each one is sent (setup steps included).
-  const mine = useOutbox().entries
+  const { entries: mine, ready: outboxRead } = useOutbox()
   const queued = mine.filter((e) => e.name === 'create_tournament')
   // A finished setup step still waiting to send counts, so "Finish setup" offline hides the Resume card at once.
   const stepOf = (s: SeasonSummary) => Math.max(s.setupStep,
@@ -83,7 +83,7 @@ export function MyTournaments() {
         <AccountMenu email={session?.email ?? ''} />
       </div>
       {!online && <p role="status" className="banner body-strong">{messages.offline_banner}</p>}
-      {list === undefined ? (
+      {list === undefined || !outboxRead ? (
         <div aria-busy="true">
           <p className="ui-visually-hidden">Loading</p>
           <ul className="cards">{waiting}{[0, 1, 2].map((i) => <li key={i} className="skeleton-card" />)}</ul>

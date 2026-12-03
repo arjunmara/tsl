@@ -227,8 +227,8 @@ export function whenEmpty(cb: () => void, ok: () => boolean = () => true): () =>
   return check
 }
 
-/** The signed-in user's queued entries and whether a send is in flight. */
+/** The signed-in user's queued entries, whether a send is in flight, and whether the queue has been read yet (`ready`). */
 export function useOutbox() {
   const s = useSyncExternalStore(subscribe, () => snap)
-  return { entries: s.mine, sending: s.sending }
+  return { entries: s.mine, sending: s.sending, ready: s.ready && s.me !== undefined }
 }
