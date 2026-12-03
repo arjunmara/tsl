@@ -318,6 +318,12 @@ try {
   assert.equal(await op.getByLabel('Put RTM Player 6 on the bench', { exact: true }).isChecked(), false)
   assert.equal(await op.locator('#kit-' + tid(1)).inputValue(), '#112233')
   await text(op, "Line-up needs 5 starters. You've picked 4.").first().waitFor()
+  // UX-8: when the last kit would clash with the opponent's kit of today, the current kit stays.
+  await op.locator('#kit-' + tid(1)).fill('#ffffff')
+  await op.locator('#kit-' + tid(3)).fill('#112234')
+  await button(op, 'Use last line-up for RTM').click()
+  assert.equal(await op.locator('#kit-' + tid(1)).inputValue(), '#ffffff')
+  assert.equal(await op.getByLabel('Start RTM Player 4', { exact: true }).isChecked(), true)
   delete mock.holders[mid(2)]
 
   // A Match held by another phone opens read-only.

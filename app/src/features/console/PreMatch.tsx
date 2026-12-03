@@ -66,7 +66,12 @@ export function PreMatch({ c, teams, drafts, setDrafts, readOnly, confirmed, bus
     set(t, (d) => ({ ...d, picks: Object.fromEntries(t.squad.map((p, i) => [p.playerId, i < c.rules.starters ? 'start' as const : 'bench' as const]).filter((_, i) => i < c.rules.starters + c.rules.maxBench)) }))
 
   // One tap: last Match's starters, bench and kit, keeping only Players still in today's Squad (startDraft drops the others).
-  const applyLast = (t: ConsoleTeam) => set(t, () => startDraft({ ...t, lineup: t.lastLineup && { ...t.lastLineup, version: 0 } }))
+  // The last kit is skipped when it would clash with today's opponent kit (UX-8): the current kit stays.
+  const applyLast = (t: ConsoleTeam) => set(t, (d) => {
+    const next = startDraft({ ...t, lineup: t.lastLineup && { ...t.lastLineup, version: 0 } })
+    const other = drafts[(t === home ? away : home).teamId]!.kit
+    return contrast(next.kit, other) <= KIT_CLASH ? { ...next, kit: d.kit } : next
+  })
 
   return (
     <div className="prematch">

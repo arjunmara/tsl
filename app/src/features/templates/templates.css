@@ -1,7 +1,13 @@
 /* The founder's Template editor (TB-2). No transitions: moves are never animated. */
 .td-grid { display: grid; gap: var(--spacing-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
-@media (min-width: 900px) { .td-grid { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); } }
+/* Wide screens (UX-8): a bigger canvas that stays in view while the controls scroll; its height fits the window (1080x1350 is 4:5). */
+.home.td-editor { max-width: 80rem; }
 .td-canvas { position: relative; width: 100%; max-width: 26rem; user-select: none; touch-action: none; }
+@media (min-width: 900px) {
+  .td-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .td-grid > :first-child { position: sticky; top: var(--spacing-4); }
+  .td-canvas { max-width: min(100%, calc((100vh - 8rem) * 0.8)); }
+}
 .td-overlay { position: absolute; inset: 0; z-index: 2; }
 .td-block { position: absolute; cursor: grab; outline: 1px dashed var(--ink-muted-dark); outline-offset: 0; touch-action: none; }
 .td-block:active { cursor: grabbing; }
