@@ -1,3 +1,4 @@
+import { dateShift, readXlsx, rowsToCsv } from '../../domain/xlsx'
 import { useId, useRef, useState } from 'react'
 import { forgetRefused, queuedFor, send } from '../../domain/commands'
 import { serverNow } from '../../domain/clock'
@@ -20,7 +21,7 @@ const importLabel = (p: Plan) => {
 }
 
 /**
- * "Import teams from a CSV file" on the Teams tab: reads the file on this phone, shows what it would add and change, and
+ * "Import teams from a CSV or Excel file" on the Teams tab: reads the file on this phone, shows what it would add and change, and
  * sends the usual Team and Squad commands through the outbox in file order (so it works offline). Nothing is removed.
  */
 export function TeamImport({ tournamentId, seasonId, seasonStatus, onSeasonChange, onSent }: { tournamentId: string; seasonId: string; seasonStatus: string; onSeasonChange: () => void; onSent: (notice: string) => void }) {
@@ -37,7 +38,11 @@ export function TeamImport({ tournamentId, seasonId, seasonStatus, onSeasonChang
     setProblem(null)
     setLoading(true)
     try {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+      // An Excel file (XL-1) is read as its first sheet; a CSV file as UTF-8 text.
+      const buf = await file.arrayBuffer()
+      // A zip (starts "PK") is an Excel file whatever its name; anything else is read as CSV.
+      const zip = new Uint8Array(buf.slice(0, 2)).every((b, i) => b === [0x50, 0x4b][i])
+      const text = zip ? rowsToCsv(await readXlsx(buf), await dateShift(buf)) : new TextDecoder('utf-8', { fatal: true }).decode(buf)
       const base = await importBase(seasonId, await queuedFor(tournamentId))
       const lim = await squadLimit(seasonId)
       const fail = (code: string) => setProblem(code === 'offline' ? messages.offline : messages.team_import_unknown)
@@ -120,11 +125,11 @@ export function TeamImport({ tournamentId, seasonId, seasonStatus, onSeasonChang
 
   const changes = plan ? plan.newTeams + plan.changedTeams + plan.newPlayers + plan.changedPlayers : 0
   return (
-    <section className="teams-import" aria-label="Import from a CSV file">
-      <input id={inputId} className="ui-visually-hidden file-input" type="file" accept=".csv,text/csv" disabled={busy || loading}
+    <section className="teams-import" aria-label="Import from a CSV or Excel file">
+      <input id={inputId} className="ui-visually-hidden file-input" type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy || loading}
         onChange={(ev) => (void pick(ev.target.files?.[0]), (ev.target.value = ''))} />
       <label htmlFor={inputId} className="ui-button ui-secondary file-button" aria-disabled={busy || loading || undefined}>
-        {plan ? 'Choose another file' : loading ? 'Reading the file…' : 'Import teams from a CSV file'}
+        {plan ? 'Choose another file' : loading ? 'Reading the file…' : 'Import teams from a CSV or Excel file'}
       </label>
       {!plan && <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(CSV_TEMPLATE)}`} download="teams-template.csv">Download the CSV template</a>}
       <Problem text={problem} />

@@ -2,6 +2,7 @@
 // mocked Supabase (fresh, re-import, update, bad rows, quoted, too many, offline, started). `npm run check:team-import`.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { crc32, deflateRawSync } from 'node:zlib'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
 import { parseCsv, planImport, summary } from '../src/domain/teamCsv.ts'
@@ -128,6 +129,43 @@ const teamsTab = async (page) => {
 const choose = async (page, csv) => {
   await page.locator('input[type=file]').setInputFiles({ name: 'teams.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
 }
+/** A minimal .xlsx (XL-1): shared-string text, a number cell and an Excel date serial, as Excel saves them. */
+function xlsx(rows) {
+  const strings = []
+  const si = (s) => (strings.includes(s) ? strings.indexOf(s) : strings.push(s) - 1)
+  const cell = (v, c, r) => {
+    const ref = `${String.fromCharCode(65 + c)}${r}`
+    return typeof v === 'number' ? `<c r="${ref}"><v>${v}</v></c>` : v === '' ? '' : `<c r="${ref}" t="s"><v>${si(v)}</v></c>`
+  }
+  const sheet = `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, c) => cell(v, c, i + 1)).join('')}</row>`).join('')}</sheetData></worksheet>`
+  const parts = {
+    'xl/workbook.xml': '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Teams" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': sheet,
+  }
+  parts['xl/sharedStrings.xml'] = `<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${strings.map((s) => `<si><t>${s}</t></si>`).join('')}</sst>`
+  const locals = []
+  const central = []
+  let off = 0
+  for (const [name, body] of Object.entries(parts)) {
+    const raw = Buffer.from(body)
+    const data = deflateRawSync(raw)
+    const n = Buffer.from(name)
+    const h = Buffer.alloc(30)
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(8, 8); h.writeUInt32LE(crc32(raw), 14)
+    h.writeUInt32LE(data.length, 18); h.writeUInt32LE(raw.length, 22); h.writeUInt16LE(n.length, 26)
+    const c = Buffer.alloc(46)
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(8, 10); c.writeUInt32LE(crc32(raw), 16)
+    c.writeUInt32LE(data.length, 20); c.writeUInt32LE(raw.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(off, 42)
+    locals.push(h, n, data)
+    central.push(c, n)
+    off += 30 + n.length + data.length
+  }
+  const cd = Buffer.concat(central)
+  const e = Buffer.alloc(22)
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(central.length / 2, 8); e.writeUInt16LE(central.length / 2, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16)
+  return Buffer.concat([...locals, cd, e])
+}
 const SAMPLE = readFileSync(new URL('./fixtures/teams-sample.csv', import.meta.url), 'utf8')
 const HEAD = 'team_name,team_code,kit_colour,player_name,shirt_number,date_of_birth\r\n'
 
@@ -235,12 +273,26 @@ try {
     await context.close()
   }
 
+  // --- XL-1: an Excel file imports like the CSV; a date typed as an Excel date becomes YYYY-MM-DD; an empty kit cell stays empty.
+  {
+    const { context, mock, page } = await fresh()
+    await teamsTab(page)
+    const file = xlsx([['team_name', 'team_code', 'kit_colour', 'player_name', 'shirt_number', 'date_of_birth'],
+      ['Excel Eagles', 'XLE', '', 'Ram Thapa', 7, 37257], ['Excel Eagles', 'XLE', '', 'Hari Rana, Jr.', 9, '2003-05-06']])
+    await page.locator('input[type=file]').setInputFiles({ name: 'download', mimeType: 'application/octet-stream', buffer: file })
+    await text(page, 'Adds 1 Team and 2 Players.').waitFor()
+    await button(page, 'Import 1 team and 2 players').click()
+    await until(page, () => mock.calls.filter((c) => c.cmd === 'add_player').length === 2, 'Excel players not sent')
+    assert.deepEqual(mock.calls.filter((c) => c.cmd === 'add_player').map((c) => [c.name, c.shirt_number, c.date_of_birth]), [['Ram Thapa', 7, '2002-01-01'], ['Hari Rana, Jr.', 9, '2003-05-06']])
+    await context.close()
+  }
+
   // --- A file that is not UTF-8 (an Excel ANSI export) is refused, not read with replacement characters.
   {
     const { context, mock, page } = await fresh()
     await teamsTab(page)
     await page.locator('input[type=file]').setInputFiles({ name: 'teams.csv', mimeType: 'text/csv', buffer: Buffer.concat([Buffer.from(HEAD + 'Caf'), Buffer.from([0xe9]), Buffer.from(',CF,,A One,4,2001-01-01\n')]) })
-    await text(page, "Couldn't read that file. Choose a CSV file saved as UTF-8.").waitFor()
+    await text(page, "Couldn't read that file. Choose an Excel (.xlsx) file, or a CSV file saved as UTF-8.").waitFor()
     assert.equal(mock.calls.length, 0)
     await context.close()
   }
