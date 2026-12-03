@@ -70,3 +70,13 @@ export function overlayMatches(base: Match[], queued: OutboxEntry[], seasonId: s
   }
   return ms.sort((p, q) => p.ord - q.ord)
 }
+
+/** The Season a Match belongs to (an old link without `?season=`), or null when unknown or unreadable. */
+export async function matchSeason(matchId: string): Promise<string | null> {
+  try {
+    const { data } = await supabase.schema('app').from('match').select('season_id').eq('id', matchId).maybeSingle()
+    return (data?.season_id as string | undefined) ?? null
+  } catch {
+    return null
+  }
+}

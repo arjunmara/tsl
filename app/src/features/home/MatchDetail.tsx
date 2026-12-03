@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands'
 import { formatDay, formatDate, inZone, toBs } from '../../domain/format'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { matchMeta, overlayMatches, seasonMatches, type Match } from '../../domain/matches'
+import { matchMeta, matchSeason, overlayMatches, seasonMatches, type Match } from '../../domain/matches'
 import { messageFor, messages } from '../../domain/messages'
 import { backIcon, IconButton, PrimaryButton } from '../../ui/Button'
 import { ConfirmSheet } from '../../ui/ConfirmSheet'
@@ -42,12 +42,17 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
       setSeason({ editable: h.season.status === 'registration' || h.season.status === 'started', started: h.season.status === 'started', finished: h.season.status === 'finished', starts: h.season.answers.starts_on, ends: h.season.answers.ends_on })
       const r = await seasonMatches(h.season.id)
       const queued = await queuedFor(tournamentId)
-      if (live) setMatch('code' in r ? r.code : overlayMatches(r.matches, queued, h.season.id).find((m) => m.id === matchId) ?? 'missing')
+      const m = 'code' in r ? r.code : overlayMatches(r.matches, queued, h.season.id).find((x) => x.id === matchId) ?? 'missing'
+      // An old link without ?season= to a Match of an earlier Season: open it in its own Season.
+      const other = m === 'missing' && !seasonParam ? await matchSeason(matchId) : null
+      if (!live) return
+      if (other && other !== h.season.id) return void navigate(`?season=${other}`, { replace: true })
+      setMatch(m)
     })()
     return () => {
       live = false
     }
-  }, [tournamentId, matchId, seasonParam, pending, attempt])
+  }, [tournamentId, matchId, seasonParam, pending, attempt, navigate])
   const { teams } = useTeams(tournamentId, seasonId ?? '')
   const byId = new Map(Array.isArray(teams) ? teams.map((t) => [t.id, t]) : [])
   if (match === 'missing') return <Unavailable />

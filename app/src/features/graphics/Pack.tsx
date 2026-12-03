@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { combinedCaption, emptyReason, graphicFile, packData, type Kind, type Pack as PackT } from '../../domain/graphics'
-import { matchMeta, seasonMatches, type Match } from '../../domain/matches'
+import { matchMeta, matchSeason, seasonMatches, type Match } from '../../domain/matches'
 import { messages } from '../../domain/messages'
 import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Problem } from '../auth/Screen'
@@ -35,12 +35,16 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
       const r = await seasonMatches(h.season.id)
       if (!live) return
       const match = 'code' in r ? null : r.matches.find((m) => m.id === matchId)
+      // An old link without ?season= to a Match of an earlier Season: open it in its own Season.
+      const other = !('code' in r) && !match && !seasonParam ? await matchSeason(matchId) : null
+      if (!live) return
+      if (other && other !== h.season.id) return void navigate(`?season=${other}`, { replace: true })
       setFound('code' in r ? r.code : match ? { seasonId: h.season.id, match } : 'missing')
     })()
     return () => {
       live = false
     }
-  }, [tournamentId, matchId, seasonParam, attempt])
+  }, [tournamentId, matchId, seasonParam, attempt, navigate])
   if (found === 'missing') return <Unavailable />
   return (
     <main className="home">

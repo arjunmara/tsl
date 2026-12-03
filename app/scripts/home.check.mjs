@@ -59,7 +59,7 @@ async function fresh({ viewport = { width: 390, height: 844 }, setupStep = 3, bl
     const path = new URL(req.url()).pathname
     if (path === '/rest/v1/tournament') return json(route, mock.rows)
     if (path === '/rest/v1/format_preset') return json(route, [FUTSAL])
-    if (mock.read?.[path]) return json(route, mock.read[path](new URL(req.url()).searchParams.get('season_id') ?? ''))
+    if (mock.read?.[path]) return json(route, mock.read[path](new URL(req.url()).searchParams.get('season_id') ?? '', new URL(req.url()).searchParams))
     if (path === '/rest/v1/sponsor' || path === '/rest/v1/custom_template' || path === '/rest/v1/team' || path === '/rest/v1/draw_slot') return json(route, [])
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
     // Any other read (match, season) has no rows here.
@@ -394,9 +394,15 @@ try {
     const team = (id, name, code, sid) => ({ id, name, code, kit_colour: '#ff0000', status: 'approved', returning_from: null, registration_link: [], season_id: sid })
     mock.read = {
       '/rest/v1/team': (sid) => (sid === `eq.${S1}` ? [team(TA, 'Old Reds', 'ORD', S1), team(TB, 'Old Blues', 'OBL', S1)] : [team('44444444-0000-4000-8000-00000000000c', 'New Greens', 'NGR', S2)]),
-      '/rest/v1/match': (sid) => (sid === `eq.${S1}` ? [{ id: MA, stage: 'league', round: 'Round 1', label: null, ord: 1, home_team_id: TA, away_team_id: TB, home_src: null, away_src: null,
+      // An old link without ?season= looks the Match's own Season up by id.
+      '/rest/v1/match': (sid, q) => q.get('id') === `eq.${MA}` ? { season_id: S1 } : (sid === `eq.${S1}` ? [{ id: MA, stage: 'league', round: 'Round 1', label: null, ord: 1, home_team_id: TA, away_team_id: TB, home_src: null, away_src: null,
         kick_off: '2026-01-10T10:00:00Z', version: 1, status: 'finished', hg: 2, ag: 1, home_pens: null, away_pens: null }] : []),
     }
+    // An old link without ?season= (newer Season exists) opens the Match and its pack in their own Season.
+    await page.goto(base + `/t/${T}/m/${MA}`)
+    await page.waitForURL((u) => u.pathname === `/t/${T}/m/${MA}` && u.search === `?season=${S1}`)
+    await page.goto(base + `/t/${T}/m/${MA}/pack`)
+    await page.waitForURL((u) => u.pathname.endsWith('/pack') && u.search === `?season=${S1}`)
     await page.goto(base + `/t/${T}?season=${S1}`)
     const bar = page.locator('header.home-bar')
     await bar.locator('summary').filter({ hasText: 'Season 1 · Finished · read-only' }).waitFor()
