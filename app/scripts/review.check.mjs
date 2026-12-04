@@ -204,7 +204,7 @@ try {
     await button(review(page), 'Withdraw team').click()
     const sheet = page.getByRole('dialog', { name: 'Withdraw Paper Sheet FC?' })
     await sheet.waitFor()
-    await text(sheet, 'Paper Sheet FC has 2 Fixtures still to play. They will stay on the schedule until you change them.').waitFor()
+    await text(sheet, '2 unplayed Fixtures will be cancelled. Its group or league results so far may no longer count.').waitFor()
     assert.ok(await button(sheet, 'Cancel').evaluate((e) => e === document.activeElement))
     await button(sheet, 'Cancel').click()
     assert.equal(calls(mock, 'withdraw_team').length, 0)

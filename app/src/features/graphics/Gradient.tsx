@@ -42,6 +42,7 @@ export const Gradient = forwardRef<HTMLDivElement, { data: ResultData }>(functio
         {crest(data.away)}
       </div>
       {data.pens && <p className="graphic-pens">{data.pens.home}–{data.pens.away} on penalties</p>}
+      {data.walkover && <p className="graphic-pens">Walkover</p>}
       <div className="graphic-rule" style={{ background: g.text, opacity: 0.4 }} />
       <div ref={area} className="graphic-goals"><GoalList side={data.home} limit={limit} /><GoalList side={data.away} limit={limit} /></div>
       {when.length > 0 && <p className="graphic-when">{when.join('\n')}</p>}

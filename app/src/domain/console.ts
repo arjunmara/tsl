@@ -27,7 +27,7 @@ export type EventKind = 'card' | 'foul' | 'sub' | 'timeout' | 'missed_penalty'
 export type Console = {
   match: { id: string; seasonId: string; tournamentId: string; stage: string; round: string; label: string | null; kickOff: string | null; status: string; seasonStatus: string; version: number
     /** The shootout (a level knockout Match) and the Awards (Story 4.6), in the line-up's home and away order. */
-    homeId: string | null; awayId: string | null; homePens: number | null; awayPens: number | null; momId: string | null; fairId: string | null }
+    homeId: string | null; awayId: string | null; homePens: number | null; awayPens: number | null; momId: string | null; fairId: string | null; walkover: boolean }
   /** periods: regular periods; extraTimePeriods: 0 unless this is a knockout Match with extra time on. */
   rules: { starters: number; maxBench: number; periods: number; extraTimePeriods: number; periodMinutes: number; extraTimeMinutes: number
     /** One length in minutes per regular period, and the Format's clock (0060). */
@@ -46,7 +46,7 @@ export type Console = {
 
 type Row = {
   match: { id: string; season_id: string; tournament_id: string; stage: string; round: string; label: string | null; kick_off: string | null; status: string; season_status: string; version: number
-    home_team_id?: string | null; away_team_id?: string | null; home_pens?: number | null; away_pens?: number | null; mom_player_id?: string | null; fair_player_id?: string | null }
+    home_team_id?: string | null; away_team_id?: string | null; home_pens?: number | null; away_pens?: number | null; mom_player_id?: string | null; fair_player_id?: string | null; walkover?: boolean }
   rules: { starters: number; max_bench: number; periods: number; extra_time_periods: number; period_minutes?: number; extra_time_minutes?: number; period_lengths?: number[]; clock?: 'running' | 'stopped' | null
     foul_warning?: number | null; timeouts_per_period?: number | null; substitutions?: string; max_substitutions?: number | null; power_play_minutes?: number | null }
   clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number; interval: boolean; limit_ms?: number | null; added?: boolean }
@@ -77,7 +77,7 @@ export async function readConsole(matchId: string): Promise<Console | 'none' | {
     return {
       match: { id: r.match.id, seasonId: r.match.season_id, tournamentId: r.match.tournament_id, stage: r.match.stage, round: r.match.round, label: r.match.label,
         kickOff: r.match.kick_off, status: r.match.status, seasonStatus: r.match.season_status, version: r.match.version,
-        homeId: r.match.home_team_id ?? null, awayId: r.match.away_team_id ?? null, homePens: r.match.home_pens ?? null, awayPens: r.match.away_pens ?? null, momId: r.match.mom_player_id ?? null, fairId: r.match.fair_player_id ?? null },
+        homeId: r.match.home_team_id ?? null, awayId: r.match.away_team_id ?? null, homePens: r.match.home_pens ?? null, awayPens: r.match.away_pens ?? null, momId: r.match.mom_player_id ?? null, fairId: r.match.fair_player_id ?? null, walkover: !!r.match.walkover },
       rules,
       clock: { running: r.clock.running, anchorAt: r.clock.anchor_at, elapsedMs: r.clock.elapsed_ms, period: r.clock.period, interval: r.clock.interval,
         limitMs, added: !!r.clock.added },

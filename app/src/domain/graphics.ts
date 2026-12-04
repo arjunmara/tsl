@@ -14,7 +14,7 @@ export type ResultData = {
   /** The Season's tier: Paid Graphics carry no "Made with" mark. */
   paid: boolean
   template: Template; /** The stored design of a custom Template with no file of its own (TB-1). */ design?: TemplateDesign | null; tournament: string; logo: string | null; primary: string | null; secondary: string | null; round: string
-  home: Side; away: Side; pens: { home: number; away: number } | null; date: string; venue: string; sponsors: { name: string; logo: string }[]
+  home: Side; away: Side; pens: { home: number; away: number } | null; /** FT-5: awarded 3–0; the Graphic says so and lists no goals. */ walkover?: boolean; date: string; venue: string; sponsors: { name: string; logo: string }[]
 }
 
 /** An event's minute without the prime: "12" or "45+2" (added time). */
@@ -128,13 +128,13 @@ async function load(tournamentId: string, seasonId: string, match: Match, scorer
   const awayT = c.teams.find((x) => x.teamId === c.match.awayId) ?? c.teams[1]
   if (!homeT || !awayT) return { code: 'unknown' }
   const side = (x: ConsoleTeam, scored: number | null | undefined): Side => ({
-    code: x.code, name: x.name, kit: x.lineup?.kitColour ?? x.registeredKit, score: scored ?? goalsOf(c.events, x.teamId), goals: goalsOfTeam(c, x, c.teams) })
+    code: x.code, name: x.name, kit: x.lineup?.kitColour ?? x.registeredKit, score: scored ?? goalsOf(c.events, x.teamId), goals: c.match.walkover ? [] : goalsOfTeam(c, x, c.teams) })
   const day = match.kickOff ? inZone(match.kickOff).date : ''
   const d: ResultData = {
     paid: info.paid, template: info.template, design: info.design, tournament: info.name, logo: info.logoPath ? logoUrl(info.logoPath) : null,
     primary: info.primary, secondary: info.secondary, round: matchMetaOf(match),
     home: side(homeT, match.hg), away: side(awayT, match.ag),
-    pens: c.match.homePens != null && c.match.awayPens != null ? { home: c.match.homePens, away: c.match.awayPens } : null,
+    pens: c.match.homePens != null && c.match.awayPens != null ? { home: c.match.homePens, away: c.match.awayPens } : null, walkover: c.match.walkover,
     date: day ? formatDate(day) : '', venue: info.venue, sponsors: info.sponsors,
   }
   return { c, d, kept }
@@ -150,6 +150,7 @@ export function caption(d: ResultData): string {
   return [
     `Full time: ${home.name} ${home.score}, ${away.name} ${away.score}.`,
     pens && `${pens.home > pens.away ? home.name : away.name} win ${Math.max(pens.home, pens.away)}–${Math.min(pens.home, pens.away)} on penalties.`,
+    d.walkover && 'Won by walkover.',
     `${d.round}, ${d.tournament}.`,
     goals.length > 0 && `Goals: ${goals.join(', ')}.`,
     when && `${when}.`,
@@ -211,10 +212,10 @@ export async function packData(tournamentId: string, seasonId: string, match: Ma
     return t && { team: t, name: t.squad.find((p) => p.playerId === id)!.name }
   }
   const inOrder = (f: (e: MatchEvent) => boolean) => [...c.events].reverse().filter(f).sort((a, b) => a.minute - b.minute)
-  const goals = inOrder((e) => e.kind === 'goal' && !!e.teamId && (!goalId || e.id === goalId))
-  const cards = goalId ? [] : inOrder((e) => e.kind === 'card' && (e.card === 'yellow' || e.card === 'red'))
-  const missed = goalId ? [] : inOrder((e) => e.kind === 'missed_penalty')
-  const awards = goalId ? [] : ([['Man of the Match', c.match.momId], ['Fair Player', c.match.fairId]] as const)
+  const goals = c.match.walkover ? [] : inOrder((e) => e.kind === 'goal' && !!e.teamId && (!goalId || e.id === goalId))
+  const cards = goalId || c.match.walkover ? [] : inOrder((e) => e.kind === 'card' && (e.card === 'yellow' || e.card === 'red'))
+  const missed = goalId || c.match.walkover ? [] : inOrder((e) => e.kind === 'missed_penalty')
+  const awards = goalId || c.match.walkover ? [] : ([['Man of the Match', c.match.momId], ['Fair Player', c.match.fairId]] as const)
   const ids = [...goals.filter((e) => !e.ownGoal).map((e) => e.playerId), ...cards.map((e) => e.playerId), ...missed.map((e) => e.playerId), ...awards.map(([, id]) => id)].filter((id): id is string => !!id)
   // A Scorer phone gets no Player photos or cut-outs (SC-1): the Graphics draw as for a Player without one.
   // No signal: signed photo links can't be made, so no cut-outs either.

@@ -57,7 +57,7 @@ function consoleFor(id) {
   const teams = TEAMS.map((t, i) => ({ team_id: t.id, name: t.name, code: t.code, registered_kit: t.kit, side: i === 0 ? 'home' : 'away', squad: squad(i),
     lineup: m.status === 'scheduled' ? null : { starters: [1, 2, 3].map((n) => pid(i + 1, n)), bench: [4, 5].map((n) => pid(i + 1, n)), kit_colour: t.kit, version: 1 } }))
   return { match: { id, season_id: S, tournament_id: T, stage: m.stage, round: m.round, label: null, kick_off: null, status: m.status, season_status: 'started', version: m.version,
-    home_team_id: tid(1), away_team_id: tid(2), home_pens: m.home_pens, away_pens: m.away_pens, mom_player_id: m.mom ?? null, fair_player_id: m.fair ?? null },
+    home_team_id: tid(1), away_team_id: tid(2), home_pens: m.home_pens, away_pens: m.away_pens, mom_player_id: m.mom ?? null, fair_player_id: m.fair ?? null, walkover: !!m.walkover },
     rules, clock: m.status === 'scheduled' ? { running: false, anchor_at: null, elapsed_ms: 0, period: 0, interval: false } : frozen, score: { home: 0, away: 0 },
     events: mock.events[id], holder: true, held: true, on_air: false, teams }
 }
@@ -98,7 +98,7 @@ async function page(scorer = false) {
       template: 'classic', delivered: null }, season: { id: S, venue: 'Tamghas ground', paid: true }, sponsors: [], design: null } : null)
     if (cmd === 'scored_matches') return json(route, [])
     if (/^(record_goal|edit_event|delete_event|add_assist)$/.test(cmd)) return json(route, (mock.calls.push({ ...a, cmd, seen: Date.now() }), eventCommand(cmd, a)))
-    if (/^(end_match|set_awards|type_result)$/.test(cmd)) {
+    if (/^(end_match|set_awards|type_result|award_walkover)$/.test(cmd)) {
       mock.calls.push({ ...a, cmd, seen: Date.now() })
       return json(route, mock.refuse[cmd] ? { ok: false, ...mock.refuse[cmd] } : { ok: true, code: null, message: 'ok', version: 2 })
     }
@@ -314,6 +314,14 @@ try {
   await op.goto(`${base}/t/${T}/m/${mid(5)}`)
   await op.getByRole('heading', { name: 'Type the result' }).waitFor()
   assert.equal(await button(op, 'Change Man of the Match').count(), 0)
+  // FT-5: a Match not yet started with both Teams known can be awarded to the side that turned up, behind a Confirm sheet.
+  await op.getByRole('heading', { name: 'Award a walkover' }).waitFor()
+  await button(op, 'Award walkover to RE8').click()
+  assert.equal(await heading(op), 'Award the walkover to Eight Eagles? Eight Eagles win 3–0 and Red Tigers lose 0–3.')
+  await dialog(op).getByText('Eight Eagles wins 3–0 by walkover. The Match is finished').waitFor()
+  await dialog(op).getByRole('button', { name: 'Award walkover to RE8', exact: true }).click()
+  await sent('award_walkover', 1)
+  assert.deepEqual([calls('award_walkover')[0].match_id, calls('award_walkover')[0].winner_team_id, calls('award_walkover')[0].expected_version], [mid(5), tid(2), 1])
   await op.getByLabel('RTM goals').fill('3')
   await op.getByLabel('RE8 goals').fill('1')
   assert.equal(await op.getByLabel('RTM shootout goals').count(), 0)
@@ -349,6 +357,17 @@ try {
   assert.equal(await card.count(), 1)
   assert.match(await card.innerText(), /FT\s+4–4 · pens 5–3/)
   assert.equal(await op.evaluate(() => document.documentElement.scrollWidth), 390, 'horizontal scroll')
+
+  // FT-5: a finished walkover reads "3–0 (walkover)" on the card and the page, with no Awards, goal list or typed result.
+  Object.assign(matches[4], { status: 'finished', hg: 3, ag: 0, walkover: true })
+  mock.events[mid(5)] = goals('e5', 3, 0)
+  await op.goto(`${base}/t/${T}`)
+  await op.getByRole('tab', { name: 'Matches' }).click()
+  await op.locator('.match-card', { hasText: '3–0 (walkover)' }).waitFor()
+  await op.goto(`${base}/t/${T}/m/${mid(5)}`)
+  await op.locator('#result-head').getByText('3–0 (walkover)').waitFor()
+  for (const name of ['Change Man of the Match', 'Record goal for RTM']) assert.equal(await button(op, name).count(), 0, name)
+  assert.equal(await op.getByRole('heading', { name: 'Type the result' }).count() + await op.getByRole('heading', { name: 'Award a walkover' }).count(), 0)
   console.log('ok')
 } finally {
   await browser.close()

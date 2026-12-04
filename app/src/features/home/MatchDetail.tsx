@@ -82,7 +82,7 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
             <p className="body">{kickOffText(match.kickOff)}</p>
           </div>
         )}
-        {typeof match === 'object' && match && seasonId && season.started && <Result seasonId={seasonId} match={match} onChanged={() => setAttempt((n) => n + 1)} />}
+        {typeof match === 'object' && match && seasonId && season.started && <Result seasonId={seasonId} match={match} gone={Array.isArray(teams) ? teams.filter((t) => t.status === 'withdrawn').map((t) => t.id) : []} onChanged={() => setAttempt((n) => n + 1)} />}
         {typeof match === 'object' && match && match.status === 'finished' && <PackLink tournamentId={tournamentId} matchId={match.id} qs={qs} />}
         {typeof match === 'object' && match && season.finished && <p className="meta">{messages.season_finished}</p>}
         {typeof match === 'object' && match && season.editable && seasonId && (

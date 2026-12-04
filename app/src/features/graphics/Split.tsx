@@ -42,6 +42,7 @@ export const Split = forwardRef<HTMLDivElement, { data: ResultData }>(function S
         <p className="graphic-fulltime" style={{ color: full }}>Full time</p>
         <p className="graphic-score">{data.home.score}–{data.away.score}</p>
         {data.pens && <p className="graphic-pens">{data.pens.home}–{data.pens.away} on penalties</p>}
+        {data.walkover && <p className="graphic-pens">Walkover</p>}
       </div>
       <div ref={area} className="graphic-goals graphic-halves">
         <GoalList side={data.home} limit={limit} style={{ background: h.fill, color: h.text }} />

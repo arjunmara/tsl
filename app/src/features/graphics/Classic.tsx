@@ -57,6 +57,7 @@ export const Classic = forwardRef<HTMLDivElement, { data: ResultData }>(function
         {crest(data.away)}
       </div>
       {data.pens && <p className="graphic-pens">{data.pens.home}–{data.pens.away} on penalties</p>}
+      {data.walkover && <p className="graphic-pens">Walkover</p>}
       <div className="graphic-rule" style={{ background: field.text, opacity: 0.4 }} />
       <div ref={area} className="graphic-goals">{goals(data.home)}{goals(data.away)}</div>
       {when.length > 0 && <p className="graphic-when">{when.join('\n')}</p>}

@@ -88,6 +88,7 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   set_awards: () => 'Change the Awards',
   set_season_award: (a) => `Change the ${a.award === 'best_goalkeeper' ? 'Best Goalkeeper' : 'Player of the Tournament'}`,
   type_result: () => 'Save the result',
+  award_walkover: () => 'Award a walkover',
   record_goal: () => t('Record a goal'),
   add_assist: () => t('Add an assist to a goal'),
   record_event: () => t('Record an event'),

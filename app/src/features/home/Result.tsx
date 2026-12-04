@@ -20,7 +20,7 @@ const NO_ONE = 'nobody'
  * A Match's result for an Organiser (Story 4.6), under the Match card: "Type the result" for a Match scored on paper, and for a finished Match the
  * result with its Awards and the Event log whose goals can be added, changed and deleted, each behind a Confirm sheet.
  */
-export function Result({ seasonId, match, onChanged }: { seasonId: string; match: Match; onChanged: () => void }) {
+export function Result({ seasonId, match, onChanged, gone = [] }: { seasonId: string; match: Match; onChanged: () => void; gone?: string[] }) {
   const [c, setC] = useState<Console | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
@@ -70,6 +70,7 @@ export function Result({ seasonId, match, onChanged }: { seasonId: string; match
   const assistEvent = picker && 'assist' in picker ? c.events.find((e) => e.id === picker.assist) : undefined
   const award = picker && 'award' in picker ? picker.award : null
   const label = award === 'fair' ? 'Fair Player' : 'Man of the Match'
+  const walkover = c.match.walkover
 
   function addGoal(t: ConsoleTeam, who: string) {
     const id = crypto.randomUUID()
@@ -91,11 +92,19 @@ export function Result({ seasonId, match, onChanged }: { seasonId: string; match
         { scope: match.id }) })
   }
 
+  // A Match that has not started, with both Teams known: the Organiser can award it to the side that turned up (FT-5).
+  function awardWalkover(winner: ConsoleTeam, loser: ConsoleTeam) {
+    setAsk({ title: `Award the walkover to ${winner.name}? ${winner.name} win 3–0 and ${loser.name} lose 0–3.`, before: 'This Match is still to play', after: `${winner.name} wins 3–0 by walkover. The Match is finished`,
+      action: `Award walkover to ${winner.code}`, destructive: true,
+      run: () => void run('award_walkover', { match_id: match.id, winner_team_id: winner.teamId, expected_version: c!.match.version }, { scope: match.id }) })
+  }
+
   return (
     <>
       {finished && (
         <section className="card" aria-labelledby="result-head">
-          <h2 id="result-head" className="body-strong"><StatusPill state="done" label="FT" /> {score(c.events).join('–')}{c.match.homePens != null ? ` · pens ${c.match.homePens}–${c.match.awayPens}` : ''}</h2>
+          <h2 id="result-head" className="body-strong"><StatusPill state="done" label="FT" /> {score(c.events).join('–')}{c.match.homePens != null ? ` · pens ${c.match.homePens}–${c.match.awayPens}` : ''}{walkover ? ' (walkover)' : ''}</h2>
+          {walkover ? <p className="body">Awarded as a walkover to the side that turned up.</p> : (<>
           <p className="body">Man of the Match: {name(c.match.momId)}</p>
           <p className="body">Fair Player: {name(c.match.fairId)}</p>
           {c.teams.every((t) => t.lineup) && (
@@ -108,9 +117,19 @@ export function Result({ seasonId, match, onChanged }: { seasonId: string; match
           <div className="ui-sheet-actions">
             {c.teams.map((t) => <SecondaryButton key={t.teamId} label={`Record goal for ${t.code}`} onClick={() => setPicker({ team: t.teamId })} />)}
           </div>
+          </>)}
         </section>
       )}
-      {c.match.status !== 'live' && <TypeForm key={`${match.version}-${match.status}-${match.hg}-${match.ag}-${match.homePens}-${match.awayPens}`} match={match} c={c} onSave={(a) => setAsk(a)} run={run} setProblem={setProblem} />}
+      {c.match.status === 'scheduled' && c.match.homeId && c.match.awayId && (
+        <section className="card" aria-labelledby="walkover-head">
+          <h2 id="walkover-head" className="body-strong">Award a walkover</h2>
+          <p className="body">If a Team did not turn up, the other Team wins 3–0.</p>
+          <div className="ui-sheet-actions">
+            {[home, away].map((t, i) => !gone.includes(t.teamId) && <SecondaryButton key={t.teamId} label={`Award walkover to ${t.code}`} onClick={() => awardWalkover(t, i ? home : away)} />)}
+          </div>
+        </section>
+      )}
+      {c.match.status !== 'live' && !walkover && <TypeForm key={`${match.version}-${match.status}-${match.hg}-${match.ag}-${match.homePens}-${match.awayPens}`} match={match} c={c} onSave={(a) => setAsk(a)} run={run} setProblem={setProblem} />}
       <p role="status" aria-live="polite" className="body-strong">{notice}</p>
       <Problem text={problem} />
       <Picker title={pickTeam ? `Who scored for ${pickTeam.name}?` : assistEvent ? `Who assisted for ${teamOf(assistEvent.teamId)?.name}?` : award ? `Who is the ${label}?` : null}
@@ -119,7 +138,7 @@ export function Result({ seasonId, match, onChanged }: { seasonId: string; match
         extras={pickTeam ? [{ label: 'Own goal', value: 'own' }, { label: 'Unknown scorer', value: 'unknown' }] : award ? [{ label: 'Skip', value: 'skip' }] : undefined}
         onPick={(who) => (pickTeam ? addGoal(pickTeam, who) : award ? pickAward(who) : assistEvent && void run('add_assist', { event_id: assistEvent.id, assist_id: who }, { scope: assistEvent.id, versionOf: assistEvent.id }))}
         onClose={() => setPicker(null)} />
-      {finished && (
+      {finished && !walkover && (
         <EventEditors c={c} home={home} away={away} editing={editing} onClose={() => setEditing(null)} onAssist={(id) => setPicker({ assist: id })} picksOf={picksOf}
           setProblem={setProblem} ask={setAsk} change={(id, n, args) => void run(n, { event_id: id, ...args }, { scope: id, versionOf: id })}
           takeAway={(id) => void run('delete_event', { event_id: id }, { scope: id, versionOf: id })} />

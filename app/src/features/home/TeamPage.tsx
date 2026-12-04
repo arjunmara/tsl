@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { forgetRefused, queuedFor, send } from '../../domain/commands'
 import { serverNow } from '../../domain/clock'
 import { formatDay, inZone } from '../../domain/format'
-import { seasonMatches, unplayedFor } from '../../domain/matches'
+import { seasonMatches, withdrawEffect } from '../../domain/matches'
 import { candidateLine, lastOpenDay, overlayForm, registrationClosed, reopened, sameQuestions, teamForm, type RegistrationForm, type SameQuestion } from '../../domain/registration'
 import { messageFor, messages } from '../../domain/messages'
 import { newLink } from '../../domain/teamCode'
@@ -120,7 +120,7 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
               )}
               {!canReissue && <p className="meta">New links can't be made once the Season has started.</p>}
             </section>
-            {canReissue && <Review team={team} tournamentId={tournamentId} seasonId={h.season.id} done={reload} />}
+            {(canReissue || h.season.status === 'started') && <Review team={team} tournamentId={tournamentId} seasonId={h.season.id} started={h.season.status === 'started'} done={reload} />}
             <TeamSheet key={team.status} tournamentId={tournamentId} seasonId={h.season.id} teamId={team.id} />
           </>
         )}
@@ -242,7 +242,7 @@ function Editor({ initial, load }: { initial: RegistrationForm; load: () => Prom
  * Approve, return with a note, or withdraw the Team (Story 2.8). Status is the server's (approve_team, return_team,
  * withdraw_team); the Team list lays pending reviews over it. A refusal is said here in words and dropped.
  */
-function Review({ team, tournamentId, seasonId, done }: { team: Team; tournamentId: string; seasonId: string; done: () => void }) {
+function Review({ team, tournamentId, seasonId, started, done }: { team: Team; tournamentId: string; seasonId: string; started: boolean; done: () => void }) {
   const [writing, setWriting] = useState(false)
   const [note, setNote] = useState('')
   const [noteError, setNoteError] = useState<string | null>(null)
@@ -265,12 +265,17 @@ function Review({ team, tournamentId, seasonId, done }: { team: Team; tournament
 
   // Read only when the Withdraw sheet opens; offline it uses the last read kept on the phone.
   // Kept with the Team it was read for, and cleared on each open, so a late read never shows another Team's or an old number.
-  const [unplayedOf, setUnplayedOf] = useState<{ teamId: string; n: number } | null>(null)
-  const unplayed = unplayedOf?.teamId === team.id ? unplayedOf.n : 0
+  const [effectOf, setEffectOf] = useState<{ teamId: string; cancelled: number; walkovers: number; played: number } | null>(null)
+  const effect = effectOf?.teamId === team.id ? effectOf : null
+  const withdrawNote = effect && [
+    effect.cancelled > 0 && `${effect.cancelled} unplayed ${effect.cancelled === 1 ? 'Fixture' : 'Fixtures'} will be cancelled.`,
+    effect.walkovers > 0 && `Its knockout ${effect.walkovers === 1 ? 'tie goes' : 'ties go'} to the opponent as a walkover.`,
+    effect.played > 0 && 'Its group or league results so far may no longer count.',
+  ].filter(Boolean).join(' ')
   const countUnplayed = () => {
     const teamId = team.id
-    setUnplayedOf(null)
-    void seasonMatches(seasonId).then((r) => setUnplayedOf({ teamId, n: 'matches' in r ? unplayedFor(r.matches, teamId) : 0 }))
+    setEffectOf(null)
+    void seasonMatches(seasonId).then((r) => setEffectOf({ teamId, ...('matches' in r ? withdrawEffect(r.matches, teamId) : { cancelled: 0, walkovers: 0, played: 0 }) }))
   }
 
   async function review(name: string, args: Record<string, unknown>, said: string) {
@@ -309,26 +314,27 @@ function Review({ team, tournamentId, seasonId, done }: { team: Team; tournament
     <section className="card">
       <h2 className="body-strong">Review</h2>
       <p className="body">{s === 'withdrawn' ? 'This Team is withdrawn. It stays out of the Draw and its link can only be read.'
+        : started ? 'The tournament has started. A Team that drops out can still be withdrawn.'
         : s === 'approved' ? 'Approved: this Team can be placed in the Draw. Its manager can no longer change it.'
           : s === 'submitted' ? 'The Team manager sent this Team for review.'
             : s === 'returned' ? 'Returned to the Team manager. They can change it and send it again.'
               : 'The Team manager hasn\'t sent this Team for review yet.'}</p>
       <p role="status" className="body">{notice}</p>
       <Problem text={problem} />
-      {open.map((q) => (
+      {!started && open.map((q) => (
         <div key={q.playerId} role="group" aria-label={`Same person question for ${q.name}`}>
           <p className="body">{q.candidate ? candidateLine(q.candidate) : `Same person as an earlier ${q.name}?`}</p>
           <PrimaryButton label="Confirm same person" onClick={() => void answer(q, true)} {...blocked(busy && 'Saving your answer…')} />
           <SecondaryButton label="Not the same person" onClick={() => void answer(q, false)} />
         </div>
       ))}
-      {questions === 'unread' && <p className="meta">Pending same-person questions will be checked when this is sent.</p>}
-      {s === 'submitted' && (
+      {!started && questions === 'unread' && <p className="meta">Pending same-person questions will be checked when this is sent.</p>}
+      {!started && s === 'submitted' && (
         <PrimaryButton label="Approve team" onClick={() => void review('approve_team', {}, `${team.name} is approved`)}
           {...blocked(open.length > 0 && 'Answer each same-person question first.')}
         />
       )}
-      {(s === 'submitted' || s === 'approved') && (writing ? (
+      {!started && (s === 'submitted' || s === 'approved') && (writing ? (
         <>
           <div className="ui-field">
             <label className="body-strong" htmlFor={noteId}>Note for the Team manager</label>
@@ -343,7 +349,7 @@ function Review({ team, tournamentId, seasonId, done }: { team: Team; tournament
       {s !== 'withdrawn' && (
         <DestructiveButton label="Withdraw team" sheetTitle={`Withdraw ${team.name}?`} before={`${team.name} can register and be placed in the Draw`}
           after={`${team.name} leaves the Draw and its link can only be read. This can't be undone`} actionLabel={`Withdraw ${team.name}`} onOpen={countUnplayed}
-          note={unplayed ? `${team.name} has ${unplayed} ${unplayed === 1 ? 'Fixture' : 'Fixtures'} still to play. They will stay on the schedule until you change them.` : undefined}
+          note={withdrawNote || undefined}
           onConfirm={() => void review('withdraw_team', {}, `${team.name} is withdrawn`)} />
       )}
     </section>

@@ -50,8 +50,8 @@ export function useMatches(tournamentId: string, seasonId: string) {
 export const sideText = (teamId: string | null, src: string | null, byId: Map<string, Team>) =>
   teamId ? byId.get(teamId)?.code ?? '?' : src ?? '?'
 
-/** "4–2", or "4–4 · pens 5–3" after a shootout. */
-export const resultText = (m: Match) => m.hg == null || m.ag == null ? '' : `${m.hg ?? 0}–${m.ag ?? 0}${m.homePens != null ? ` · pens ${m.homePens}–${m.awayPens}` : ''}`
+/** "4–2", "4–4 · pens 5–3" after a shootout, or "3–0 (walkover)". */
+export const resultText = (m: Match) => m.hg == null || m.ag == null ? '' : `${m.hg ?? 0}–${m.ag ?? 0}${m.homePens != null ? ` · pens ${m.homePens}–${m.awayPens}` : ''}${m.walkover ? ' (walkover)' : ''}`
 
 /** "Kick-off not set", or the BS and AD day with the time. */
 export function kickOffText(kickOff: string | null) {

@@ -38,6 +38,7 @@ export const Spotlight = forwardRef<HTMLDivElement, { data: ResultData }>(functi
         {crest(data.away)}
       </div>
       {data.pens && <p className="graphic-pens">{data.pens.home}–{data.pens.away} on penalties</p>}
+      {data.walkover && <p className="graphic-pens">Walkover</p>}
       <div ref={area} className="graphic-goals"><GoalList side={data.home} limit={limit} /><GoalList side={data.away} limit={limit} /></div>
       {when.length > 0 && <p className="graphic-when">{when.join('\n')}</p>}
       {data.sponsors.length > 0 && (
