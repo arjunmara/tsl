@@ -89,7 +89,7 @@ export function watchOverlay(key: string, onState: (s: OverlayState) => void): (
     const n = ++seq
     void readOverlay(key).then((s) => live && n === seq && s && give(s))
   }
-  const channel = supabase.channel('overlay:' + key, { config: { private: false } })
+  const channel = supabase.channel('overlay:' + key, { config: { private: true } })
     .on('broadcast', { event: 'state' }, (m) => {
       if (!live || !m.payload || typeof m.payload !== 'object') return
       seq++

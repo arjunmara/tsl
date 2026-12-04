@@ -3733,7 +3733,7 @@ q "insert into app.entitlement (season_id, kind, source) select s.id, 'paid_seas
    state#>>'{branding,primary}', state#>>'{branding,template}') from app.overlay_state where tournament_id='$TO'")" \
   = 'OVA|#ff0000|OVB|1|0|1|true|5000|2030-01-01T09:00:00Z|OVA|OVC|#0a1a3f|classic' ] || fail "overlay: filled state: $(ovs)"
 [ "$(q "select count(*) || '|' || min(event) || '|' || bool_or(private)::text from realtime.sent where topic = 'overlay:$(ovk)'")|$(q "select payload = (select state from app.overlay_state where tournament_id='$TO') from realtime.sent where topic = 'overlay:$(ovk)' order by id desc limit 1")" \
-  = "$(sent)|state|false|t" ] || fail "overlay: broadcast topic or payload"
+  = "$(sent)|state|true|t" ] || fail "overlay: broadcast topic or payload"
 [ "$(sent)" -ge 1 ] || fail "overlay: grant sent nothing"
 [ "$(as $A "select who||'|'||op from app.activity_view where tournament_id='$TO' and table_name='entitlement'")" = 'Complimentary grant|insert' ] || fail "overlay: grant not named in the Activity log"
 [ "$(as $A "select app.overlay_link('$TO')->>'paid'")" = true ] || fail "overlay: paid link"
@@ -4873,6 +4873,11 @@ for r in anon authenticated; do
   [[ $out == *"permission denied"* ]] || fail "0073: $r inserted into realtime.messages: $out"
 done
 [ "$(q "select count(*) from realtime.sent where topic = 'public:$k72' and not private")" = 0 ] || fail "0073: a public send was not private"
+# 0074: the Overlay channel is private and receive-only too; every Overlay send (refresh and key rotation) is private.
+[ "$(q "select qual like '%overlay:%' from pg_policies where tablename = 'messages' and policyname = 'overlay_receive' and cmd = 'SELECT'")" = t ] || fail "0074: overlay receive policy"
+[ "$(q "select count(*) from realtime.sent where topic like 'overlay:%' and not private")|$(q "select count(*) > 0 from realtime.sent where topic like 'overlay:%'")" = '0|t' ] || fail "0074: an Overlay send was not private"
+out=$(as anon "insert into realtime.messages (topic, payload) values ('overlay:x', '{}')" 2>&1 || true)
+[[ $out == *"permission denied"* ]] || fail "0074: anon inserted into realtime.messages: $out"
 # A failure in the refresh never rolls back the scoring write: a constraint that rejects the stored state is caught (a warning), the goal still commits.
 q "update app.match set status = 'live' where id = '$PM2'" >/dev/null
 q "alter table app.public_page_key add constraint boom check (live = '{}') not valid" >/dev/null
