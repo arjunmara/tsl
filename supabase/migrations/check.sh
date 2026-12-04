@@ -4587,11 +4587,12 @@ q "update app.match set scoring_device = '$D24' where id = '$HV2'" >/dev/null
 # Backfill: empty the table and apply the file again; the same holders come back.
 q "delete from app.match_scorer" >/dev/null
 psql < "$dir/0068_scorer_packs.sql" >/dev/null
+psql < "$dir/0069_scorer_pack_live.sql" >/dev/null  # 0068 re-created scorer_pack as finished-only; 0069 runs again over it
 [ "$(q "select count(*) from app.match m where m.scoring_device is not null and not exists (select 1 from app.match_scorer w where w.match_id = m.id and w.user_id = m.scoring_device)")" = 0 ] || fail "0068: backfill missed a current holder"
 [ "$(ms_who $HV1)|$(ms_who $HV4)" = "$D21,$D22|$D21" ] || fail "0068: backfill: $(ms_who $HV1)|$(ms_who $HV4)"
 # The pack: the scoring phones get it; nobody else does.
 [ "$(sp $D21 $HV1)" != null ] && [ "$(sp $D22 $HV1)" != null ] && [ "$(sp $D21 $HV4)" != null ] || fail "0068: a scoring phone has no pack"
-[ "$(sp $D21 $HV3)|$(sp $D22 $HV4)|$(sp $D21 $HV2)|$(sp $D24 $HV1)|$(sp $D23 $HV1)|$(sp $D7 $HV1)|$(sp $A $HV1)|$(sp $B $HV1)|$(sp anon $HV1)" = 'null|null|null|null|null|null|null|null|null' ] \
+[ "$(sp $D21 $HV3)|$(sp $D22 $HV4)|$(sp $D24 $HV1)|$(sp $D23 $HV1)|$(sp $D7 $HV1)|$(sp $A $HV1)|$(sp $B $HV1)|$(sp anon $HV1)" = 'null|null|null|null|null|null|null|null' ] \
   || fail "0068: a pack reached a phone that did not score the finished Match"
 [ "$(as $D21 "select (select string_agg(k, ',' order by k) from jsonb_object_keys(j) k)||'/'||(select string_agg(k, ',' order by k) from jsonb_object_keys(j->'tournament') k)||'/'||(select string_agg(k, ',' order by k) from jsonb_object_keys(j->'season') k)||'/'||jsonb_typeof(j->'sponsors') from app.scorer_pack('$HV1') j")" \
   = 'design,season,sponsors,tournament/brand_primary,brand_secondary,delivered,id,logo_path,name,template/id,paid,venue/array' ] || fail "0068: pack keys"
@@ -4600,6 +4601,12 @@ q "insert into app.sponsor (id, tournament_id, season_id, logo_path, caption) va
 [ "$(as $D21 "select (j->'sponsors'->0->>'caption')||'|'||(j->'season'->>'paid') from app.scorer_pack('$HV1') j")" = 'Himal Cement|false' ] || fail "0068: pack sponsors and tier"
 out=$(sp $D21 $HV1)
 for w in email photo date_of_birth dob '@'; do [[ $out != *"$w"* ]] || fail "0068: pack contains $w"; done
+# 0069 (FT-1): a live Match's pack too, to the phones that held it only; a scheduled Match still gets none.
+[ "$(as $D21 "select (select string_agg(k, ',' order by k) from jsonb_object_keys(j) k) from app.scorer_pack('$HV2') j")" = 'design,season,sponsors,tournament' ] && [ "$(sp $D24 $HV2)" != null ] || fail "0069: a live Match's holder has no pack"
+[ "$(sp $D22 $HV2)|$(sp $D23 $HV2)|$(sp $D7 $HV2)|$(sp $A $HV2)|$(sp anon $HV2)" = 'null|null|null|null|null' ] || fail "0069: a live pack reached a phone that never held the Match"
+q "update app.match set status = 'scheduled' where id = '$HV2'" >/dev/null
+[ "$(sp $D21 $HV2)|$(sp $D24 $HV2)" = 'null|null' ] || fail "0069: a scheduled Match has a pack"
+q "update app.match set status = 'live' where id = '$HV2'" >/dev/null
 # The list: only the phone's finished Matches, newest first; empty for the rest.
 [ "$(sm $D21)|$(sm $D22)|$(sm $D24)|$(sm $D23)|$(sm $D7)|$(sm $A)|$(sm anon)" = "[\"$HV4\", \"$HV1\"]|[\"$HV1\"]|[\"$HV3\"]|[]|[]|[]|[]" ] || fail "0068: scored_matches: $(sm $D21)|$(sm $D22)|$(sm $D24)"
 [ "$(as $D21 "select (j->0->>'home_code')||(j->0->>'away_code')||(j->0->>'round') from app.scored_matches('$S26') j")" = 'NNTTWNGroup A' ] || fail "0068: scored_matches fields"

@@ -168,6 +168,7 @@ export const messages = {
   images_saved: 'Images saved. Caption copied.',
   images_saved_no_copy: 'Images saved. Copy the caption below.',
   pack_scorer_only: 'This pack is only on the phone that scored the Match.',
+  goal_gone: 'This goal is no longer in the Match.',
   pack_kept: "Can't reach the server. Showing what's on this phone.",
   pack_not_finished: "This Match isn't finished yet. Its pack opens once it is.",
   preset_required: 'Pick a format preset.',

@@ -17,8 +17,8 @@ function useScrolls() {
   return on
 }
 
-/** The Event log, newest first (Story 4.3 dividers, Story 4.4 goals). waiting: goals and changes still queued on this phone. */
-export function EventLog({ c, waiting, onEdit }: { c: Console; waiting: Set<string>; onEdit: ((e: MatchEvent) => void) | null }) {
+/** The Event log, newest first (Story 4.3 dividers, Story 4.4 goals). waiting: goals and changes still queued on this phone. onShare: "Share goal" on synced goals (FT-1). */
+export function EventLog({ c, waiting, onEdit, onShare }: { c: Console; waiting: Set<string>; onEdit: ((e: MatchEvent) => void) | null; onShare?: (e: MatchEvent) => void }) {
   const scrolls = useScrolls()
   const team = (e: MatchEvent) => c.teams.find((t) => t.teamId === e.teamId)
   const rows = c.events.filter((e) => e.kind === 'goal' || e.teamId || dividerText(e, c.rules))
@@ -48,7 +48,10 @@ export function EventLog({ c, waiting, onEdit }: { c: Console; waiting: Set<stri
               <span className="body-strong">{eventMinute(e, c.rules)}</span>
               <span className="event-goal-text">{who}{assist ? ` · assist ${assist}` : ''} · {team(e)?.code}</span>
               {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>Waiting</span>}
-              {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Edit goal at ${eventMinute(e, c.rules)} by ${who}`} onClick={() => onEdit(e)}>Edit goal</button>}
+              <span className="event-goal-actions">
+                {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Edit goal at ${eventMinute(e, c.rules)} by ${who}`} onClick={() => onEdit(e)}>Edit goal</button>}
+                {onShare && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Share goal Graphic for ${who} ${eventMinute(e, c.rules)}`} onClick={() => onShare(e)}>Share goal</button>}
+              </span>
             </li>
           )
         })}

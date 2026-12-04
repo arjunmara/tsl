@@ -1373,6 +1373,10 @@ button.console-air {
   gap: var(--spacing-2);
   min-height: 3rem;
 }
+.event-goal-actions {
+  display: flex;
+  gap: var(--spacing-2);
+}
 .event-goal-text {
   flex: 1 1 8rem;
   min-width: 0;

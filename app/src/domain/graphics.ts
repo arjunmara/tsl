@@ -165,6 +165,8 @@ export const graphicFile = (d: ResultData) => `${d.home.code}-v-${d.away.code}.p
 export type Kind = 'goal' | 'card' | 'missed' | 'mom' | 'fair' | 'award'
 export type PlayerData = {
   kind: Kind
+  /** A goal's MatchEvent id (FT-1): the Event log's Share finds its Graphic by it. */
+  eventId?: string
   base: ResultData
   /** The big word (GOAL, CARD, MISSED or an Award's surname), the label chip, the panel name, the Team line (none when text-only), the minute and assist (goals only). */
   word: string; label: string; name: string; team: string | null; minute: string | null; assist: string | null
@@ -188,8 +190,18 @@ export const combinedCaption = (p: Pack) => [caption(p.result), ...p.players.map
 const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name
 const slug = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'player'
 
-/** The Post-match pack of a finished Match, read fresh ('unavailable': a Scorer phone that didn't score it); { code } when the server can't be reached or doesn't answer. */
-export async function packData(tournamentId: string, seasonId: string, match: Match, scorer = false): Promise<Pack | Failed> {
+/** The Match as the pack reads it, from its console. */
+export const matchOfConsole = (c: Console): Match => {
+  const m = c.match
+  return { id: m.id, stage: m.stage as Match['stage'], round: m.round, label: m.label, ord: 0, homeTeamId: m.homeId, awayTeamId: m.awayId,
+    homeSrc: null, awaySrc: null, kickOff: m.kickOff, version: m.version, status: m.status, hg: c.score.home, ag: c.score.away, homePens: m.homePens, awayPens: m.awayPens }
+}
+
+/**
+ * The Post-match pack of a finished Match, read fresh ('unavailable': a Scorer phone that didn't score it); { code } when the server can't be reached or doesn't answer.
+ * goalId (FT-1): only that goal's Graphic, of a live or finished Match; no cards, awards or other goals, and no cut-outs but its scorer's.
+ */
+export async function packData(tournamentId: string, seasonId: string, match: Match, scorer = false, goalId?: string): Promise<Pack | Failed> {
   const r = await load(tournamentId, seasonId, match, scorer)
   if (!('d' in r)) return r
   const { c, d, kept } = r
@@ -199,10 +211,10 @@ export async function packData(tournamentId: string, seasonId: string, match: Ma
     return t && { team: t, name: t.squad.find((p) => p.playerId === id)!.name }
   }
   const inOrder = (f: (e: MatchEvent) => boolean) => [...c.events].reverse().filter(f).sort((a, b) => a.minute - b.minute)
-  const goals = inOrder((e) => e.kind === 'goal' && !!e.teamId)
-  const cards = inOrder((e) => e.kind === 'card' && (e.card === 'yellow' || e.card === 'red'))
-  const missed = inOrder((e) => e.kind === 'missed_penalty')
-  const awards = [['Man of the Match', c.match.momId], ['Fair Player', c.match.fairId]] as const
+  const goals = inOrder((e) => e.kind === 'goal' && !!e.teamId && (!goalId || e.id === goalId))
+  const cards = goalId ? [] : inOrder((e) => e.kind === 'card' && (e.card === 'yellow' || e.card === 'red'))
+  const missed = goalId ? [] : inOrder((e) => e.kind === 'missed_penalty')
+  const awards = goalId ? [] : ([['Man of the Match', c.match.momId], ['Fair Player', c.match.fairId]] as const)
   const ids = [...goals.filter((e) => !e.ownGoal).map((e) => e.playerId), ...cards.map((e) => e.playerId), ...missed.map((e) => e.playerId), ...awards.map(([, id]) => id)].filter((id): id is string => !!id)
   // A Scorer phone gets no Player photos or cut-outs (SC-1): the Graphics draw as for a Player without one.
   // No signal: signed photo links can't be made, so no cut-outs either.
@@ -210,15 +222,25 @@ export async function packData(tournamentId: string, seasonId: string, match: Ma
   const score = `${d.home.name} ${d.home.score}, ${d.away.name} ${d.away.score}`
   const when = [d.date, d.venue].filter(Boolean).join(', ')
   const out: PlayerData[] = []
+  // One goal shared from the Event log (FT-1) shows the score as that goal made it, not the score now (later goals, or a live Match's).
+  const all = goalId ? [...c.events].reverse().filter((e) => e.kind === 'goal' && !!e.teamId).sort((a, b) => a.minute - b.minute || (a.clockMs ?? 0) - (b.clockMs ?? 0)) : []
+  const at = (e: MatchEvent): ResultData => {
+    if (!goalId) return d
+    const upTo = all.slice(0, all.findIndex((x) => x.id === e.id) + 1)
+    const n = (id: string | null) => upTo.filter((x) => x.teamId === id).length
+    return { ...d, home: { ...d.home, score: n(c.match.homeId) }, away: { ...d.away, score: n(c.match.awayId) }, pens: null }
+  }
   for (const e of goals) {
     const credited = teamOf(e.teamId)
     if (!credited) continue
+    const base = at(e)
+    const score = `${base.home.name} ${base.home.score}, ${base.away.name} ${base.away.score}`
     const who = e.ownGoal ? undefined : player(e.playerId)
     // Own goal: the scorer's own Team is the other one. No scorer: the Team the goal counts for.
     const name = who ? who.name : e.ownGoal ? `Own goal (${c.teams.find((t) => t.teamId !== credited.teamId)?.code ?? credited.code})` : `Goal (${credited.name})`
     const assist = e.assistId ? player(e.assistId)?.name ?? null : null
     out.push({
-      kind: 'goal', base: d, word: 'GOAL', label: 'Goal', name, team: who ? who.team.name : null, minute: minuteOf(e, c), assist: who ? assist : null, cutout: who ? cutouts.get(e.playerId!) ?? null : null,
+      kind: 'goal', eventId: e.id, base, word: 'GOAL', label: 'Goal', name, team: who ? who.team.name : null, minute: minuteOf(e, c), assist: who ? assist : null, cutout: who ? cutouts.get(e.playerId!) ?? null : null,
       title: `goal Graphic for ${name} ${minuteOf(e, c)}′`,
       caption: [`Goal: ${who ? `${name} (${who.team.name})` : name} ${minuteOf(e, c)}′. ${score}.`, `${d.round}, ${d.tournament}.`, when && `${when}.`].filter(Boolean).join(' '),
       file: `${credited.code}-${who ? slug(surname(name)) : e.ownGoal ? 'own-goal' : 'goal'}-${minuteOf(e, c).replace('+', 'plus')}.png`,

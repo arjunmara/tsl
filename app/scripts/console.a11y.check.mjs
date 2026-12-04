@@ -302,11 +302,12 @@ try {
       const page1 = stops.filter((s) => !s.inToast)
       page1.forEach((s, i) => {
         const p = page1[i - 1]
-        if (p) assert.ok(w === 1024 ? s.x >= p.x - 1 || s.y >= p.y - 1 : s.y >= p.y - 1, `${where}: Tab goes back up from "${p.name}" to "${s.name}"`)
+        // At 1024 the Event log is a side column: Share goal ends its row and the next row's Edit sits left of it, and the log scrolls on its own, so y says nothing there.
+        if (p && !(w === 1024 && p.name.startsWith('Share goal') && s.name.startsWith('Edit'))) assert.ok(w === 1024 ? s.x >= p.x - 1 || s.y >= p.y - 1 : s.y >= p.y - 1, `${where}: Tab goes back up from "${p.name}" to "${s.name}"`)
       })
       if (w === 1024) {
         const cut = page1.findIndex((s) => s.name.startsWith('Edit'))
-        assert.ok(cut > 0 && page1.slice(cut).every((s) => (s.name.startsWith('Edit') && s.x > 700) || s.name === 'Show on stream'), `${where}: the Event log is the last Tab stops ${JSON.stringify(page1.map((x) => [x.name, Math.round(x.x), Math.round(x.y)]))}`)
+        assert.ok(cut > 0 && page1.slice(cut).every((s) => (/^(Edit|Share goal)/.test(s.name) && s.x > 600) || s.name === 'Show on stream'), `${where}: the Event log is the last Tab stops ${JSON.stringify(page1.map((x) => [x.name, Math.round(x.x), Math.round(x.y)]))}`)
       }
 
       // Pickers: the Player picker and the card picker, measured while open; Escape returns focus to the opener.

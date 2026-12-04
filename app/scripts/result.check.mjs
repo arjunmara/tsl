@@ -2,6 +2,7 @@
 // Skip and Cancel, Finish match, then on the Match page the FT result, Awards edit, goal corrections and "Type the result", each behind a Confirm sheet, and the FT pill
 // on the Matches tab. Real Chrome, Supabase mocked by route interception (the rules themselves are checked on Postgres by check.sh). `npm run check:result`.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
 
@@ -93,7 +94,7 @@ async function page(scorer = false) {
     if (cmd === 'console_match') return json(route, consoleFor(a.p_match_id))
     if (/^(standings|match_sides)$/.test(cmd)) return json(route, [])
     // SC-1: only the Match this phone scored (mid 4) has a Scorer pack.
-    if (cmd === 'scorer_pack') return json(route, a.p_match_id === mid(4) ? { tournament: { id: T, name: 'Gulmi Cup', logo_path: null, brand_primary: '#0a1a3f', brand_secondary: '#f58220',
+    if (cmd === 'scorer_pack') return json(route, a.p_match_id === mid(4) || (mock.livePack && a.p_match_id === mid(3)) ? { tournament: { id: T, name: 'Gulmi Cup', logo_path: null, brand_primary: '#0a1a3f', brand_secondary: '#f58220',
       template: 'classic', delivered: null }, season: { id: S, venue: 'Tamghas ground', paid: true }, sponsors: [], design: null } : null)
     if (cmd === 'scored_matches') return json(route, [])
     if (/^(record_goal|edit_event|delete_event|add_assist)$/.test(cmd)) return json(route, (mock.calls.push({ ...a, cmd, seen: Date.now() }), eventCommand(cmd, a)))
@@ -191,6 +192,21 @@ try {
   const sc = await page(true)
   await sc.goto(`${base}/score/${mid(3)}#AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde`)
   await sc.getByText(/RTM v RE8$/).first().waitFor()
+  // FT-1: a synced goal of the live Match shows "Share goal"; its Sheet makes the 1080x1350 goal Graphic without a photo.
+  mock.livePack = true
+  const share = sc.getByRole('button', { name: 'Share goal Graphic for RTM Player 1 3′' })
+  await share.waitFor()
+  assert.equal(await sc.getByRole('button', { name: /^Share goal Graphic for/ }).count(), 3, 'a Share goal on each synced goal')
+  const shareFrom = mock.calls.length
+  await share.click()
+  await dialog(sc).getByRole('heading', { name: 'Goal Graphic', exact: true }).waitFor()
+  const dl = sc.waitForEvent('download', { timeout: 60000 })
+  await dialog(sc).getByRole('button', { name: /^Download this Graphic: Goal Graphic for RTM Player 1 3′/ }).click()
+  const png = readFileSync(await (await dl).path())
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1350])
+  assert.equal(mock.calls.slice(shareFrom).filter((c) => /photo|cut/.test(c.cmd)).length, 0, 'photos read for a Scorer goal Graphic')
+  await dialog(sc).getByRole('button', { name: 'Close the goal Graphic' }).click()
+  mock.livePack = false
   await button(sc, 'End the match').click()
   await dialog(sc).getByRole('heading', { name: /^Finish the match/ }).waitFor()
   await dialog(sc).getByRole('button', { name: 'Finish match', exact: true }).click()

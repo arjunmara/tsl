@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { combinedCaption, emptyReason, graphicFile, packConsole, packData, type Kind, type Pack as PackT } from '../../domain/graphics'
+import type { Console } from '../../domain/console'
+import { combinedCaption, emptyReason, graphicFile, matchOfConsole, packConsole, packData, type Kind, type Pack as PackT, type PlayerData } from '../../domain/graphics'
 import { matchMeta, matchSeason, seasonMatches, type Match } from '../../domain/matches'
 import { messages } from '../../domain/messages'
 import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
+import { Sheet } from '../../ui/Sheet'
 import { Problem } from '../auth/Screen'
 import { sideText, useMatches } from '../home/Fixtures'
 import { readHead } from '../home/Home'
@@ -190,9 +192,7 @@ export function ScorerPackPage() {
       if (!live) return
       if (c === 'none') return setFound('missing')
       if ('code' in c) return setFound(c.code)
-      const m = c.match
-      setFound({ seasonId: m.seasonId, tournamentId: m.tournamentId, match: { id: m.id, stage: m.stage as Match['stage'], round: m.round, label: m.label, ord: 0, homeTeamId: m.homeId, awayTeamId: m.awayId,
-        homeSrc: null, awaySrc: null, kickOff: m.kickOff, version: m.version, status: m.status, hg: c.score.home, ag: c.score.away, homePens: m.homePens, awayPens: m.awayPens } })
+      setFound({ seasonId: c.match.seasonId, tournamentId: c.match.tournamentId, match: matchOfConsole(c) })
     })
     return () => {
       live = false
@@ -254,5 +254,44 @@ export function PackList({ tournamentId, seasonId, qs = '' }: { tournamentId: st
         </li>
       ))}
     </ul>
+  )
+}
+
+/** One goal's Graphic on demand (FT-1): a Sheet from the Event log of a live or finished Match; only a tap reads and renders. */
+export function GoalSheet({ c, eventId, scorer, onClose }: { c: Console; eventId: string; scorer: boolean; onClose: () => void }) {
+  const [data, setData] = useState<PlayerData | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let live = true
+    void packData(c.match.tournamentId, c.match.seasonId, matchOfConsole(c), scorer, eventId).then((r) => {
+      if (!live) return
+      if ('code' in r) return setProblem(r.code === 'offline' ? messages.offline : r.code === 'unavailable' ? messages.pack_scorer_only : messages.graphic_failed)
+      // The goal was deleted (or this read doesn't have it yet): say so rather than load forever.
+      const goal = r.players.find((x) => x.eventId === eventId)
+      setProblem(goal ? null : messages.goal_gone)
+      setData(goal ?? null)
+    })
+    return () => {
+      live = false
+    }
+    // The goal is read once per open or retry; the console moving on underneath must not remake it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId, scorer, attempt])
+  return (
+    <Sheet open title="Goal Graphic" onClose={onClose}>
+      {({ close }) => (
+        <>
+          {data ? <PlayerCard data={data} onRetry={() => (setData(null), setAttempt((n) => n + 1))} />
+            : problem ? (
+              <>
+                <Problem text={problem} />
+                {problem !== messages.pack_scorer_only && <SecondaryButton label="Try making the Graphic again" onClick={() => (setProblem(null), setAttempt((n) => n + 1))} />}
+              </>
+            ) : <div aria-busy="true"><p className="ui-visually-hidden">Loading</p><div className="skeleton-card" /></div>}
+          <SecondaryButton label="Close the goal Graphic" onClick={close} />
+        </>
+      )}
+    </Sheet>
   )
 }

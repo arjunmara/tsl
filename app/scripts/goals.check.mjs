@@ -171,7 +171,7 @@ try {
   assert.ok(Math.abs(Date.parse(g1.at) - Date.now()) < 5000, 'at is the time of the tap')
   assert.equal(await op.getByRole('group', { name: 'Goal recorded' }).evaluate((e) => getComputedStyle(e).position), 'fixed')
   assert.notEqual(await op.evaluate(() => document.activeElement.closest('.undo-toast') !== null), true, 'the toast took focus')
-  assert.deepEqual(await rows(op), ['⚽ 26′ RTM Player 1 · RTM Edit goal'])
+  assert.deepEqual(await rows(op), ['⚽ 26′ RTM Player 1 · RTM Edit goal Share goal'])
 
   // Undo: no sheet, the goal and the score go, the delete carries the goal's version.
   await button(op, 'Undo').click()
@@ -189,7 +189,7 @@ try {
   await dialog(op).getByRole('button', { name: 'RTM Player 2' }).click()
   await sent('add_assist', 1)
   assert.equal(calls('add_assist')[0].expected_version, 1)
-  assert.deepEqual(await rows(op), ['⚽ 26′ RTM Player 1 · assist RTM Player 2 · RTM Edit goal'])
+  assert.deepEqual(await rows(op), ['⚽ 26′ RTM Player 1 · assist RTM Player 2 · RTM Edit goal Share goal'])
 
   // Own goal: counts for the Team of the button.
   await pickScorer(op, 'GOAL RE8', 'Own goal')
@@ -198,7 +198,7 @@ try {
   assert.equal(await live(op), 'Goal for RE8, own goal, 26 minutes. RTM 1, RE8 1.')
   assert.equal(calls('record_goal')[2].player_id, null)
   assert.equal(calls('record_goal')[2].own_goal, true)
-  assert.equal((await rows(op))[0], '⚽ 26′ Own goal · RE8 Edit goal')
+  assert.equal((await rows(op))[0], '⚽ 26′ Own goal · RE8 Edit goal Share goal')
   // A newer goal replaces the toast.
   await text(op, 'Goal · Own goal 26′ · RE8').waitFor()
   assert.equal(await op.locator('.undo-toast').count(), 1)
@@ -225,7 +225,7 @@ try {
   await sent('edit_event', 1)
   const ed = calls('edit_event')[0]
   assert.deepEqual([ed.expected_version, ed.player_id, ed.own_goal, ed.minute], [2, pid(1, 3), false, 27])
-  assert.ok((await rows(op)).some((r) => r === '⚽ 27′ RTM Player 3 · assist RTM Player 2 · RTM Edit goal'), (await rows(op)).join('|'))
+  assert.ok((await rows(op)).some((r) => r === '⚽ 27′ RTM Player 3 · assist RTM Player 2 · RTM Edit goal Share goal'), (await rows(op)).join('|'))
 
   // Delete goal: the sheet says the new score; cancel keeps the goal, confirm deletes it.
   await op.getByRole('button', { name: /^Edit goal at 26′ by Own goal$/ }).click()

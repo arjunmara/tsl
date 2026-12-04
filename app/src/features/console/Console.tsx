@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { serverNow } from '../../domain/clock'
 import { dropQueuedClock, dropQueuedGoal, forgetRefused, keepConsole, keptConsole, myQueued, noteVersion, send, useOutbox } from '../../domain/commands'
@@ -32,6 +32,9 @@ const appliedIds: string[] = []
 const waitedFlag = { on: false }
 const markWaited = () => void (waitedFlag.on = true)
 const held = (code: string | null) => code === 'not_scoring_device' || code === 'not_authorized'
+
+// Only a tap on "Share goal" needs the Templates, so they load then (OPT-1).
+const GoalSheet = lazy(() => import('../graphics/Pack').then((m) => ({ default: m.GoalSheet })))
 
 /**
  * /t/:tournamentId/score/:matchId (an Organiser) and /score/:matchId (a Scorer phone): the scoring console, full screen with no App bar or
@@ -73,6 +76,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   // The Overlay key for "Copy Overlay link", only when the Season is Paid (an Organiser's phone).
   const [copyKey, setCopyKey] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
+  const [shareGoal, setShareGoal] = useState<string | null>(null)
   const [ask, setAsk] = useState<{ title: string; before: string; after: string; action: string; destructive?: boolean; run: () => void } | null>(null)
   const [announce, setAnnounce] = useState('')
   // The whistle (Story 4.6): the clock stopped here at `at`; the Awards sheet and Finish match send end_match with that time.
@@ -589,7 +593,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
           {menu}
           <SaveStatusBar />
           </div>
-          <EventLog c={c} waiting={waiting} onEdit={live ? (e) => setEditing(e.id) : null} />
+          <EventLog c={c} waiting={waiting} onEdit={live ? (e) => setEditing(e.id) : null} onShare={(e) => setShareGoal(e.id)} />
+          {shareGoal && <Suspense fallback={null}><GoalSheet c={c} eventId={shareGoal} scorer={scorer} onClose={() => setShareGoal(null)} /></Suspense>}
           </div>
         </>
       )}
