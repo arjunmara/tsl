@@ -66,6 +66,12 @@ create schema realtime;
 create table realtime.sent (id bigserial primary key, payload jsonb, event text, topic text, private boolean);
 create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql as
   $$ insert into realtime.sent (payload, event, topic, private) values (payload, event, topic, private) $$;
+-- FT-6b: realtime.messages stand-in (Supabase's own table): private channels are authorised by its policies; clients start with select only.
+create table realtime.messages (id bigserial primary key, topic text, extension text not null default 'broadcast', payload jsonb);
+create function realtime.topic() returns text language sql stable as $$ select nullif(current_setting('realtime.topic', true), '') $$;
+alter table realtime.messages enable row level security;
+grant usage on schema realtime to anon, authenticated;
+grant select on realtime.messages to anon, authenticated;
 insert into auth.users (id, email) values ('f0f0f0f0-0000-4000-8000-000000000001', 'founder@example.test');
 drop table public.live;
 SQL
@@ -120,7 +126,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -4824,6 +4830,58 @@ q "update app.team set status = 'approved', results_void = false where id = '$PB
 q "update app.season set fixtures_published_at = null where id = '$S74'" >/dev/null
 [ "$(q "select jsonb_array_length('$(ppj "$k72")'::jsonb->'matches')||'|'||jsonb_array_length('$(ppj "$k72")'::jsonb->'events')")" = '0|0' ] || fail "0072: unpublished Fixtures shown"
 [ "$(spp $A 72020 false)|$(ppj "$k72")|$(ppk)|$(spp $A 72021 true)|$(ppk)" = "ok|null|$k72|ok|$k72" ] || fail "0072: turn off and on"
+
+# --- 0073 (FT-6b): live Matches on the public page. The page is on (k72). PM2 (PA v PB) goes live with a running clock; a Match of the page's Season only.
+pls() { q "select count(*) from realtime.sent where topic = 'public:$k72'"; }
+plp() { q "select payload::text from realtime.sent where topic = 'public:$k72' order by id desc limit 1"; }
+plj() { as anon "select coalesce(app.public_live('$1')::text, 'null')"; }
+q "update app.season set fixtures_published_at = now() where id = '$S74'" >/dev/null
+PM2=7a111111-0000-4000-8000-000000007402
+q "insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id) values ('$PM2', '$T15', '$S74', 'league', 'Round 2', 2, '$PA', '$PB')" >/dev/null
+# Off: nothing is sent while the page is off, and anon reads null.
+[ "$(spp $A 72030 false)" = ok ] || fail "0073: turn off"
+n0=$(pls)
+q "update app.match set status = 'live', clock = '{\"running\": true, \"anchor_at\": \"2026-12-04T10:00:00Z\", \"elapsed_ms\": 5000, \"period\": 1, \"limit_ms\": 1200000}' where id = '$PM2'" >/dev/null
+[ "$(pls)|$(plj $k72)" = "$n0|null" ] || fail "0073: sent or read while the page is off"
+# On: the state goes out at once (Match live, clock as the Overlay carries it); a wrong key reads null.
+[ "$(spp $A 72031 true)" = ok ] || fail "0073: turn on"
+[ "$(pls)" = $((n0 + 1)) ] || fail "0073: turning on did not send the state"
+[ "$(q "select (p->'matches'->0->>'id')||':'||(p->'matches'->0->'clock'->>'running')||':'||(p->'matches'->0->'clock'->>'period')||':'||(p->'matches'->0->>'hg')||':'||jsonb_array_length(p->'matches') from (select '$(plp)'::jsonb p) x")" = "$PM2:true:1:0:1" ] || fail "0073: first state: $(plp)"
+[ "$(plj $k72)|$(plj nokey)" = "$(plp)|null" ] || fail "0073: public_live differs from the broadcast"
+# A goal by a minor without consent: the score and events change, the broadcast shows "#10 PB", never the name.
+n1=$(pls)
+q "insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, player_id) values (gen_random_uuid(), '$T15', '$S74', '$PM2', 'goal', 1, 3, now(), '$PB', '$PP3')" >/dev/null
+[ "$(pls)" = $((n1 + 1)) ] || fail "0073: a goal sent nothing"
+[ "$(q "select (p->'matches'->0->>'ag')||':'||(p->'matches'->0->'events'->0->>'name') from (select '$(plp)'::jsonb p) x")" = '1:#10 PB' ] || fail "0073: goal state: $(plp)"
+[[ $(plp) != *'Minor Sunil'* && $(plp) != *2012* && $(plp) != *Guardian* ]] || fail "0073: a minor in the broadcast: $(plp)"
+# A consent given shows the name at once; taking it back scrubs it from the next broadcast.
+q "insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, player_id) values (gen_random_uuid(), '$T15', '$S74', '$PM2', 'goal', 1, 4, now(), '$PA', '$PP2')" >/dev/null
+[[ $(plp) != *'Minor Mira'* && $(plp) == *'#7 PA'* ]] || fail "0073: Mira before consent: $(plp)"
+[ "$(snp $A 72032 true "'Guardian Gita'" true)" = ok ] && [[ $(plp) == *'Minor Mira'* ]] || fail "0073: Mira after consent"
+[ "$(snp $A 72033 false null true)" = ok ] && [[ $(plp) != *'Minor Mira'* && $(plp) == *'#7 PA'* ]] || fail "0073: Mira after withdrawal: $(plp)"
+# A change that does not show sends nothing; the Match finishing sends the state without it.
+n2=$(pls); q "update app.match set kick_off = now() where id = '$PM2'" >/dev/null
+[ "$(pls)" = "$n2" ] || fail "0073: an unrelated change sent"
+q "update app.match set status = 'finished' where id = '$PM2'" >/dev/null
+[ "$(q "select jsonb_array_length('$(plp)'::jsonb->'matches')")" = 0 ] || fail "0073: a finished Match stayed live"
+# The channel is private: anon and authenticated may only receive 'public:%', and no client can insert into realtime.messages. Every public send is private.
+[ "$(q "select string_agg(cmd, ',' order by cmd) from pg_policies where schemaname = 'realtime' and tablename = 'messages' and policyname = 'public_page_receive'")" = SELECT ] || fail "0073: receive policy"
+[ "$(q "select count(*) from pg_policies where schemaname = 'realtime' and tablename = 'messages' and cmd in ('INSERT', 'ALL')")" = 0 ] || fail "0073: an insert policy on realtime.messages"
+[ "$(q "select qual like '%public:%' from pg_policies where tablename = 'messages' and policyname = 'public_page_receive'")" = t ] || fail "0073: the receive policy is not limited to public:"
+for r in anon authenticated; do
+  out=$(as $([ $r = anon ] && echo anon || echo $A) "insert into realtime.messages (topic, payload) values ('public:$k72', '{\"matches\": []}')" 2>&1 || true)
+  [[ $out == *"permission denied"* ]] || fail "0073: $r inserted into realtime.messages: $out"
+done
+[ "$(q "select count(*) from realtime.sent where topic = 'public:$k72' and not private")" = 0 ] || fail "0073: a public send was not private"
+# A failure in the refresh never rolls back the scoring write: a constraint that rejects the stored state is caught (a warning), the goal still commits.
+q "update app.match set status = 'live' where id = '$PM2'" >/dev/null
+q "alter table app.public_page_key add constraint boom check (live = '{}') not valid" >/dev/null
+ng=$(q "select count(*) from app.match_event where match_id = '$PM2'"); n3=$(pls)
+q "insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, player_id) values (gen_random_uuid(), '$T15', '$S74', '$PM2', 'goal', 1, 6, now(), '$PA', '$PP1')" >/dev/null
+[ "$(q "select count(*) from app.match_event where match_id = '$PM2'")|$(pls)" = "$((ng + 1))|$n3" ] || fail "0073: a failing refresh blocked the scoring write or sent"
+q "alter table app.public_page_key drop constraint boom" >/dev/null
+out=$(as anon "select app.public_live_state('$T15')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0073: anon can execute public_live_state: $out"
+[ "$(q "select count(*) from realtime.sent where payload::text like '%$k72%'")" = 0 ] || fail "0073: the key is in a payload"
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

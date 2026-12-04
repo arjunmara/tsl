@@ -59,3 +59,53 @@ export async function publicPageLink(tournamentId: string): Promise<{ key: strin
     return 'offline'
   }
 }
+
+/** The live Matches (0073): as the Overlay carries a clock, plus goals and cards with names already gated. */
+export type LiveMatch = {
+  id: string; home: string | null; away: string | null; status: string; hg: number; ag: number; home_pens: number | null; away_pens: number | null
+  clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number; interval?: boolean; limit_ms?: number | null; added?: boolean }
+  events: NonNullable<PublicPage['events']>[number][]
+}
+export type PublicLive = { matches: LiveMatch[] }
+
+/** The live state behind a key; null when the read failed or the page is off. */
+export async function readPublicLive(key: string): Promise<PublicLive | null> {
+  try {
+    const { data, error } = await supabase.schema('app').rpc('public_live', { p_key: key })
+    return !error && data && typeof data === 'object' && Array.isArray((data as PublicLive).matches) ? (data as PublicLive) : null
+  } catch {
+    return null
+  }
+}
+
+// The fallback poll while the channel is not joined: 30 s. A test may shorten it with ?poll=<ms> (at least 500), only in dev or on localhost.
+const local = import.meta.env.DEV || ['localhost', '127.0.0.1'].includes(location.hostname)
+export const POLL = Math.max(500, (local && Number(new URLSearchParams(location.search).get('poll'))) || 30_000)
+
+/** Passes on every broadcast of `public:<key>`; reads on joining, and every 30 s while the channel is not joined. Returns the stop function. */
+export function watchPublicLive(key: string, onState: (s: PublicLive) => void): () => void {
+  let live = true
+  let joined = false
+  let seq = 0
+  // A read that finishes after a newer read or broadcast started is stale and dropped.
+  const read = () => {
+    const n = ++seq
+    void readPublicLive(key).then((s) => live && n === seq && s && onState(s))
+  }
+  const channel = supabase.channel('public:' + key, { config: { private: true } })
+    .on('broadcast', { event: 'state' }, (m) => {
+      if (!live || !m.payload || !Array.isArray((m.payload as PublicLive).matches)) return
+      seq++
+      onState(m.payload as PublicLive)
+    })
+    .subscribe((status) => {
+      joined = status === 'SUBSCRIBED'
+      if (joined) read()
+    })
+  const poll = setInterval(() => !joined && read(), POLL)
+  return () => {
+    live = false
+    clearInterval(poll)
+    void supabase.removeChannel(channel)
+  }
+}

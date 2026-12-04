@@ -51,7 +51,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 
 /** mock.page: public_page's answer (null = off); mock.down: rest unreachable; mock.link and mock.set: the Organiser's row and its commands. */
 async function fresh({ signedIn = false } = {}) {
-  const mock = { page: PAGE, down: false, reads: 0, link: { key: null, enabled: false }, set: [] }
+  const mock = { page: PAGE, down: false, reads: 0, link: { key: null, enabled: false }, set: [], live: { matches: [] }, liveReads: 0, sockets: [], joined: [], noJoin: false }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 360, height: 740 } })
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
@@ -69,6 +69,10 @@ async function fresh({ signedIn = false } = {}) {
       assert.equal(JSON.parse(req.postData()).p_key, KEY)
       return json(route, mock.page)
     }
+    if (path === '/rest/v1/rpc/public_live') {
+      mock.liveReads++
+      return json(route, mock.live)
+    }
     if (path === '/rest/v1/rpc/public_page_link') return json(route, mock.link)
     if (path === '/rest/v1/rpc/set_public_page') {
       const a = JSON.parse(req.postData())
@@ -78,8 +82,31 @@ async function fresh({ signedIn = false } = {}) {
     }
     return req.method() === 'GET' ? json(route, []) : json(route, { ok: true, code: null, message: 'Done.' })
   })
+  // The Broadcast channel: joins are answered ok (or refused with mock.noJoin); push() sends a broadcast to every open socket.
+  await context.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
+    mock.sockets.push(ws)
+    ws.onMessage((raw) => {
+      const m = JSON.parse(String(raw))
+      const [join, ref, topic, event] = Array.isArray(m) ? m : [m.join_ref, m.ref, m.topic, m.event]
+      const reply = (payload) => ws.send(JSON.stringify(Array.isArray(m) ? [join, ref, topic, 'phx_reply', payload] : { join_ref: join, ref, topic, event: 'phx_reply', payload }))
+      if (event === 'phx_join') mock.joined.push(topic)
+      if (event === 'phx_join') reply(mock.noJoin ? { status: 'error', response: { reason: 'refused' } } : { status: 'ok', response: { postgres_changes: [] } })
+      else if (event === 'heartbeat') reply({ status: 'ok', response: {} })
+    })
+  })
+  mock.push = (payload) => {
+    for (const ws of mock.sockets) {
+      const topic = `realtime:public:${KEY}`
+      const body = { type: 'broadcast', event: 'state', payload }
+      ws.send(JSON.stringify([null, null, topic, 'broadcast', body]))
+      ws.send(JSON.stringify({ join_ref: null, ref: null, topic, event: 'broadcast', payload: body }))
+    }
+  }
   if (signedIn) await context.addInitScript((v) => localStorage.setItem('sb-fake-auth-token', v), JSON.stringify(session()))
   return { context, mock, page: await context.newPage() }
+}
+const until = async (page, fn, what, ms = 8000) => {
+  for (const t = Date.now(); !(await fn()); await page.waitForTimeout(50)) if (Date.now() - t > ms) assert.fail(`timed out: ${what}`)
 }
 const tab = (page, name) => page.getByRole('tab', { name, exact: true })
 
@@ -116,6 +143,61 @@ try {
     const html = await page.content()
     assert.ok(!/2012|date_of_birth|Minor Sunil|given_by/.test(html), 'personal data on the page')
     assert.equal(mock.reads, 1)
+    assert.deepEqual(mock.joined, [], 'subscribed with no live Match')
+    await context.close()
+  }
+  // --- Live (FT-6b): the channel is joined only while a Match is live; a broadcast changes the score and shows the goal; the live card opens to goals by minute;
+  // when the last live Match ends the page is read again for its result.
+  const liveMatch = { id: 'm5', ord: 5, stage: 'league', round: 'Round 4', label: null, home: PA, away: PB, home_src: null, away_src: null, kick_off: '2026-11-22T04:15:00Z', status: 'live', hg: 0, ag: 0, home_pens: null, away_pens: null, walkover: false }
+  const state = (hg, events = []) => ({ matches: [{ id: 'm5', home: PA, away: PB, status: 'live', hg, ag: 0, home_pens: null, away_pens: null,
+    clock: { running: true, anchor_at: new Date(Date.now() - 65_000).toISOString(), elapsed_ms: 0, period: 1, limit_ms: 1_200_000, added: false }, events }] })
+  const goal = { kind: 'goal', card: null, own_goal: false, minute: 1, team: PA, name: '#7 PA' }
+  {
+    const { context, mock, page } = await fresh()
+    mock.page = { ...PAGE, matches: [...PAGE.matches, liveMatch] }
+    mock.live = state(0)
+    await page.goto(`${base}/f/${KEY}`)
+    await page.getByText('Live now', { exact: true }).waitFor()
+    await until(page, () => mock.joined.includes(`realtime:public:${KEY}`), 'channel joined')
+    assert.deepEqual([...new Set(mock.joined)], [`realtime:public:${KEY}`], 'another channel joined')
+    const clock = page.locator('[data-live-clock]')
+    await until(page, async () => /^01:0[5-9]$/.test((await clock.textContent()) ?? ''), `running clock: ${await clock.textContent()}`)
+    mock.push(state(1, [goal]))
+    await page.getByLabel('score').first().waitFor()
+    await until(page, async () => (await page.getByLabel('score').first().textContent()) === '1–0', 'score from the broadcast')
+    await page.getByText('1′ Goal · #7 PA (PA)').waitFor()
+    await page.getByRole('button', { name: /Open the live match/ }).click()
+    await page.getByRole('button', { name: /Close the live match/ }).waitFor()
+    const reads = mock.reads
+    mock.page = { ...PAGE, matches: [...PAGE.matches, { ...liveMatch, status: 'finished', hg: 1, ag: 0 }] }
+    mock.push({ matches: [] })
+    await until(page, () => mock.reads > reads, 'page read again after the Match ended')
+    await page.getByText('Live now', { exact: true }).waitFor({ state: 'hidden' })
+    await context.close()
+  }
+  // --- Opened before kick-off: a Match still to play makes the page read itself again (every 60 s; here 2 s), and a Match gone live is picked up.
+  {
+    const { context, mock, page } = await fresh()
+    await page.goto(`${base}/f/${KEY}?poll=1000`)
+    await page.getByText('Coming up', { exact: true }).waitFor()
+    assert.deepEqual(mock.joined, [])
+    mock.page = { ...PAGE, matches: [...PAGE.matches, liveMatch] }
+    mock.live = state(0)
+    await page.getByText('Live now', { exact: true }).waitFor({ timeout: 10_000 })
+    await until(page, () => mock.joined.includes(`realtime:public:${KEY}`), 'channel joined after the Match went live')
+    await context.close()
+  }
+  // --- Live without the channel: polling every 30 s (here ?poll=1000) until it joins.
+  {
+    const { context, mock, page } = await fresh()
+    mock.page = { ...PAGE, matches: [...PAGE.matches, liveMatch] }
+    mock.live = state(0)
+    mock.noJoin = true
+    await page.goto(`${base}/f/${KEY}?poll=1000`)
+    await page.getByText('Live now', { exact: true }).waitFor()
+    mock.live = state(2, [goal])
+    await until(page, async () => (await page.getByLabel('score').first().textContent()) === '2–0', 'score from the poll', 8000)
+    assert.ok(mock.liveReads >= 2)
     await context.close()
   }
   // --- Offline: the server unreachable shows the last read kept on this phone; with nothing kept it says so; an off page says it is not public (and forgets the kept read).

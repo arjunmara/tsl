@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { useParams } from 'react-router'
 import { formatDate, inZone } from '../../domain/format'
-import { readPublicPage, type PublicPage } from '../../domain/publicPage'
+import { capMs, clockText, serverNow, syncClock } from '../../domain/clock'
+import { POLL, readPublicLive, readPublicPage, watchPublicLive, type LiveMatch, type PublicLive, type PublicPage } from '../../domain/publicPage'
 import { KitDot } from '../../ui/KitDot'
 import { SecondaryButton } from '../../ui/Button'
 import { Problem } from '../auth/Screen'
@@ -17,6 +18,9 @@ export function PublicPagePage() {
   const [state, setState] = useState<Awaited<ReturnType<typeof readPublicPage>> | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [tab, setTab] = useState<Tab>('matches')
+  const [live, setLive] = useState<PublicLive | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  const [shown, setShown] = useState(!document.hidden)
   const ids = useId()
   useEffect(() => {
     const again = () => setAttempt((n) => n + 1)
@@ -30,6 +34,41 @@ export function PublicPagePage() {
       live = false
     }
   }, [key, attempt])
+  // The live state: one read with the page, then the channel only while a Match is live and the page is shown. When the last live Match ends the page is read again for its result.
+  const cur = state && 'page' in state ? state.page : null
+  const online = !!state && 'page' in state && !state.kept
+  const liveNow = live ? live.matches.length : (cur?.matches ?? []).filter((m) => m.status === 'live').length
+  const isLive = liveNow > 0
+  useEffect(() => {
+    void syncClock()
+    const vis = () => setShown(!document.hidden)
+    document.addEventListener('visibilitychange', vis)
+    return () => document.removeEventListener('visibilitychange', vis)
+  }, [])
+  useEffect(() => {
+    if (!online) return
+    let on = true
+    void readPublicLive(key).then((l) => on && l && setLive(l))
+    return () => {
+      on = false
+    }
+  }, [key, online, attempt])
+  useEffect(() => {
+    if (!online || !shown || !isLive) return
+    return watchPublicLive(key, (l) => {
+      setLive((prev) => {
+        if (prev && prev.matches.length > l.matches.length) setAttempt((n) => n + 1)
+        return l
+      })
+    })
+  }, [key, online, shown, isLive])
+  // Opened before kick-off: while shown, with Matches still to play and none live, read the page again every 60 s (2 x the poll) so a Match going live is picked up.
+  const waiting = !!cur && (cur.matches ?? []).some((m) => m.status === 'scheduled')
+  useEffect(() => {
+    if (!online || !shown || isLive || !waiting) return
+    const id = setInterval(() => setAttempt((n) => n + 1), POLL * 2)
+    return () => clearInterval(id)
+  }, [online, shown, isLive, waiting])
   const keys = (e: KeyboardEvent) => {
     const i = TABS.findIndex(([k]) => k === tab)
     const next = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null
@@ -70,7 +109,7 @@ export function PublicPagePage() {
         ))}
       </div>
       <section role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-tab-${tab}`} tabIndex={0} className="home-panel">
-        {tab === 'matches' && <Matches page={page} teams={teams} />}
+        {tab === 'matches' && <Matches page={page} teams={teams} live={new Map((live?.matches ?? []).map((m) => [m.id, m]))} open={open} onOpen={setOpen} />}
         {tab === 'table' && <Table page={page} teams={teams} />}
         {tab === 'scorers' && <Scorers page={page} teams={teams} />}
         {tab === 'teams' && <Teams page={page} />}
@@ -83,11 +122,50 @@ const code = (teams: Map<string, Team>, id: string | null) => (id ? teams.get(id
 const side = (teams: Map<string, Team>, id: string | null, src: string | null) => (id ? teams.get(id)?.name ?? '?' : src ?? 'To be decided')
 const when = (iso: string | null) => (iso ? `${formatDate(inZone(iso).date)} · ${inZone(iso).time}` : 'Time to be set')
 
-function Matches({ page, teams }: { page: PublicPage; teams: Map<string, Team> }) {
+const eventLine = (e: NonNullable<PublicPage['events']>[number], teams: Map<string, Team>) =>
+  `${e.minute}′ ${e.kind === 'goal' ? `Goal${e.own_goal ? ' (own goal)' : ''}` : `${e.card === 'red' ? 'Red' : 'Yellow'} card`}${e.name ? ` · ${e.name}` : ''}${e.team ? ` (${code(teams, e.team)})` : ''}`
+
+/** The running time of a live Match, on the server's clock as the Overlay shows it; ticks every second while the clock runs. */
+function LiveClock({ clock }: { clock: LiveMatch['clock'] }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!clock.running) return
+    const id = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [clock.running])
+  const since = clock.running && clock.anchor_at ? Math.max(0, serverNow().getTime() - Date.parse(clock.anchor_at)) : 0
+  const ms = capMs((Number.isFinite(clock.elapsed_ms) ? clock.elapsed_ms : 0) + (Number.isFinite(since) ? since : 0), clock.limit_ms, clock.added)
+  return <span data-live-clock>{clock.interval ? 'Interval' : clockText(ms, clock.limit_ms, clock.added)}</span>
+}
+
+/** A live Match's card: big score, the clock and its latest goals and cards; it opens the Match view with all of them by minute. */
+function LiveCard({ m, live, teams, open, onOpen }: { m: Match; live: LiveMatch; teams: Map<string, Team>; open: boolean; onOpen: (id: string | null) => void }) {
+  const names = `${side(teams, m.home, m.home_src)} ${live.hg}–${live.ag} ${side(teams, m.away, m.away_src)}`
+  const list = open ? live.events : live.events.slice(-3)
+  return (
+    <li className="card">
+      <button type="button" className="match-card" aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} the live match: ${names}`} onClick={() => onOpen(open ? null : m.id)}>
+        <p className="meta">{m.label ? `${m.round} · ${m.label}` : m.round} · Live now · <LiveClock clock={live.clock} /></p>
+        <span className="match-sides">
+          <span className="match-side">{side(teams, m.home, m.home_src)}</span>
+          <span className="match-side" aria-label="score">{live.hg}–{live.ag}</span>
+          <span className="match-side">{side(teams, m.away, m.away_src)}</span>
+        </span>
+        {live.home_pens !== null && live.away_pens !== null && <span className="meta">Shootout {live.home_pens}–{live.away_pens}</span>}
+      </button>
+      {list.length > 0 && <ul className="meta" aria-label="Goals and cards">{list.map((e, i) => <li key={i}>{eventLine(e, teams)}</li>)}</ul>}
+      {open && list.length === 0 && <p className="meta">No goals or cards yet.</p>}
+    </li>
+  )
+}
+
+function Matches({ page, teams, live, open, onOpen }: { page: PublicPage; teams: Map<string, Team>; live: Map<string, LiveMatch>; open: string | null; onOpen: (id: string | null) => void }) {
   const all = page.matches ?? []
   if (!all.length) return <p className="body">The matches are not published yet.</p>
   const events = page.events ?? []
   const card = (m: Match) => {
+    const l = live.get(m.id)
+    if (m.status === 'live' && l) return <LiveCard key={m.id} m={m} live={l} teams={teams} open={open === m.id} onOpen={onOpen} />
     const played = m.status !== 'scheduled'
     const mine = events.filter((e) => e.match_id === m.id)
     return (
@@ -101,9 +179,7 @@ function Matches({ page, teams }: { page: PublicPage; teams: Map<string, Team> }
         {m.home_pens !== null && m.away_pens !== null && <p className="meta">Shootout {m.home_pens}–{m.away_pens}</p>}
         {m.void ? <p className="meta">Result void: {teams.get(m.void_team ?? '')?.name ?? 'A team'} withdrew</p> : m.walkover ? <p className="meta">Awarded 3–0 as a walkover</p> : mine.length > 0 && (
           <ul className="meta">
-            {mine.map((e, i) => (
-              <li key={i}>{e.minute}′ {e.kind === 'goal' ? `Goal${e.own_goal ? ' (own goal)' : ''}` : `${e.card === 'red' ? 'Red' : 'Yellow'} card`}{e.name && ` · ${e.name}`}{e.team && ` (${code(teams, e.team)})`}</li>
-            ))}
+            {mine.map((e, i) => <li key={i}>{eventLine(e, teams)}</li>)}
           </ul>
         )}
         <p className="meta">{when(m.kick_off)}</p>
