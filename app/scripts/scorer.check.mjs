@@ -178,6 +178,20 @@ try {
   await op.getByRole('dialog').getByRole('button', { name: 'Revoke Scorer link' }).click()
   await text(op, 'No Scorer link works yet.').waitFor()
 
+  // Nepali (FT-4): a phone that chose Nepali reads the form in Nepali, and the toggle brings English back.
+  mock.linked = sha(TOKEN)
+  const ne = await ctx({ organiser: false })
+  await ne.context.addInitScript(() => localStorage.setItem('tsl-lang', 'ne'))
+  await ne.page.goto(`${base}/score#${TOKEN}`)
+  await ne.page.getByLabel('यो फोनको नाम राख्नुहोस्').waitFor()
+  await button(ne.page, 'स्वीकृतिका लागि अनुरोध गर्नुहोस्').waitFor()
+  assert.equal(await ne.page.locator('html').getAttribute('lang'), 'ne')
+  await button(ne.page, 'Read in English').click()
+  await ne.page.getByLabel('Name this phone').waitFor()
+  assert.equal(await ne.page.locator('html').getAttribute('lang'), 'en')
+  assert.equal(await button(ne.page, 'नेपालीमा पढ्नुहोस्').getAttribute('lang'), 'ne')
+  await ne.context.close()
+
   // Deep link: an anonymous session on another route sees nothing, with no navigation.
   const deep = await browser.newContext({ serviceWorkers: 'block' })
   await deep.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())

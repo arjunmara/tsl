@@ -5,9 +5,11 @@ import { dropQueuedClock, dropQueuedRelease, dropQueuedGoal, forgetRefused, keep
 import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventMinute, eventText, minuteSaid, goalMinute, handOverScoring, playerNames, goalsOf, readStreamSponsors, type StreamSponsor, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, sceneLabels, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
 import { overlayLink } from '../../domain/overlay'
+import { t } from '../../lang'
 import { messageFor, messages } from '../../domain/messages'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { ConfirmSheet } from '../../ui/ConfirmSheet'
+import { LangToggle } from '../../ui/LangToggle'
 import { Problem } from '../auth/Screen'
 import { setConsoleMode } from '../save-status/mode'
 import { Unavailable, UUID } from '../setup/Setup'
@@ -25,7 +27,6 @@ import { Scoreboard } from './Scoreboard'
 import { StreamMenu } from './StreamMenu'
 import { UndoToast } from './UndoToast'
 
-const LEFT = 'The clock keeps running.'
 // A refusal for the lock or a revoked phone: the command stays in the outbox and goes to the hand-back (zero events lost); anything else is dropped.
 // The command ids of the queued changes shown on the console of this page, and whether one had to wait (module state: read from handlers).
 const appliedIds: string[] = []
@@ -134,8 +135,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     // A move of scoring: this phone's Match, clock, score and who holds it come from the server; a phone that has just become the holder also takes the line-ups.
     const gained = full && again.holder && !hadScoring
     if (gained) {
-      setDrafts(Object.fromEntries(again.teams.map((t) => [t.teamId, startDraft(t)])))
-      setConfirmed(again.teams.length === 2 && again.teams.every((t) => t.lineup))
+      setDrafts(Object.fromEntries(again.teams.map((tm) => [tm.teamId, startDraft(tm)])))
+      setConfirmed(again.teams.length === 2 && again.teams.every((tm) => tm.lineup))
     }
     const keep = new Set((await myQueued()).flatMap((e) => [e.commandId, String(e.args.event_id ?? '')]))
     again.events.forEach((e) => void noteVersion(e.id, e.version ?? 1))
@@ -180,14 +181,14 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       if ('code' in first) return setC(first.code)
       let r: ConsoleData = first
       if (!kept && !r.holder && r.match.status !== 'finished' && r.match.seasonStatus === 'started' && r.teams.length === 2) {
-        const t = await takeScoring(r.match.seasonId, matchId)
+        const tm = await takeScoring(r.match.seasonId, matchId)
         if (!live) return
-        if (t.ok) {
+        if (tm.ok) {
           const again = await readConsole(matchId)
           if (!live) return
           if (typeof again === 'object' && 'match' in again) r = again
-        } else if (t.code !== 'scoring_elsewhere') {
-          setProblem(t.code === 'offline' ? messages.take_offline : messageFor(t.code))
+        } else if (tm.code !== 'scoring_elsewhere') {
+          setProblem(tm.code === 'offline' ? t(messages.take_offline) : messageFor(tm.code))
         }
       }
       // The changes still waiting (this phone's, from this page or an earlier one) go on top of the read; the kept console already holds some.
@@ -198,9 +199,9 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       if (kept) waitedFlag.on = true
       version.current = r.match.version
       r.events.forEach((e) => void noteVersion(e.id, e.version ?? 1))
-      r.teams.forEach((t) => t.squad.forEach((p) => playerNames.set(p.playerId, p.name)))
-      setDrafts(Object.fromEntries(r.teams.map((t) => [t.teamId, startDraft(t)])))
-      setConfirmed(r.teams.length === 2 && r.teams.every((t) => t.lineup))
+      r.teams.forEach((tm) => tm.squad.forEach((p) => playerNames.set(p.playerId, p.name)))
+      setDrafts(Object.fromEntries(r.teams.map((tm) => [tm.teamId, startDraft(tm)])))
+      setConfirmed(r.teams.length === 2 && r.teams.every((tm) => tm.lineup))
       setC(r)
     })()
     return () => {
@@ -277,17 +278,18 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   // eslint-disable-next-line react-hooks/exhaustive-deps -- reread only reads refs, state setters and the Match id
   }, [polling, matchId])
 
-  const leave = () => navigate(scorer ? { pathname: '/score', hash } : `/t/${tournamentId}`, { state: { tab: 'matches', note: LEFT } })
+  const leave = () => navigate(scorer ? { pathname: '/score', hash } : `/t/${tournamentId}`, { state: { tab: 'matches', note: t('The clock keeps running.') } })
 
-  if (c === null) return <main className="console" aria-busy="true"><SaveStatusBar /><p className="body">Opening the match…</p></main>
+  if (c === null) return <main className="console" aria-busy="true"><SaveStatusBar /><p className="body">{t('Opening the match…')}</p></main>
   if (c === 'none') return <Unavailable />
   if (typeof c === 'string') {
     return (
       <main className="console" tabIndex={-1}>
         <SaveStatusBar />
-        <Problem text={c === 'offline' ? messages.console_unopened : messages.console_unknown} />
-        <SecondaryButton label="Try opening the match again" onClick={() => (setC(null), setAttempt((n) => n + 1))} />
-        <SecondaryButton label="Leave console" onClick={leave} />
+        {scorer && <LangToggle />}
+        <Problem text={t(c === 'offline' ? messages.console_unopened : messages.console_unknown)} />
+        <SecondaryButton label={t('Try opening the match again')} onClick={() => (setC(null), setAttempt((n) => n + 1))} />
+        <SecondaryButton label={t('Leave console')} onClick={leave} />
       </main>
     )
   }
@@ -296,7 +298,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   const [home, away] = ordered
   const ready = c.teams.length === 2 && drafts && home && away
   const readOnly = !c.holder || c.match.status !== 'scheduled'
-  const kits = Object.fromEntries(ordered.map((t) => [t.teamId, drafts?.[t.teamId]?.kit ?? t.registeredKit ?? '']))
+  const kits = Object.fromEntries(ordered.map((tm) => [tm.teamId, drafts?.[tm.teamId]?.kit ?? tm.registeredKit ?? '']))
   const running = c.match.seasonStatus === 'started' && c.match.status !== 'finished'
   const day = c.match.kickOff ? inZone(c.match.kickOff).date : today
   const onAir = c.onAir
@@ -307,25 +309,25 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   const live = c.holder && c.match.status === 'live' && running
   const level = !!home && !!away && c.match.stage === 'knockout' && view.score.home === view.score.away
   const buttons = periodButtons(c.clock, c.rules, level)
-  const teamOf = (id: string | null | undefined) => c.teams.find((t) => t.teamId === id)
-  const picksOf = (t: ConsoleTeam) => drafts?.[t.teamId]?.picks ?? {}
+  const teamOf = (id: string | null | undefined) => c.teams.find((tm) => tm.teamId === id)
+  const picksOf = (tm: ConsoleTeam) => drafts?.[tm.teamId]?.picks ?? {}
   // On the pitch now: the starters with each sub applied (the goal picker, the assist picker and Edit goal use it).
-  const squadOf = (t: ConsoleTeam | undefined) => (t && drafts ? pitchOf(t, picksOf(t), c.events).on : [])
+  const squadOf = (tm: ConsoleTeam | undefined) => (tm && drafts ? pitchOf(tm, picksOf(tm), c.events).on : [])
 
   async function confirm() {
     if (!ready || !drafts || busy || !home || !away) return
     setBusy(true)
     setProblem(null)
-    const side = (t: typeof home) => ({ team_id: t.teamId, kit_colour: drafts[t.teamId]!.kit,
-      starters: t.squad.filter((p) => drafts[t.teamId]!.picks[p.playerId] === 'start').map((p) => p.playerId),
-      bench: t.squad.filter((p) => drafts[t.teamId]!.picks[p.playerId] === 'bench').map((p) => p.playerId) })
+    const side = (tm: typeof home) => ({ team_id: tm.teamId, kit_colour: drafts[tm.teamId]!.kit,
+      starters: tm.squad.filter((p) => drafts[tm.teamId]!.picks[p.playerId] === 'start').map((p) => p.playerId),
+      bench: tm.squad.filter((p) => drafts[tm.teamId]!.picks[p.playerId] === 'bench').map((p) => p.playerId) })
     const cid = crypto.randomUUID()
     appliedIds.push(cid)
     const r = await send('confirm_lineups', { season_id: scope, match_id: matchId, home: side(home), away: side(away) }, { scope: matchId, commandId: cid })
     setBusy(false)
     if (r.ok || r.code === 'queued') {
       setConfirmed(true)
-      setNotice(r.ok ? '' : messages.lineups_queued)
+      setNotice(r.ok ? '' : t(messages.lineups_queued))
     } else {
       setProblem(r.code === 'lineup_invalid' && r.message ? r.message : messageFor(r.code))
     }
@@ -340,7 +342,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     if (!step) return
     // The toast shows once the command is accepted or queued.
     const pending = op === 'next' && step.clock.interval && !c.clock.interval
-      ? { resume: c.clock.running, text: `${periodName(c.clock.period, c.rules).replace(/^./, (x) => x.toUpperCase())} ended` } : null
+      ? { resume: c.clock.running, text: t('{period} ended', { period: periodName(c.clock.period, c.rules).replace(/^./, (x) => x.toUpperCase()) }) } : null
     setHalf(null)
     const expected = version.current++
     const cid = crypto.randomUUID()
@@ -358,7 +360,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     // Finish match (Organiser): on to the Post-match pack, whether it went through or is waiting for a signal.
     const toPack = () => end && !scorer && navigate(`/t/${tournamentId}/m/${matchId}/pack`)
     if (r.ok) return (setFin(null), toPack())
-    if (r.code === 'queued') return (setFin(null), setNotice(messages.clock_queued), markWaited(), toPack())
+    if (r.code === 'queued') return (setFin(null), setNotice(t(messages.clock_queued)), markWaited(), toPack())
     if (held(r.code)) return setProblem(messageFor(r.code))
     if (r.commandId) void forgetRefused(r.commandId)
     await dropQueuedClock(matchId)
@@ -374,7 +376,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   // again, keeping the ones (and the changes) still waiting in the outbox.
   async function settle(r: { ok: boolean; code: string | null; commandId?: string; message?: string | null }) {
     if (r.ok) return
-    if (r.code === 'queued') return (setNotice(messages.clock_queued), markWaited())
+    if (r.code === 'queued') return (setNotice(t(messages.clock_queued)), markWaited())
     if (r.code !== 'version_conflict') {
       if (r.commandId && !held(r.code)) {
         void forgetRefused(r.commandId)
@@ -403,7 +405,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   }
 
   // Records a goal for a Team at once (offline too): who is a Player id, 'own' or 'unknown'. The minute and time are those of the tap.
-  function goal(t: ConsoleTeam, who: string) {
+  function goal(tm: ConsoleTeam, who: string) {
     if (!c || typeof c === 'string' || !home || !away) return
     const at = serverNow()
     const id = crypto.randomUUID()
@@ -411,58 +413,59 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     const own = who === 'own'
     const player = own || who === 'unknown' ? null : who
     const e: MatchEvent = { id, kind: 'goal', period: c.clock.period, minute: goalMinute(c.clock, c.rules, at), enteredAt: at.toISOString(), home: null, away: null,
-      teamId: t.teamId, playerId: player, assistId: null, ownGoal: own, version: 1, clockMs: Math.floor(elapsedAt(c.clock, at)) }
+      teamId: tm.teamId, playerId: player, assistId: null, ownGoal: own, version: 1, clockMs: Math.floor(elapsedAt(c.clock, at)) }
     const events = [e, ...c.events]
     setProblem(null)
     setNotice('')
     setC({ ...c, events })
     setToast(id)
     setHalf(null)
-    setAnnounce(`Goal for ${t.code}, ${own ? 'own goal' : player ? scorerName(e, t) : 'unknown scorer'}, ${minuteSaid(e, c.rules)}. ${home.code} ${goalsOf(events, home.teamId)}, ${away.code} ${goalsOf(events, away.teamId)}.`)
+    setAnnounce(t('Goal for {code}, {who}, {minute}. {home} {homeGoals}, {away} {awayGoals}.', { code: tm.code, who: own ? t('own goal') : player ? scorerName(e, tm) : t('unknown scorer'),
+      minute: minuteSaid(e, c.rules), home: home.code, homeGoals: goalsOf(events, home.teamId), away: away.code, awayGoals: goalsOf(events, away.teamId) }))
     // The goal's version is 1 until its changes come back; each change replays from the outbox's base version for the goal.
     void noteVersion(id, 1)
-    void send('record_goal', { season_id: scope, match_id: matchId, team_id: t.teamId, player_id: player, own_goal: own, period: e.period,
+    void send('record_goal', { season_id: scope, match_id: matchId, team_id: tm.teamId, player_id: player, own_goal: own, period: e.period,
       minute: e.minute, at: e.enteredAt, clock_ms: e.clockMs }, { scope: matchId, commandId: id }).then(settle)
   }
 
   // Records a card, foul, sub, timeout or missed penalty at once (offline too); same outbox scope as goals and the clock.
-  function record(kind: EventKind, t: ConsoleTeam, player: string | null, on: string | null, card: 'yellow' | 'red' | null) {
+  function record(kind: EventKind, tm: ConsoleTeam, player: string | null, on: string | null, card: 'yellow' | 'red' | null) {
     if (!c || typeof c === 'string') return
     const at = serverNow()
     const id = crypto.randomUUID()
     appliedIds.push(id)
     const e: MatchEvent = { id, kind, period: c.clock.period, minute: goalMinute(c.clock, c.rules, at), enteredAt: at.toISOString(), home: null, away: null,
-      teamId: t.teamId, playerId: player, playerOnId: on, card, clockMs: Math.floor(elapsedAt(c.clock, at)), version: 1 }
+      teamId: tm.teamId, playerId: player, playerOnId: on, card, clockMs: Math.floor(elapsedAt(c.clock, at)), version: 1 }
     setProblem(null)
     setNotice('')
     setC({ ...c, events: [e, ...c.events] })
     setToast(id)
     setHalf(null)
     void noteVersion(id, 1)
-    void send('record_event', { season_id: scope, match_id: matchId, kind, team_id: t.teamId, player_id: player, player_on_id: on, card, period: e.period, minute: e.minute,
+    void send('record_event', { season_id: scope, match_id: matchId, kind, team_id: tm.teamId, player_id: player, player_on_id: on, card, period: e.period, minute: e.minute,
       clock_ms: e.clockMs, at: e.enteredAt }, { scope: matchId, commandId: id }).then(settle)
   }
   // The picker's steps for an event: card colour, then Player; Team; Player off, then Player coming on; Player.
   function stepOf(f: { ev: EventKind; card?: 'yellow' | 'red'; off?: string }): { title: string; groups?: PickGroup[]; extras?: { label: string; value: string; reason?: string }[]; pick: (who: string) => boolean } | null {
     if (!c || typeof c === 'string' || !home || !away) return null
     const pair = [home, away]
-    const everyone = (t: ConsoleTeam): PickGroup => {
-      const p = pitchOf(t, picksOf(t), c.events)
-      return { heading: t.name, players: [...p.on, ...p.bench.map((b) => ({ ...b, note: 'Bench' }))] }
+    const everyone = (tm: ConsoleTeam): PickGroup => {
+      const p = pitchOf(tm, picksOf(tm), c.events)
+      return { heading: tm.name, players: [...p.on, ...p.bench.map((b) => ({ ...b, note: t('Bench') }))] }
     }
-    const owner = (id: string) => c.teams.find((t) => t.squad.some((p) => p.playerId === id))
-    const teams = (verb: string, reason?: (t: ConsoleTeam) => string | null) => pair.map((t) => ({ label: `${verb} for ${t.name}`, value: t.teamId, reason: reason?.(t) ?? undefined }))
-    const byTeam = (id: string) => c.teams.find((t) => t.teamId === id)
-    if (f.ev === 'card' && !f.card) return { title: 'Which card?', extras: [{ label: 'Give yellow card', value: 'yellow' }, { label: 'Give red card', value: 'red' }], pick: (v) => (setPicker({ ev: 'card', card: v as 'yellow' | 'red' }), true) }
-    if (f.ev === 'card') return { title: `Who got the ${f.card} card?`, groups: pair.map(everyone), pick: (id) => (owner(id) && record('card', owner(id)!, id, null, f.card!), false) }
-    if (f.ev === 'foul') return { title: 'Which Team fouled?', extras: teams('Record foul'), pick: (id) => (byTeam(id) && record('foul', byTeam(id)!, null, null, null), false) }
-    if (f.ev === 'timeout') return { title: 'Which Team takes the timeout?', extras: teams('Record timeout', (t) => timeoutReason(c, t)), pick: (id) => (byTeam(id) && record('timeout', byTeam(id)!, null, null, null), false) }
-    if (f.ev === 'missed_penalty') return { title: 'Who missed the penalty?', groups: pair.map(everyone), pick: (id) => (owner(id) && record('missed_penalty', owner(id)!, id, null, null), false) }
-    if (!f.off) return { title: 'Who goes off?', groups: pair.map((t) => ({ heading: t.name, players: pitchOf(t, picksOf(t), c.events).on, reason: subsReason(c, t) ?? undefined })),
+    const owner = (id: string) => c.teams.find((tm) => tm.squad.some((p) => p.playerId === id))
+    const teams = (verb: string, reason?: (tm: ConsoleTeam) => string | null) => pair.map((tm) => ({ label: t('{verb} for {team}', { verb, team: tm.name }), value: tm.teamId, reason: reason?.(tm) ?? undefined }))
+    const byTeam = (id: string) => c.teams.find((tm) => tm.teamId === id)
+    if (f.ev === 'card' && !f.card) return { title: t('Which card?'), extras: [{ label: t('Give yellow card'), value: 'yellow' }, { label: t('Give red card'), value: 'red' }], pick: (v) => (setPicker({ ev: 'card', card: v as 'yellow' | 'red' }), true) }
+    if (f.ev === 'card') return { title: f.card === 'red' ? t('Who got the red card?') : t('Who got the yellow card?'), groups: pair.map(everyone), pick: (id) => (owner(id) && record('card', owner(id)!, id, null, f.card!), false) }
+    if (f.ev === 'foul') return { title: t('Which Team fouled?'), extras: teams(t('Record foul')), pick: (id) => (byTeam(id) && record('foul', byTeam(id)!, null, null, null), false) }
+    if (f.ev === 'timeout') return { title: t('Which Team takes the timeout?'), extras: teams(t('Record timeout'), (tm) => timeoutReason(c, tm)), pick: (id) => (byTeam(id) && record('timeout', byTeam(id)!, null, null, null), false) }
+    if (f.ev === 'missed_penalty') return { title: t('Who missed the penalty?'), groups: pair.map(everyone), pick: (id) => (owner(id) && record('missed_penalty', owner(id)!, id, null, null), false) }
+    if (!f.off) return { title: t('Who goes off?'), groups: pair.map((tm) => ({ heading: tm.name, players: pitchOf(tm, picksOf(tm), c.events).on, reason: subsReason(c, tm) ?? undefined })),
       pick: (id) => (setPicker({ ev: 'sub', off: id }), true) }
-    const t = owner(f.off)
-    const bench = t ? benchFor(c, t, picksOf(t)) : []
-    return { title: `Who comes on for ${t?.squad.find((p) => p.playerId === f.off)?.name}?`, groups: t ? [{ heading: t.name, players: bench, reason: bench.length ? undefined : `No one on the ${t.code} bench can come on.` }] : [], pick: (id) => (t && record('sub', t, f.off!, id, null), false) }
+    const tm = owner(f.off)
+    const bench = tm ? benchFor(c, tm, picksOf(tm)) : []
+    return { title: t('Who comes on for {name}?', { name: tm?.squad.find((p) => p.playerId === f.off)?.name ?? '' }), groups: tm ? [{ heading: tm.name, players: bench, reason: bench.length ? undefined : t('No one on the {code} bench can come on.', { code: tm.code }) }] : [], pick: (id) => (tm && record('sub', tm, f.off!, id, null), false) }
   }
   // A change to a goal: applied here at once, then sent in the goal's own chain (a held conflict stops only that goal's later changes).
   function change(id: string, name: string, args: Record<string, unknown>, apply: (events: MatchEvent[]) => MatchEvent[]) {
@@ -487,7 +490,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   }
   const patch = (id: string, p: Partial<MatchEvent>) => (events: MatchEvent[]) => events.map((x) => (x.id === id ? { ...x, ...p } : x))
   const toastEvent = c.events.find((x) => x.id === toast)
-  const toastText = toastEvent && (toastEvent.kind === 'goal' ? `Goal · ${scorerName(toastEvent, teamOf(toastEvent.teamId))} ${eventMinute(toastEvent, c.rules)} · ${teamOf(toastEvent.teamId)?.code ?? ''}`
+  const toastText = toastEvent && (toastEvent.kind === 'goal' ? t('Goal · {who} {minute} · {code}', { who: scorerName(toastEvent, teamOf(toastEvent.teamId)), minute: eventMinute(toastEvent, c.rules), code: teamOf(toastEvent.teamId)?.code ?? '' })
     : `${eventText(toastEvent, teamOf(toastEvent.teamId))} ${eventMinute(toastEvent, c.rules)}`)
   const flow = picker && 'ev' in picker ? stepOf(picker) : null
   const pickTeam = picker && 'team' in picker ? teamOf(picker.team) : undefined
@@ -502,7 +505,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     setNotice('')
     const r = await run()
     setBusy(false)
-    if (!r.ok) setProblem(r.code === 'offline' ? messages.move_offline : messageFor(r.code))
+    if (!r.ok) setProblem(r.code === 'offline' ? t(messages.move_offline) : messageFor(r.code))
     if (r.ok || r.code === 'version_conflict' || r.code === 'device_not_approved') version.current = (await reread(true, typeof c === 'object' && !!c && c.holder)) ?? version.current
   }
   const handOver = (deviceId: string) => void moveScoring(() => handOverScoring(scope, matchId, deviceId, version.current))
@@ -548,39 +551,40 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   // Pre-match step: a scheduled Match whose line-ups are not confirmed yet shows only the stream action and the line-ups.
   const pre = !!ready && c.match.status === 'scheduled' && !confirmed
   const canStream = c.match.seasonStatus === 'started' && c.teams.length === 2 && c.match.status !== 'finished'
-  const lineupsReady = c.teams.length === 2 && c.teams.every((t) => !!t.lineup)
+  const lineupsReady = c.teams.length === 2 && c.teams.every((tm) => !!tm.lineup)
   // A Line-ups pick without both line-ups falls back to the automatic scene in the database (0066), so it reads Auto here too.
-  const sceneText = !scene || scene === 'auto' || (scene === 'lineups' && !lineupsReady) ? 'Auto' : `${sceneLabels[scene]} (manual)`
-  const airText = <><span className="console-air-dot" aria-hidden="true">●</span>{`On the stream · ${sceneText}`}</>
+  const sceneText = !scene || scene === 'auto' || (scene === 'lineups' && !lineupsReady) ? t('Auto') : t('{scene} (manual)', { scene: t(sceneLabels[scene]) })
+  const airText = <><span className="console-air-dot" aria-hidden="true">●</span>{t('On the stream · {scene}', { scene: sceneText })}</>
   const menu = streamOk && !fin && c.match.status !== 'finished'
     ? <StreamMenu scene={scene} onPick={(s) => void pickScene(s)} sponsors={sponsors} onShowAd={(x) => void showAd(x)} open={menuOpen} setOpen={setMenuOpen} copyKey={copyKey} lineupsReady={lineupsReady} /> : null
-  const title = ready ? `${c.match.round ? `${c.match.round} · ` : ''}${home.code} v ${away.code}` : 'Match'
+  const title = ready ? `${c.match.round ? `${c.match.round} · ` : ''}${home.code} v ${away.code}` : t('Match')
   // Why the controls are read-only, in words (Following covers a Match held elsewhere).
   const unheld = c.match.status !== 'finished' && c.match.seasonStatus === 'started' && c.teams.length === 2 && !c.holder && !c.held
-  const reason = c.match.status === 'finished' ? 'This Match is finished.' : c.match.seasonStatus !== 'started' ? messages.console_not_started
-    : c.teams.length < 2 ? 'This Match has no Teams yet.' : unheld ? 'Nobody is scoring this Match.' : null
+  const reason = c.match.status === 'finished' ? t('This Match is finished.') : c.match.seasonStatus !== 'started' ? t(messages.console_not_started)
+    : c.teams.length < 2 ? t('This Match has no Teams yet.') : unheld ? t('Nobody is scoring this Match.') : null
   // Secondary, so Confirm line-ups (Pre-match) or Start clock stays the one Primary.
-  const streamAction = (scorer ? c.holder : true) && canStream && !onAir && !airQueued && <SecondaryButton label="Show on stream" onClick={busy ? undefined : () => void show()} />
+  const streamAction = (scorer ? c.holder : true) && canStream && !onAir && !airQueued && <SecondaryButton label={t('Show on stream')} onClick={busy ? undefined : () => void show()} />
 
   return (
     <main className="console" tabIndex={-1}>
       <header className="console-strip">
-        <SecondaryButton label="Leave console" onClick={leave} />
+        <SecondaryButton label={t('Leave console')} onClick={leave} />
         <h1 className="title console-title">{title}</h1>
         <p className="meta console-date">{formatDate(day)}</p>
         {onAir && (menu
-          ? <button type="button" className="console-air body-strong" aria-expanded={menuOpen} aria-label={`On the stream · ${sceneText}. ${menuOpen ? 'Close' : 'Open'} stream menu`} onClick={() => setMenuOpen(!menuOpen)}>{airText}</button>
+          ? <button type="button" className="console-air body-strong" aria-expanded={menuOpen} aria-label={menuOpen ? t('On the stream · {scene}. Close stream menu', { scene: sceneText }) : t('On the stream · {scene}. Open stream menu', { scene: sceneText })} onClick={() => setMenuOpen(!menuOpen)}>{airText}</button>
           : <p className="console-air body-strong">{airText}</p>)}
       </header>
-      {scorer && c.match.status === 'finished' && <PrimaryButton label="Open the post-match pack" onClick={() => navigate({ pathname: `/score/${matchId}/pack`, hash })} />}
+      {scorer && <LangToggle />}
+      {scorer && c.match.status === 'finished' && <PrimaryButton label={t('Open the post-match pack')} onClick={() => navigate({ pathname: `/score/${matchId}/pack`, hash })} />}
       {!c.holder && c.held && <Following st={st} scorer={scorer} canAsk={running} busy={busy} onAsk={askToTake}
-        onTake={() => setAsk({ title: `Take over scoring from ${st?.holderLabel ?? "an organiser's phone"}?`, before: `Scoring on ${st?.holderLabel ?? "an organiser's phone"}`, after: 'Scoring on this phone', action: 'Take over scoring', run: takeOver })} />}
+        onTake={() => setAsk({ title: t('Take over scoring from {who}?', { who: st?.holderLabel ?? t("an organiser's phone") }), before: t('Scoring on {who}', { who: st?.holderLabel ?? t("an organiser's phone") }), after: t('Scoring on this phone'), action: t('Take over scoring'), run: takeOver })} />}
       {!(ready && home && away) && <SaveStatusBar />}
       <Problem text={problem} />
       <p className="meta" role="status" aria-live="polite">{notice}</p>
-      {airQueued && !onAir && <p className="meta" role="status">Goes on the stream when the signal returns.</p>}
+      {airQueued && !onAir && <p className="meta" role="status">{t('Goes on the stream when the signal returns.')}</p>}
       {reason && <p className="body" role="status">{reason}</p>}
-      {unheld && <PrimaryButton label="Score this match" onClick={busy ? undefined : () => void moveScoring(() => takeScoring(scope, matchId))} />}
+      {unheld && <PrimaryButton label={t('Score this match')} onClick={busy ? undefined : () => void moveScoring(() => takeScoring(scope, matchId))} />}
       {pre && streamAction}
       {pre && menu}
       {pre && <SaveStatusBar />}
@@ -591,14 +595,14 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
           {streamAction}
           <Scoreboard c={view} home={home} away={away} kits={kits} canCorrect={c.holder && running} onCorrect={(ms) => void clockStep('set', ms)}
             onHandOver={c.holder && running ? () => setHandOpen(true) : undefined} />
-          {c.holder && running && fin && <PrimaryButton label="Finish match" onClick={() => setFin({ ...fin, step: 'sheet' })} />}
+          {c.holder && running && fin && <PrimaryButton label={t('Finish match')} onClick={() => setFin({ ...fin, step: 'sheet' })} />}
           {c.holder && running && !fin && (
             <div className="clock-controls">
               {c.clock.interval || timedOut ? null : c.clock.running
-                ? <button type="button" className="ui-button ui-primary clock-pause" onClick={() => void clockStep('pause')}><span className="clock-pause-icon" aria-hidden="true" />Pause clock</button>
+                ? <button type="button" className="ui-button ui-primary clock-pause" onClick={() => void clockStep('pause')}><span className="clock-pause-icon" aria-hidden="true" />{t('Pause clock')}</button>
                 : c.clock.period === 0 && !confirmed
                   ? null
-                  : <PrimaryButton label={c.clock.period === 0 ? 'Start clock' : 'Resume clock'} onClick={() => void clockStep('start')} />}
+                  : <PrimaryButton label={c.clock.period === 0 ? t('Start clock') : t('Resume clock')} onClick={() => void clockStep('start')} />}
               <div className="period-row">{buttons.map((b, i) => b.op === 'end'
                 // One confirmation: "End the match" opens the Finish sheet, whose "Finish match" ends it (UX-6).
                 ? timedOut && i === 0
@@ -607,14 +611,14 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
                 : timedOut && i === 0
                   ? <PrimaryButton key={b.label} label={b.label} onClick={() => void clockStep('next')} />
                   : <SecondaryButton key={b.label} label={b.label} onClick={() => void clockStep('next')} />)}
-                {timedOut && c.rules.clockFormat === 'running' && !c.clock.added && <SecondaryButton label="Add time" onClick={() => void clockStep('add')} />}</div>
+                {timedOut && c.rules.clockFormat === 'running' && !c.clock.added && <SecondaryButton label={t('Add time')} onClick={() => void clockStep('add')} />}</div>
             </div>
           )}
-          {live && !fin && !c.clock.interval && <GoalButtons home={home} away={away} kits={kits} onGoal={(t) => setPicker({ team: t.teamId })} />}
-          {toastEvent && live && <UndoToast key={toastEvent.id} label={toastEvent.kind === 'goal' ? 'Goal recorded' : 'Event recorded'} text={toastText ?? ''}
+          {live && !fin && !c.clock.interval && <GoalButtons home={home} away={away} kits={kits} onGoal={(tm) => setPicker({ team: tm.teamId })} />}
+          {toastEvent && live && <UndoToast key={toastEvent.id} label={toastEvent.kind === 'goal' ? t('Goal recorded') : t('Event recorded')} text={toastText ?? ''}
             onUndo={() => void takeAway(toastEvent.id)}
             onAddAssist={toastEvent.kind !== 'goal' || toastEvent.ownGoal ? null : () => (setToast(null), setPicker({ assist: toastEvent.id }))} onExpire={() => setToast(null)} />}
-          {half && live && !fin && <UndoToast key="half" label="Half-time started" text={half.text} onAddAssist={null} onExpire={() => setHalf(null)}
+          {half && live && !fin && <UndoToast key="half" label={t('Half-time started')} text={half.text} onAddAssist={null} onExpire={() => setHalf(null)}
             onUndo={() => (setHalf(null), void clockStep('undo', half.resume ? 1 : 0))} />}
           {live && !fin && <EventButtons rules={c.rules} onPick={(ev) => setPicker({ ev })} />}
           {menu}
@@ -627,8 +631,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       )}
       {ready && drafts && c.match.status === 'scheduled' && confirmed && (
         <div className="prematch card">
-          <p className="body-strong" role="status">Line-ups confirmed · {home.code} {Object.keys(drafts[home.teamId]?.picks ?? {}).length} · {away.code} {Object.keys(drafts[away.teamId]?.picks ?? {}).length}</p>
-          {!readOnly && <SecondaryButton label="Change line-ups" onClick={() => setConfirmed(false)} />}
+          <p className="body-strong" role="status">{t('Line-ups confirmed · {home} {homeN} · {away} {awayN}', { home: home.code, homeN: Object.keys(drafts[home.teamId]?.picks ?? {}).length, away: away.code, awayN: Object.keys(drafts[away.teamId]?.picks ?? {}).length })}</p>
+          {!readOnly && <SecondaryButton label={t('Change line-ups')} onClick={() => setConfirmed(false)} />}
         </div>
       )}
       {ready && drafts && c.match.status === 'scheduled' && !confirmed && (
@@ -637,22 +641,22 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       )}
       <p className="ui-visually-hidden" role="status" aria-live="polite">{announce}</p>
       {flow && <Picker title={flow.title} groups={flow.groups} extras={flow.extras} onPick={flow.pick} onClose={() => setPicker(null)} />}
-      <Picker title={flow ? null : pickTeam ? `Who scored for ${pickTeam.name}?` : assistTeam ? `Who assisted for ${assistTeam.name}?` : null}
+      <Picker title={flow ? null : pickTeam ? t('Who scored for {team}?', { team: pickTeam.name }) : assistTeam ? t('Who assisted for {team}?', { team: assistTeam.name }) : null}
         players={pickTeam ? squadOf(pickTeam) : squadOf(assistTeam).filter((p) => p.playerId !== assistEvent?.playerId)}
-        extras={pickTeam ? [{ label: 'Own goal', value: 'own' }, { label: 'Unknown scorer', value: 'unknown' }] : undefined}
+        extras={pickTeam ? [{ label: t('Own goal'), value: 'own' }, { label: t('Unknown scorer'), value: 'unknown' }] : undefined}
         onPick={(who) => (pickTeam ? goal(pickTeam, who) : assistEvent && change(assistEvent.id, 'add_assist', { assist_id: who }, patch(assistEvent.id, { assistId: who })))}
         onClose={() => {
           // The toast is gone by now: focus goes back to the Goal button of the Team that scored.
-          if (assistTeam) document.querySelector<HTMLElement>(`button[aria-label="GOAL ${assistTeam.code}"]`)?.focus()
+          if (assistTeam) document.querySelector<HTMLElement>(`button[aria-label="${t('GOAL {code}', { code: assistTeam.code })}"]`)?.focus()
           setPicker(null)
         }} />
       {fin && home && away && (
         <>
           <AwardsSheet fin={fin} setFin={setFin} home={home} away={away} shootout={level} score={`${view.score.home}–${view.score.away}`} onFinish={finish}
             onBack={() => { const was = beforeWhistle.current; setFin(null); if (was) setC((x) => (x && typeof x === 'object' ? { ...x, clock: was } : x)) }}
-            nameOf={(id) => (id ? c.teams.flatMap((t) => t.squad).find((p) => p.playerId === id)?.name ?? 'None' : 'None')} />
-          <Picker title={fin.step === 'mom' ? 'Who is the Man of the Match?' : fin.step === 'fair' ? 'Who is the Fair Player?' : null} groups={awardGroups(ordered, picksOf)}
-            extras={[{ label: 'Skip', value: 'skip' }]} chosen={(fin.step === 'mom' ? fin.mom : fin.fair) ?? 'skip'}
+            nameOf={(id) => (id ? c.teams.flatMap((tm) => tm.squad).find((p) => p.playerId === id)?.name ?? t('None') : t('None'))} />
+          <Picker title={fin.step === 'mom' ? t('Who is the Man of the Match?') : fin.step === 'fair' ? t('Who is the Fair Player?') : null} groups={awardGroups(ordered, picksOf)}
+            extras={[{ label: t('Skip'), value: 'skip' }]} chosen={(fin.step === 'mom' ? fin.mom : fin.fair) ?? 'skip'}
             onPick={(who) => (setFin((f) => (f ? { ...f, [f.step === 'mom' ? 'mom' : 'fair']: who === 'skip' ? null : who } : f)), false)}
             onClose={() => setFin((f) => (f && (f.step === 'mom' || f.step === 'fair') ? { ...f, step: 'sheet' } : f))} />
         </>
@@ -661,7 +665,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
         setProblem={setProblem} ask={setAsk} change={change} takeAway={(id) => void takeAway(id)} />
       <HandOverSheet open={handOpen} devices={st?.mine ? st.devices : []} blocked={entries.length > 0} onPick={handOver} onClose={() => setHandOpen(false)} />
       <ConfirmSheet open={!!ask} title={ask?.title ?? ''} before={ask?.before ?? ''} after={ask?.after ?? ''} actionLabel={ask?.action ?? ''} destructive={ask?.destructive}
-        note="This is logged." onClose={() => setAsk(null)} onConfirm={() => ask?.run()} />
+        note={t('This is logged.')} onClose={() => setAsk(null)} onConfirm={() => ask?.run()} />
     </main>
   )
 }

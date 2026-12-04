@@ -1,3 +1,4 @@
+import { t } from '../lang'
 import { runCommand, type CommandResult } from './commands'
 import { capMs, reachedLimit, serverNow } from './clock'
 import { inZone } from './format'
@@ -173,8 +174,11 @@ export async function scoredMatches(seasonId: string): Promise<ScoredMatch[] | {
 
 /** Why the line-up can't be confirmed yet, in words (the server says the same); null when it can. */
 export function lineupReason(starters: number, bench: number, rules: Console['rules']): string | null {
-  if (starters !== rules.starters) return `Line-up needs ${rules.starters} ${rules.starters === 1 ? 'starter' : 'starters'}. You've picked ${starters}.`
-  if (bench > rules.maxBench) return `Bench can hold up to ${rules.maxBench}. You've picked ${bench}.`
+  if (starters !== rules.starters) {
+    return rules.starters === 1 ? t("Line-up needs 1 starter. You've picked {picked}.", { picked: starters })
+      : t("Line-up needs {n} starters. You've picked {picked}.", { n: rules.starters, picked: starters })
+  }
+  if (bench > rules.maxBench) return t("Bench can hold up to {n}. You've picked {picked}.", { n: rules.maxBench, picked: bench })
   return null
 }
 
@@ -203,8 +207,9 @@ export function eventMinute(e: MatchEvent, rules: Console['rules']): string {
 export const minuteSaid = (e: MatchEvent, rules: Console['rules']): string => {
   const m = eventMinute(e, rules).replace('′', '')
   // "45 plus 2 minutes", "45 plus 1 minute", "1 minute": the noun follows the last number said.
-  const last = m.split('+').pop()
-  return `${m.replace('+', ' plus ')} minute${last === '1' ? '' : 's'}`
+  const [a = '', b] = m.split('+')
+  if (b === undefined) return a === '1' ? t('1 minute') : t('{m} minutes', { m })
+  return b === '1' ? t('{a} plus 1 minute', { a }) : t('{a} plus {b} minutes', { a, b })
 }
 
 /** "12:40"; past an hour the minutes keep counting ("105:00"). */
@@ -221,8 +226,8 @@ export function parseClock(text: string): number | null {
 
 /** "1st half" and "2nd half" for two periods, quarters for four, else "period 3"; then "extra time", "extra time 2". */
 export function periodName(n: number, rules: Pick<Console['rules'], 'periods'>): string {
-  if (n > rules.periods) return n === rules.periods + 1 ? 'extra time' : `extra time ${n - rules.periods}`
-  return rules.periods === 2 ? ['1st half', '2nd half'][n - 1]! : rules.periods === 4 ? `${['1st', '2nd', '3rd', '4th'][n - 1]} quarter` : `period ${n}`
+  if (n > rules.periods) return n === rules.periods + 1 ? t('extra time') : t('extra time {n}', { n: n - rules.periods })
+  return rules.periods === 2 ? [t('1st half'), t('2nd half')][n - 1]! : rules.periods === 4 ? [t('1st quarter'), t('2nd quarter'), t('3rd quarter'), t('4th quarter')][n - 1]! : t('period {n}', { n })
 }
 
 export type ClockOp = 'start' | 'pause' | 'next' | 'set' | 'end' | 'undo' | 'add'
@@ -232,11 +237,11 @@ export const clockCommand: Record<ClockOp, string> = { start: 'start_clock', pau
 export function periodButtons(c: ClockState, rules: Console['rules'], level = false): { label: string; op: 'next' | 'end' }[] {
   const last = rules.periods + rules.extraTimePeriods
   if (c.period === 0) return []
-  if (c.interval) return [{ label: `Start ${periodName(c.period + 1, rules)}`, op: 'next' }]
+  if (c.interval) return [{ label: t('Start {period}', { period: periodName(c.period + 1, rules) }), op: 'next' }]
   // A level knockout goes to extra time; a decided one can only end (UX-6).
-  if (c.period === rules.periods && rules.extraTimePeriods > 0) return level ? [{ label: 'Start extra time', op: 'next' }] : [{ label: 'End the match', op: 'end' }]
-  if (c.period >= last) return [{ label: 'End the match', op: 'end' }]
-  return [{ label: c.period === 1 && rules.periods === 2 ? 'Start half-time' : 'Start interval', op: 'next' }]
+  if (c.period === rules.periods && rules.extraTimePeriods > 0) return level ? [{ label: t('Start extra time'), op: 'next' }] : [{ label: t('End the match'), op: 'end' }]
+  if (c.period >= last) return [{ label: t('End the match'), op: 'end' }]
+  return [{ label: c.period === 1 && rules.periods === 2 ? t('Start half-time') : t('Start interval'), op: 'next' }]
 }
 
 /** What a clock command does to the clock and the Match status on this phone, mirroring the server; null when the server would refuse it. */
@@ -310,9 +315,9 @@ export function applyQueued(c: Console, queued: { name: string; args: Record<str
 /** A divider in words: "2nd half started · 2 – 3". Null for events the log doesn't show. */
 export function dividerText(e: MatchEvent, rules: Console['rules']): string | null {
   const score = ` · ${e.home ?? 0} – ${e.away ?? 0}`
-  if (e.kind === 'period_start') return `${periodName(e.period, rules).replace(/^./, (x) => x.toUpperCase())} started${score}`
-  if (e.kind === 'period_end') return `${e.period === 1 && rules.periods === 2 ? 'Half-time' : 'Interval'} started${score}`
-  if (e.kind === 'match_end') return `Match ended${score}`
+  if (e.kind === 'period_start') return `${t('{period} started', { period: periodName(e.period, rules).replace(/^./, (x) => x.toUpperCase()) })}${score}`
+  if (e.kind === 'period_end') return `${e.period === 1 && rules.periods === 2 ? t('Half-time started') : t('Interval started')}${score}`
+  if (e.kind === 'match_end') return `${t('Match ended')}${score}`
   return null
 }
 
@@ -335,7 +340,7 @@ export function goalMinute(c: ClockState, rules: Console['rules'], at: Date): nu
 
 /** Who scored, in words: the Player's name, "Own goal" or "Unknown scorer". */
 export const scorerName = (e: MatchEvent, team: ConsoleTeam | undefined): string =>
-  e.ownGoal ? 'Own goal' : e.playerId ? team?.squad.find((p) => p.playerId === e.playerId)?.name ?? 'Unknown scorer' : 'Unknown scorer'
+  e.ownGoal ? t('Own goal') : e.playerId ? team?.squad.find((p) => p.playerId === e.playerId)?.name ?? t('Unknown scorer') : t('Unknown scorer')
 
 /** A Team's starters from the line-up picks (before any substitution). */
 export const starters = (t: ConsoleTeam, picks: Record<string, 'start' | 'bench'>): SquadPlayer[] => t.squad.filter((p) => picks[p.playerId] === 'start')
@@ -366,27 +371,31 @@ export const foulsIn = (c: Console, teamId: string): number =>
   c.events.filter((e) => e.kind === 'foul' && e.teamId === teamId && (e.period === foulPeriod(c) || (c.clock.period > c.rules.periods && e.period > c.rules.periods))).length
 
 /** Why a Team can't take a timeout now, in words; null when it can (the server says the same). Null too when the Format has none. */
-export function timeoutReason(c: Console, t: ConsoleTeam): string | null {
+export function timeoutReason(c: Console, t_: ConsoleTeam): string | null {
   const per = c.rules.timeoutsPerPeriod
   if (!per) return null
-  if (c.clock.period > c.rules.periods) return 'No timeouts in extra time.'
-  const used = c.events.filter((e) => e.kind === 'timeout' && e.teamId === t.teamId && e.period === c.clock.period).length
-  return used >= per ? `${t.code} has used ${per === 1 ? 'its timeout' : `all ${per} timeouts`} this ${c.rules.periods === 2 ? 'half' : 'period'}.` : null
+  if (c.clock.period > c.rules.periods) return t('No timeouts in extra time.')
+  const used = c.events.filter((e) => e.kind === 'timeout' && e.teamId === t_.teamId && e.period === c.clock.period).length
+  if (used < per) return null
+  const code = t_.code
+  const half = c.rules.periods === 2
+  return per === 1 ? (half ? t('{code} has used its timeout this half.', { code }) : t('{code} has used its timeout this period.', { code }))
+    : half ? t('{code} has used all {n} timeouts this half.', { code, n: per }) : t('{code} has used all {n} timeouts this period.', { code, n: per })
 }
 
 /** Why a Team can't make another substitution, in words; null when it can. */
-export function subsReason(c: Console, t: ConsoleTeam): string | null {
+export function subsReason(c: Console, t_: ConsoleTeam): string | null {
   const max = c.rules.limitedSubs ? c.rules.maxSubs : null
-  return max != null && c.events.filter((e) => e.kind === 'sub' && e.teamId === t.teamId).length >= max ? `${t.code} has used all ${max} substitutions.` : null
+  return max != null && c.events.filter((e) => e.kind === 'sub' && e.teamId === t_.teamId).length >= max ? t('{code} has used all {max} substitutions.', { code: t_.code, max }) : null
 }
 
 /** Why a change to a sub is refused (it would leave a later sub without its Player on the pitch), as the server says it; null when fine. op 'delete' or 'edit' (player: the new Player going off). */
-export function subChangeReason(t: ConsoleTeam, picks: Record<string, 'start' | 'bench'>, events: MatchEvent[], id: string, op: 'edit' | 'delete', player: string | null): string | null {
-  const on = new Set(starters(t, picks).map((p) => p.playerId))
+export function subChangeReason(tm: ConsoleTeam, picks: Record<string, 'start' | 'bench'>, events: MatchEvent[], id: string, op: 'edit' | 'delete', player: string | null): string | null {
+  const on = new Set(starters(tm, picks).map((p) => p.playerId))
   for (const e of chronological(events)) {
-    if (e.kind !== 'sub' || e.teamId !== t.teamId || (e.id === id && op === 'delete')) continue
+    if (e.kind !== 'sub' || e.teamId !== tm.teamId || (e.id === id && op === 'delete')) continue
     const off = e.id === id ? player : e.playerId
-    if (!off || !on.has(off) || !e.playerOnId || on.has(e.playerOnId)) return 'That change would leave a later substitution without its Player on the pitch.'
+    if (!off || !on.has(off) || !e.playerOnId || on.has(e.playerOnId)) return t('That change would leave a later substitution without its Player on the pitch.')
     on.delete(off)
     on.add(e.playerOnId)
   }
@@ -426,12 +435,12 @@ export function powerPlays(c: Console, elapsed: number): { teamId: string; leftM
 
 /** One event of the log in words: "Yellow card · Ramesh Chudara", "Sub · A off, B on". Goals and dividers read elsewhere. */
 export function eventText(e: MatchEvent, team: ConsoleTeam | undefined): string {
-  const name = (id: string | null | undefined) => team?.squad.find((p) => p.playerId === id)?.name ?? 'Unknown player'
-  if (e.kind === 'card') return `${e.card === 'red' ? 'Red' : 'Yellow'} card · ${name(e.playerId)}`
-  if (e.kind === 'foul') return `Foul · ${team?.code}`
-  if (e.kind === 'sub') return `Sub · ${name(e.playerId)} off, ${name(e.playerOnId)} on`
-  if (e.kind === 'timeout') return `Timeout · ${team?.code}`
-  return `Missed penalty · ${name(e.playerId)}`
+  const name = (id: string | null | undefined) => team?.squad.find((p) => p.playerId === id)?.name ?? t('Unknown player')
+  if (e.kind === 'card') return e.card === 'red' ? t('Red card · {name}', { name: name(e.playerId) }) : t('Yellow card · {name}', { name: name(e.playerId) })
+  if (e.kind === 'foul') return t('Foul · {code}', { code: team?.code ?? 'undefined' })
+  if (e.kind === 'sub') return t('Sub · {off} off, {on} on', { off: name(e.playerId), on: name(e.playerOnId) })
+  if (e.kind === 'timeout') return t('Timeout · {code}', { code: team?.code ?? 'undefined' })
+  return t('Missed penalty · {name}', { name: name(e.playerId) })
 }
 
 /** The scene control's value: 'auto' or the manual scene in force; null when this caller may not read it or there is no signal. */

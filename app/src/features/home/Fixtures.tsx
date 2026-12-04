@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { t } from '../../lang'
 import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { forgetRefused, queuedFor, runCommand, send, useOutbox } from '../../domain/commands'
 import { suggestFixtures } from '../../domain/fixtures'
@@ -54,7 +55,7 @@ export const resultText = (m: Match) => m.hg == null || m.ag == null ? '' : `${m
 
 /** "Kick-off not set", or the BS and AD day with the time. */
 export function kickOffText(kickOff: string | null) {
-  if (!kickOff) return 'Kick-off not set'
+  if (!kickOff) return t('Kick-off not set')
   const z = inZone(kickOff)
   return `${formatDate(z.date)} · ${z.time}`
 }

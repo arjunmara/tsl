@@ -1,4 +1,5 @@
 import { useId, useState, type ChangeEvent, type HTMLAttributes } from 'react'
+import { t } from '../lang'
 import './components.css'
 
 export type FieldProps = {
@@ -48,20 +49,20 @@ export function Field({
   }
 
   // Passwords are taken as typed; other fields ignore surrounding spaces.
-  const t = type === 'password' ? text : text.trim()
+  const val = type === 'password' ? text : text.trim()
   // An empty optional field is always valid, so it can be cleared.
-  const problem = t === '' ? (required ? requiredMessage ?? `${label} is required.` : null) : validate?.(t) ?? null
+  const problem = val === '' ? (required ? requiredMessage ?? t('{label} is required.', { label }) : null) : validate?.(val) ?? null
   const error = touched || showErrors ? problem : null
-  const note = t ? (hint ? hint(t) : null) : emptyHint ?? null
+  const note = val ? (hint ? hint(val) : null) : emptyHint ?? null
 
   function blur() {
     setFocused(false)
     setTouched(edited)
-    if (t !== (type === 'password' ? saved : saved.trim()) && !problem) {
+    if (val !== (type === 'password' ? saved : saved.trim()) && !problem) {
       // The person's edit wins over a parent value that arrived while they typed.
       setProp(value)
-      setSaved(t)
-      onSave(t)
+      setSaved(val)
+      onSave(val)
     }
   }
 

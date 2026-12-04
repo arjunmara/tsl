@@ -1,3 +1,4 @@
+import { t } from '../lang'
 import { noteVersion } from '../outbox'
 import { serverNow } from './clock'
 import { runCommand, type CommandResult, type OutboxEntry } from './commands'
@@ -20,7 +21,7 @@ export const DOCUMENT_TYPES = [
   ['emis', 'EMIS number'], ['birth_certificate', 'Birth certificate'], ['citizenship', 'Citizenship'], ['passport', 'Passport'],
 ] as const
 export type DocumentType = (typeof DOCUMENT_TYPES)[number][0]
-export const documentLabel = (t: string | null) => DOCUMENT_TYPES.find(([k]) => k === t)?.[1] ?? ''
+export const documentLabel = (type: string | null) => t(DOCUMENT_TYPES.find(([k]) => k === type)?.[1] ?? '')
 /** The private bucket for document scans: the Team manager may add a scan but never read one (Story 2.4). */
 export const scanBucket = 'eligibility-scans'
 /**
@@ -393,7 +394,7 @@ export async function squadLimit(seasonId: string): Promise<{ limit: number | nu
 
 /** An earlier Player of the Tournament with the same name, as the lookup gives them: no photo, birth date, guardian or contact data. */
 export type Candidate = { id: string; name: string; teamCode: string; seasonNumber: number }
-export const candidateLine = (c: Candidate) => `Same person as ${c.name} (${c.teamCode}, Season ${c.seasonNumber})?`
+export const candidateLine = (c: Candidate) => t('Same person as {name} ({code}, Season {n})?', { name: c.name, code: c.teamCode, n: c.seasonNumber })
 
 /** Earlier Players of this Tournament with exactly this name who played for another Team (at most 5). Offline or refused: none. */
 export async function sameCandidates(teamId: string, name: string): Promise<Candidate[]> {

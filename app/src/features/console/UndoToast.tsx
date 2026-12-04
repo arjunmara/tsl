@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { t } from '../../lang'
 
 /**
  * The toast after a goal or another event (Story 4.4, 4.5): no backdrop, takes no focus, goes after 8 seconds unless the mouse is over it, a finger is on it or the
@@ -30,8 +31,8 @@ export function UndoToast({ label, text, onUndo, onAddAssist, onExpire }: { labe
   }, [])
   useEffect(() => {
     if (held) return
-    const t = setTimeout(() => expire.current(), 8000)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => expire.current(), 8000)
+    return () => clearTimeout(timer)
   }, [held])
   return (
     <div ref={box} className="undo-toast on-ink" role="group" aria-label={label} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
@@ -39,8 +40,8 @@ export function UndoToast({ label, text, onUndo, onAddAssist, onExpire }: { labe
       onPointerDown={(e) => e.pointerType !== 'mouse' && setTouch(true)} onPointerUp={() => setTouch(false)} onPointerCancel={() => setTouch(false)}>
       <p className="body-strong">{text}</p>
       <div className="undo-toast-actions">
-        {onAddAssist && <button type="button" className="ui-button ui-secondary" onClick={onAddAssist}>Add assist</button>}
-        <button type="button" className="ui-button ui-primary" onClick={onUndo}>Undo</button>
+        {onAddAssist && <button type="button" className="ui-button ui-secondary" onClick={onAddAssist}>{t('Add assist')}</button>}
+        <button type="button" className="ui-button ui-primary" onClick={onUndo}>{t('Undo')}</button>
       </div>
     </div>
   )

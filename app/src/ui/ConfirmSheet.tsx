@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { t } from '../lang'
 import { Sheet } from './Sheet'
 import './components.css'
 
@@ -24,7 +25,7 @@ export function ConfirmSheet({ open, title, before, after, actionLabel, note, de
         <>
           <p id={changeId} className="body-strong ui-sheet-change">
             {before} <span aria-hidden="true">→</span>
-            <span className="ui-visually-hidden"> to</span> {after}
+            <span className="ui-visually-hidden"> {t('to')}</span> {after}
           </p>
           {note && <p className="body">{note}</p>}
           <div className="ui-sheet-actions">
@@ -38,7 +39,7 @@ export function ConfirmSheet({ open, title, before, after, actionLabel, note, de
               {actionLabel}
             </button>
             <button type="button" className="ui-button ui-secondary" data-autofocus={destructive || undefined} onClick={close}>
-              Cancel
+              {t('Cancel')}
             </button>
           </div>
         </>

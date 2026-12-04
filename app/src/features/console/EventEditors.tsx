@@ -1,5 +1,6 @@
 import type { Console, ConsoleTeam, MatchEvent } from '../../domain/console'
 import { eventMinute, eventText, goalsOf, scorerName, subChangeReason } from '../../domain/console'
+import { t } from '../../lang'
 import { EditEvent, EditGoal } from './EventLog'
 
 export type Ask = { title: string; before: string; after: string; action: string; destructive?: boolean; run: () => void }
@@ -22,45 +23,50 @@ export function EventEditors({ c, home, away, editing, onClose, onAssist, picksO
       {editOther && (
         <EditEvent key={editOther.id} event={editOther} team={teamOf(editOther.teamId)} players={teamOf(editOther.teamId)?.squad ?? []} onClose={onClose}
           onSave={(who, minute) => {
-            const t = teamOf(editOther.teamId)
+            const tm = teamOf(editOther.teamId)
             const player = who ?? editOther.playerId ?? null
             if (player === (editOther.playerId ?? null) && minute === editOther.minute) return
-            const blocked = t && editOther.kind === 'sub' && subChangeReason(t, picksOf(t), c.events, editOther.id, 'edit', player)
+            const blocked = tm && editOther.kind === 'sub' && subChangeReason(tm, picksOf(tm), c.events, editOther.id, 'edit', player)
             if (blocked) return setProblem(blocked)
-            const old = eventText(editOther, t)
-            const now = eventText({ ...editOther, playerId: player }, t)
-            ask({ title: `Change "${old}" at ${eventMinute(editOther, c.rules)} to "${now}" at ${minute}′?`, before: `${old} ${eventMinute(editOther, c.rules)}`, after: `${now} ${minute}′`, action: 'Save event',
+            const old = eventText(editOther, tm)
+            const now = eventText({ ...editOther, playerId: player }, tm)
+            ask({ title: t('Change "{old}" at {from} to "{now}" at {minute}′?', { old, from: eventMinute(editOther, c.rules), now, minute }), before: `${old} ${eventMinute(editOther, c.rules)}`, after: `${now} ${minute}′`, action: t('Save event'),
               run: () => change(editOther.id, 'edit_event', { player_id: player, own_goal: false, minute }, patch(editOther.id, { playerId: player, minute })) })
           }}
           onDelete={() => {
-            const t = teamOf(editOther.teamId)
-            const blocked = t && editOther.kind === 'sub' && subChangeReason(t, picksOf(t), c.events, editOther.id, 'delete', null)
+            const tm = teamOf(editOther.teamId)
+            const blocked = tm && editOther.kind === 'sub' && subChangeReason(tm, picksOf(tm), c.events, editOther.id, 'delete', null)
             if (blocked) return setProblem(blocked)
-            const text = eventText(editOther, t)
-            ask({ title: `Delete "${text}" at ${eventMinute(editOther, c.rules)}?`, before: `${text} ${eventMinute(editOther, c.rules)}`, after: 'Deleted', action: 'Delete event', destructive: true, run: () => takeAway(editOther.id) })
+            const text = eventText(editOther, tm)
+            ask({ title: t('Delete "{text}" at {minute}?', { text, minute: eventMinute(editOther, c.rules) }), before: `${text} ${eventMinute(editOther, c.rules)}`, after: t('Deleted'), action: t('Delete event'), destructive: true, run: () => takeAway(editOther.id) })
           }} />
       )}
       {editEvent && (
         <EditGoal key={editEvent.id} event={editEvent} team={teamOf(editEvent.teamId)} players={teamOf(editEvent.teamId)?.squad ?? []}
           onClose={onClose} onAssist={() => onAssist(editEvent.id)}
           onSave={(who, minute) => {
-            const t = teamOf(editEvent.teamId)
+            const tm = teamOf(editEvent.teamId)
             const was = editEvent.ownGoal ? 'own' : editEvent.playerId ?? 'unknown'
-            const name = who === 'own' ? 'Own goal' : who === 'unknown' ? 'Unknown scorer' : t?.squad.find((p) => p.playerId === who)?.name ?? 'Unknown scorer'
-            const old = scorerName(editEvent, t)
+            const name = who === 'own' ? t('Own goal') : who === 'unknown' ? t('Unknown scorer') : tm?.squad.find((p) => p.playerId === who)?.name ?? t('Unknown scorer')
+            const old = scorerName(editEvent, tm)
             const body = { player_id: who === 'own' || who === 'unknown' ? null : who, own_goal: who === 'own', minute }
             const next = patch(editEvent.id, { playerId: body.player_id, ownGoal: body.own_goal, minute, assistId: body.own_goal || body.player_id === editEvent.assistId ? null : editEvent.assistId })
             if (who === was && minute === editEvent.minute) return
             const player = who !== was
-            ask({ title: player ? `Change the ${eventMinute(editEvent, c.rules)} goal from ${old} to ${name}${minute !== editEvent.minute ? ` at ${minute}′` : ''}?` : `Change the ${eventMinute(editEvent, c.rules)} goal to ${minute}′?`,
-              before: player ? `${old} ${eventMinute(editEvent, c.rules)}` : `${eventMinute(editEvent, c.rules)}`, after: player ? `${name} ${minute}′` : `${minute}′`, action: 'Save goal', run: () => change(editEvent.id, 'edit_event', body, next) })
+            const m = eventMinute(editEvent, c.rules)
+            ask({ title: player ? (minute !== editEvent.minute ? t('Change the {m} goal from {old} to {name} at {minute}′?', { m, old, name, minute }) : t('Change the {m} goal from {old} to {name}?', { m, old, name }))
+                : t('Change the {m} goal to {minute}′?', { m, minute }),
+              before: player ? `${old} ${m}` : m, after: player ? `${name} ${minute}′` : `${minute}′`, action: t('Save goal'), run: () => change(editEvent.id, 'edit_event', body, next) })
           }}
           onDelete={() => {
-            const t = teamOf(editEvent.teamId)
+            const tm = teamOf(editEvent.teamId)
             const rest = c.events.filter((x) => x.id !== editEvent.id)
-            const who = scorerName(editEvent, t)
-            ask({ title: `Delete the ${eventMinute(editEvent, c.rules)} goal${editEvent.ownGoal || !editEvent.playerId ? ` (${who.toLowerCase()})` : ` by ${who}`}? The score becomes ${goalsOf(rest, home.teamId)}–${goalsOf(rest, away.teamId)}.`,
-              before: `${eventMinute(editEvent, c.rules)} goal`, after: 'Deleted', action: 'Delete goal', destructive: true, run: () => takeAway(editEvent.id) })
+            const who = scorerName(editEvent, tm)
+            const m = eventMinute(editEvent, c.rules)
+            const score = `${goalsOf(rest, home.teamId)}–${goalsOf(rest, away.teamId)}`
+            ask({ title: editEvent.ownGoal || !editEvent.playerId ? t('Delete the {m} goal ({who})? The score becomes {score}.', { m, who: who.toLowerCase(), score })
+                : t('Delete the {m} goal by {who}? The score becomes {score}.', { m, who, score }),
+              before: t('{m} goal', { m }), after: t('Deleted'), action: t('Delete goal'), destructive: true, run: () => takeAway(editEvent.id) })
           }} />
       )}
     </>

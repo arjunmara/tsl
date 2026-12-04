@@ -430,7 +430,7 @@ try {
     await text(page, 'Dinesh Shrees · #8 · no document · no photo consent').waitFor()
     await text(page, 'Ram Thapa · Coach').waitFor()
     assert.equal(await page.locator('input, textarea, select').count(), 0, 'inputs on a closed form')
-    assert.deepEqual(await page.locator('button').allInnerTexts(), ["Show Bisho Basnet's history", "Show Dinesh Shrees's history"], 'only history buttons on a closed form')
+    assert.deepEqual(await page.locator('button:not(.lang-toggle)').allInnerTexts(), ["Show Bisho Basnet's history", "Show Dinesh Shrees's history"], 'only history buttons on a closed form')
     assert.equal(await page.getByText(/2012|Baisakh 1[89], 2069/).count(), 0, 'date of birth shown on a closed form')
     await context.close()
   }

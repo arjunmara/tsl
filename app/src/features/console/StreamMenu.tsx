@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { t } from '../../lang'
 import { sceneLabels, scenes, type Scene, type StreamSponsor } from '../../domain/console'
 import { logoUrl } from '../../domain/tournaments'
 import { SecondaryButton } from '../../ui/Button'
@@ -15,25 +16,25 @@ export function StreamMenu({ scene, onPick, sponsors, onShowAd, open, setOpen, c
   return (
     <div className="stream-menu">
       <button type="button" className="ui-button ui-secondary" aria-expanded={open} aria-controls="stream-scene" onClick={() => (setNotice(''), setOpen(!open))}>
-        {open ? 'Close stream menu' : 'Open stream menu'}
+        {open ? t('Close stream menu') : t('Open stream menu')}
       </button>
-      {open && copyKey && <SecondaryButton label="Copy Overlay link" onClick={() => void copyOverlayLink(copyKey).then(setNotice)} />}
+      {open && copyKey && <SecondaryButton label={t('Copy Overlay link')} onClick={() => void copyOverlayLink(copyKey).then(setNotice)} />}
       {open && notice && <p className="meta" role="status">{notice}</p>}
       {open && (
-        <div id="stream-scene" role="group" aria-label="Scene" className="scene-group">
+        <div id="stream-scene" role="group" aria-label={t('Scene')} className="scene-group">
           {scenes.map((s) => (
-            <button key={s} type="button" className="ui-button ui-secondary picker-tile scene-tile" aria-pressed={scene === s} disabled={s === 'lineups' && !lineupsReady} aria-describedby={s === 'lineups' && !lineupsReady ? 'lineups-reason' : undefined} onClick={() => onPick(s)}>{sceneLabels[s]}</button>
+            <button key={s} type="button" className="ui-button ui-secondary picker-tile scene-tile" aria-pressed={scene === s} disabled={s === 'lineups' && !lineupsReady} aria-describedby={s === 'lineups' && !lineupsReady ? 'lineups-reason' : undefined} onClick={() => onPick(s)}>{t(sceneLabels[s])}</button>
           ))}
         </div>
       )}
-      {open && !lineupsReady && <p id="lineups-reason" className="meta">Confirm both line-ups first.</p>}
+      {open && !lineupsReady && <p id="lineups-reason" className="meta">{t('Confirm both line-ups first.')}</p>}
       {open && sponsors.length > 0 && (
-        <ul id="stream-sponsors" aria-label="Sponsors" className="sponsor-ads">
+        <ul id="stream-sponsors" aria-label={t('Sponsors')} className="sponsor-ads">
           {sponsors.map((x) => (
             <li key={x.id} className="sponsor-ad">
               <img src={logoUrl(x.logo_path)} alt="" className="sponsor-ad-logo" />
               <span className="sponsor-ad-caption">{x.caption}</span>
-              <button type="button" className="ui-button ui-secondary" onClick={() => onShowAd(x)}>{`Show ad for ${x.caption}`}</button>
+              <button type="button" className="ui-button ui-secondary" onClick={() => onShowAd(x)}>{t('Show ad for {caption}', { caption: x.caption })}</button>
             </li>
           ))}
         </ul>

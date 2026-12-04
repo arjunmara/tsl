@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useOutbox } from '../../domain/commands'
 import { messageFor } from '../../domain/messages'
+import { t } from '../../lang'
 import { SaveStatus, type SaveState } from '../../ui/SaveStatus'
 import { useOnline } from '../app/online'
 import { HandBack } from './HandBack'
@@ -48,7 +49,7 @@ export function SaveStatusBar({ carry = false }: { carry?: boolean } = {}) {
   return (
     <header className={state ? 'save-bar' : 'save-bar save-bar-empty'}>
       <SaveStatus state={state} count={pending} items={items} mode={mode}
-        reviewLabel={stopped.length > 1 ? 'Review refused changes' : 'Review this change'} onReview={() => setReview(true)} />
+        reviewLabel={stopped.length > 1 ? t('Review refused changes') : t('Review this change')} onReview={() => setReview(true)} />
       <HandBack open={review} entries={stopped} onClose={() => setReview(false)} />
     </header>
   )

@@ -158,8 +158,8 @@ try {
     assert.equal(await page.locator('.ui-kit-dot').count(), 1)
     assert.deepEqual(await stored(page), ['tsl-register-auth'], 'session not under the link route key')
     assert.equal(await page.locator('a, [role="tab"], nav').count(), 0, 'a link, tab or navigation on the sealed page')
-    // Only the Squad's own buttons (Story 2.3); none leads anywhere else.
-    const squad = ['Add this Player', 'Add this Staff member', 'Send this Team for review']
+    // Only the Squad's own buttons (Story 2.3) and the language toggle (FT-4); none leads anywhere else.
+    const squad = ['नेपालीमा पढ्नुहोस्', 'Add this Player', 'Add this Staff member', 'Send this Team for review']
     for (const b of await page.getByRole('button').allTextContents()) assert.ok(squad.includes(b), `button on the open form: ${b}`)
     const banner = await page.locator('.deadline-banner').evaluate((el) => getComputedStyle(el).borderTopWidth)
     assert.equal(banner, '2px')
@@ -285,7 +285,7 @@ try {
     await text(page, 'To change anything now, ask the organiser.').waitFor()
     await text(page, 'Friends Sporting Wing').waitFor()
     await text(page, 'Team code FSW').waitFor()
-    assert.equal(await page.locator('input, textarea, select, button').count(), 0, 'inputs or buttons on a closed form')
+    assert.equal(await page.locator('input, textarea, select, button:not(.lang-toggle)').count(), 0, 'inputs or buttons on a closed form')
     assert.equal(await page.locator('.save-bar').count(), 0, 'Save status on a closed form')
     await context.close()
   }
@@ -326,6 +326,23 @@ try {
     await until(page, async () => calls(mock, 'edit_team').length === 1, 'queued change not sent')
     assert.equal(calls(mock, 'edit_team')[0].sub, ANON)
     assert.equal(mock.team.name, 'Queued By Manager')
+    await context.close()
+  }
+
+  // --- Nepali (FT-4): a phone that chose Nepali reads the form in Nepali without sideways scroll; the toggle brings English back.
+  {
+    const { context, page } = await fresh()
+    await context.addInitScript(() => localStorage.setItem('tsl-lang', 'ne'))
+    await open(page)
+    await text(page, `${formatDay(OPEN_DAY)} सम्म खुला छ।`).waitFor()
+    await text(page, 'Gulmi Cup · सिजन 1').waitFor()
+    await page.getByLabel('टिमको नाम', { exact: true }).waitFor()
+    await button(page, 'यो खेलाडी थप्नुहोस्').waitFor()
+    assert.equal(await page.locator('html').getAttribute('lang'), 'ne')
+    await noScroll(page)
+    await button(page, 'Read in English').first().click()
+    await page.getByLabel('Team name', { exact: true }).waitFor()
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en')
     await context.close()
   }
 

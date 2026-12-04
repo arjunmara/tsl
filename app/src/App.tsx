@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, type ComponentType, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
+import { useLang } from './lang'
 import { reportError } from './domain/report'
 import { AuthCallback } from './features/auth/AuthCallback'
 import { CheckEmail } from './features/auth/CheckEmail'
@@ -134,6 +135,8 @@ function Crash(): ReactNode {
 }
 
 export function App() {
+  // Re-renders every screen when this device's language changes (FT-4).
+  useLang()
   return (
     <BrowserRouter>
       <SessionProvider>

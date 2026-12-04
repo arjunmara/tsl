@@ -59,45 +59,45 @@
   --backdrop: rgb(10 26 63 / 0.4);
 
   /* Typography (app) */
-  --display-xl-font-family: 'Bebas Neue', 'Oswald', 'Arial Narrow', sans-serif;
+  --display-xl-font-family: 'Bebas Neue', 'Noto Sans Devanagari', 'Oswald', 'Arial Narrow', sans-serif;
   --display-xl-font-size: 3.25rem;
   --display-xl-font-weight: 400;
   --display-xl-line-height: 0.9;
   --display-xl-letter-spacing: 0.125rem;
 
-  --display-lg-font-family: 'Bebas Neue', 'Oswald', 'Arial Narrow', sans-serif;
+  --display-lg-font-family: 'Bebas Neue', 'Noto Sans Devanagari', 'Oswald', 'Arial Narrow', sans-serif;
   --display-lg-font-size: 2.125rem;
   --display-lg-font-weight: 400;
   --display-lg-line-height: 1;
   --display-lg-letter-spacing: 0.125rem;
 
-  --display-md-font-family: 'Bebas Neue', 'Oswald', 'Arial Narrow', sans-serif;
+  --display-md-font-family: 'Bebas Neue', 'Noto Sans Devanagari', 'Oswald', 'Arial Narrow', sans-serif;
   --display-md-font-size: 1.5rem;
   --display-md-font-weight: 400;
   --display-md-line-height: 1;
   --display-md-letter-spacing: 0.0625rem;
 
-  --title-font-family: 'Barlow', 'Segoe UI', Roboto, Arial, sans-serif;
+  --title-font-family: 'Barlow', 'Noto Sans Devanagari', 'Segoe UI', Roboto, Arial, sans-serif;
   --title-font-size: 1.25rem;
   --title-font-weight: 800;
   --title-line-height: 1.2;
 
-  --body-font-family: 'Barlow', 'Segoe UI', Roboto, Arial, sans-serif;
+  --body-font-family: 'Barlow', 'Noto Sans Devanagari', 'Segoe UI', Roboto, Arial, sans-serif;
   --body-font-size: 1rem;
   --body-font-weight: 500;
   --body-line-height: 1.5;
 
-  --body-strong-font-family: 'Barlow', 'Segoe UI', Roboto, Arial, sans-serif;
+  --body-strong-font-family: 'Barlow', 'Noto Sans Devanagari', 'Segoe UI', Roboto, Arial, sans-serif;
   --body-strong-font-size: 1rem;
   --body-strong-font-weight: 700;
   --body-strong-line-height: 1.4;
 
-  --meta-font-family: 'Barlow', 'Segoe UI', Roboto, Arial, sans-serif;
+  --meta-font-family: 'Barlow', 'Noto Sans Devanagari', 'Segoe UI', Roboto, Arial, sans-serif;
   --meta-font-size: 0.875rem;
   --meta-font-weight: 600;
   --meta-line-height: 1.4;
 
-  --label-font-family: 'Barlow', 'Segoe UI', Roboto, Arial, sans-serif;
+  --label-font-family: 'Barlow', 'Noto Sans Devanagari', 'Segoe UI', Roboto, Arial, sans-serif;
   --label-font-size: 0.75rem;
   --label-font-weight: 700;
   --label-line-height: 1.3;

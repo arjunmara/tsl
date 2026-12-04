@@ -3,6 +3,7 @@ import { discard, resend, sendMine, type OutboxEntry } from '../../domain/comman
 import { playerNames } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
 import { messageFor, messages } from '../../domain/messages'
+import { t } from '../../lang'
 import { LAYER_NAMES, LAYERS, placeOf, type Layout } from '../../domain/overlay'
 import { DOCUMENT_TYPES, photoBucket, scanBucket } from '../../domain/registration'
 import { STAFF_ROLES, STRUCTURES, TIEBREAKS } from '../../domain/tournaments'
@@ -32,9 +33,9 @@ const layoutWords = (v: unknown) =>
  */
 export const show = (k: string, v: unknown): string =>
   typeof v === 'string' && (k === 'player_id' || k === 'assist_id') && playerNames.has(v) ? playerNames.get(v)!
-  : k === 'layout' && v == null ? 'The default layout' : v == null || v === '' ? 'Not set' : typeof v === 'boolean' ? (v ? 'On' : 'Off')
-    : Array.isArray(v) ? (v.length ? v.map((x) => show(k, x)).join(', ') : 'None')
-      : k === 'layout' ? layoutWords(v) : typeof v !== 'string' ? JSON.stringify(v) : DATES.has(k) ? formatDate(v) || v : k === 'kick_off' ? when(v) : WORDS[v] ?? v
+  : k === 'layout' && v == null ? 'The default layout' : v == null || v === '' ? t('Not set') : typeof v === 'boolean' ? (v ? t('On') : t('Off'))
+    : Array.isArray(v) ? (v.length ? v.map((x) => show(k, x)).join(', ') : t('None'))
+      : k === 'layout' ? layoutWords(v) : typeof v !== 'string' ? JSON.stringify(v) : DATES.has(k) ? formatDate(v) || v : k === 'kick_off' ? when(v) : WORDS[v] ? t(WORDS[v]) : v
 
 /**
  * The hand-back sheet: the user's choice for each refused change, oldest first, one at a time.
@@ -58,9 +59,9 @@ export function HandBack({ open, entries, onClose }: { open: boolean; entries: O
     if (confirming) cancel.current?.focus()
   }, [confirming])
   const label = e ? labelFor(e.name, e.args) : ''
-  const kind = e?.state === 'conflict' ? 'Someone else changed this first' : "This change wasn't saved"
+  const kind = e?.state === 'conflict' ? t('Someone else changed this first') : t("This change wasn't saved")
   const many = entries.length > 1
-  const title = !e ? '' : confirming ? `Discard "${label}"?` : many ? 'Review refused changes' : kind
+  const title = !e ? '' : confirming ? t('Discard "{label}"?', { label }) : many ? t('Review refused changes') : kind
 
   return (
     <Sheet open={open && !!e} title={title} describedBy={bodyId} onClose={() => (setConfirming(false), setError(null), onClose())}>
@@ -73,7 +74,7 @@ export function HandBack({ open, entries, onClose }: { open: boolean; entries: O
           try {
             await act()
           } catch {
-            setError(messages.unknown)
+            setError(t(messages.unknown))
             return
           }
           setConfirming(false)
@@ -83,18 +84,18 @@ export function HandBack({ open, entries, onClose }: { open: boolean; entries: O
         const problem = error && <p role="alert" className="body-strong">{error}</p>
         if (confirming) return (
           <>
-            <p id={bodyId} className="body ui-sheet-change">It won't be saved. This is logged.</p>
+            <p id={bodyId} className="body ui-sheet-change">{t("It won't be saved. This is logged.")}</p>
             {problem}
             <div className="ui-sheet-actions">
               <button type="button" className="ui-button ui-secondary ui-destructive"
                 onClick={() => void choose(() => discard(e.seq, e.code ?? 'unknown'))}>
-                Discard this change
+                {t('Discard this change')}
               </button>
               <button ref={cancel} type="button" className="ui-button ui-secondary" onClick={() => {
                 setConfirming(false)
                 focusHeading()
               }}>
-                Cancel
+                {t('Cancel')}
               </button>
             </div>
           </>
@@ -115,7 +116,7 @@ export function HandBack({ open, entries, onClose }: { open: boolean; entries: O
               <dl>
                 {fields.map((k) => (
                   <div key={k}>
-                    <dt className="meta">{fieldLabels[k] ?? k}</dt>
+                    <dt className="meta">{t(fieldLabels[k] ?? k)}</dt>
                     <dd className="body handback-value">{show(k, values[k])}</dd>
                   </div>
                 ))}
@@ -128,24 +129,24 @@ export function HandBack({ open, entries, onClose }: { open: boolean; entries: O
                 {intro}
                 {fields.length ? (
                   <div className="handback-cols">
-                    {column('Your change', e.args)}
-                    {column('Their version', c.current)}
+                    {column(t('Your change'), e.args)}
+                    {column(t('Their version'), c.current)}
                   </div>
                 ) : (
-                  <p className="body">Nothing you changed differs from their version.</p>
+                  <p className="body">{t('Nothing you changed differs from their version.')}</p>
                 )}
-                <p className="meta">Changed by {c.changed_by?.trim() || 'someone'} at {when(c.changed_at)}</p>
+                <p className="meta">{t('Changed by {who} at {when}', { who: c.changed_by?.trim() || t('someone'), when: when(c.changed_at) })}</p>
               </div>
               {problem}
               <div className="ui-sheet-actions">
                 <button type="button" className="ui-button ui-primary" onClick={() => void choose(() => discard(e.seq, 'kept_theirs'))}>
-                  Keep their version
+                  {t('Keep their version')}
                 </button>
                 <button type="button" className="ui-button ui-secondary" onClick={() => void choose(() => sendMine(e.seq))}>
-                  Send my version
+                  {t('Send my version')}
                 </button>
                 <button type="button" className="ui-button ui-secondary" onClick={close}>
-                  Close without choosing
+                  {t('Close without choosing')}
                 </button>
               </div>
             </>
@@ -156,20 +157,20 @@ export function HandBack({ open, entries, onClose }: { open: boolean; entries: O
             <div id={bodyId} className="ui-sheet-change">
               {intro}
               {/* A refused entry still holding its scan was refused at the upload (the upload is dropped once done). */}
-              <p className="body">{e.upload?.bucket === scanBucket ? messages.scan_upload_failed
-                : e.upload?.bucket === photoBucket ? messages.photo_upload_failed
+              <p className="body">{e.upload?.bucket === scanBucket ? t(messages.scan_upload_failed)
+                : e.upload?.bucket === photoBucket ? t(messages.photo_upload_failed)
                 : e.code === 'lineup_violation' && e.message ? e.message : messageFor(e.code ?? null)}</p>
             </div>
             {problem}
             <div className="ui-sheet-actions">
               <button type="button" className="ui-button ui-primary" onClick={() => void choose(() => resend(e.seq))}>
-                Try sending again
+                {t('Try sending again')}
               </button>
               <button type="button" className="ui-button ui-secondary ui-destructive" onClick={() => setConfirming(true)}>
-                Discard this change
+                {t('Discard this change')}
               </button>
               <button type="button" className="ui-button ui-secondary" onClick={close}>
-                Close without choosing
+                {t('Close without choosing')}
               </button>
             </div>
           </>

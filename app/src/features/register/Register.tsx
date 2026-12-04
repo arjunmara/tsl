@@ -4,11 +4,13 @@ import { serverNow } from '../../domain/clock'
 import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands'
 import { formatDay } from '../../domain/format'
 import { messageFor, messages } from '../../domain/messages'
+import { t } from '../../lang'
 import {
   closesAt, forgetForm, lastOpenDay, overlayForm, redeem, reopened, registrationClosed, registrationForm, type RegistrationForm,
 } from '../../domain/registration'
 import { CODE, sha256Hex, TOKEN } from '../../domain/teamCode'
 import { SecondaryButton } from '../../ui/Button'
+import { LangToggle } from '../../ui/LangToggle'
 import { Field } from '../../ui/Field'
 import { KitDot } from '../../ui/KitDot'
 import { StatusPill } from '../../ui/StatusPill'
@@ -63,7 +65,7 @@ export function Register() {
         return show({ step: 'form', hash, form: overlayForm(f.form, queued) })
       }
       show(f.code === 'link_dead' ? { step: 'dead' }
-        : { step: 'problem', text: f.code === 'offline' ? messages.offline : messages.registration_unknown })
+        : { step: 'problem', text: t(f.code === 'offline' ? messages.offline : messages.registration_unknown) })
     })()
     return () => {
       live = false
@@ -79,20 +81,21 @@ export function Register() {
     else setAttempt((n) => n + 1)
   }
 
-  const again = <SecondaryButton label="Try the link again" onClick={() => (setState({ step: 'loading' }), setAttempt((n) => n + 1))} />
+  const again = <SecondaryButton label={t('Try the link again')} onClick={() => (setState({ step: 'loading' }), setAttempt((n) => n + 1))} />
   if (state.step === 'form') return <TeamForm key={state.hash} initial={state.form} hash={state.hash} />
   return (
     <main className="screen register">
-      <h1 className="title">Team registration</h1>
-      {state.step === 'loading' && <p className="body" aria-busy="true">Opening your Team's form…</p>}
+      <h1 className="title">{t('Team registration')}</h1>
+      <LangToggle />
+      {state.step === 'loading' && <p className="body" aria-busy="true">{t("Opening your Team's form…")}</p>}
       {state.step === 'captcha' && (
         <>
-          <p className="body">{messages.captcha_wait}</p>
+          <p className="body">{t(messages.captcha_wait)}</p>
           <Turnstile key={captchaKey} quiet onToken={(t) => void signIn(t)} />
         </>
       )}
-      {state.step === 'bad' && <Problem text={messages.link_incomplete} />}
-      {state.step === 'dead' && <Problem text={messages.link_dead} />}
+      {state.step === 'bad' && <Problem text={t(messages.link_incomplete)} />}
+      {state.step === 'dead' && <Problem text={t(messages.link_dead)} />}
       {state.step === 'problem' && (
         <>
           <Problem text={state.text} />
@@ -131,36 +134,37 @@ function TeamForm({ initial, hash }: { initial: RegistrationForm; hash: string }
   return (
     <main className="screen register">
       <header className="register-bar">
-        <p className="meta">{form.tournamentName} · Season {form.seasonNumber}</p>
-        <h1 className="title">Team registration</h1>
+        <p className="meta">{form.tournamentName} · {t('Season {n}', { n: form.seasonNumber })}</p>
+        <h1 className="title">{t('Team registration')}</h1>
+        <LangToggle />
       </header>
       {((!closed && !locked) || waiting) && <SaveStatusBar />}
       {status === 'returned' && (
         <section className="deadline-banner">
-          <p className="body-strong">The organiser returned this Team with a note:</p>
+          <p className="body-strong">{t('The organiser returned this Team with a note:')}</p>
           {form.team.returnNote && <p className="body">{form.team.returnNote}</p>}
-          <p className="body">Change what the note asks for, then send this Team for review again.</p>
+          <p className="body">{t('Change what the note asks for, then send this Team for review again.')}</p>
         </section>
       )}
       {locked && (
         <section className="deadline-banner">
-          <p className="body-strong">{status === 'approved' ? 'The organiser approved this Team.' : 'The organiser withdrew this Team.'}</p>
-          <p className="body">{status === 'approved' ? 'This form can only be read now. To change anything, ask the organiser.'
-            : "It won't play in this Season. This form can only be read."}</p>
+          <p className="body-strong">{status === 'approved' ? t('The organiser approved this Team.') : t('The organiser withdrew this Team.')}</p>
+          <p className="body">{status === 'approved' ? t('This form can only be read now. To change anything, ask the organiser.')
+            : t("It won't play in this Season. This form can only be read.")}</p>
         </section>
       )}
       <section className="deadline-banner" aria-live="polite">
         {closed ? (
           <>
-            <p className="body-strong">{day ? `Registration closed on ${day}.` : 'Registration is closed.'}</p>
-            <p className="body">To change anything now, ask the organiser.</p>
+            <p className="body-strong">{day ? t('Registration closed on {day}.', { day }) : t('Registration is closed.')}</p>
+            <p className="body">{t('To change anything now, ask the organiser.')}</p>
           </>
         ) : (
           <>
-            {reopened(form) && <p className="body">The organiser reopened this form: {form.team.reopenReason}</p>}
-            {minutes <= 30 ? <p className="body-strong">Closes in {minutes} {minutes === 1 ? 'minute' : 'minutes'}</p>
-              : day && <p className="body-strong">Open until {day}.</p>}
-            <p className="body">After that this form can only be read.</p>
+            {reopened(form) && <p className="body">{t('The organiser reopened this form: {reason}', { reason: form.team.reopenReason ?? '' })}</p>}
+            {minutes <= 30 ? <p className="body-strong">{minutes === 1 ? t('Closes in 1 minute') : t('Closes in {n} minutes', { n: minutes })}</p>
+              : day && <p className="body-strong">{t('Open until {day}.', { day })}</p>}
+            <p className="body">{t('After that this form can only be read.')}</p>
           </>
         )}
       </section>
@@ -174,20 +178,20 @@ export function ClosedTeam({ form }: { form: RegistrationForm }) {
   return (
     <>
       <TeamCard form={form} />
-      {form.seasonStatus === 'finished' && <p className="meta">{messages.season_finished}</p>}
+      {form.seasonStatus === 'finished' && <p className="meta">{t(messages.season_finished)}</p>}
       <ClosedSquad form={form} />
     </>
   )
 }
 
 function TeamCard({ form }: { form: RegistrationForm }) {
-  const t = form.team
+  const tm = form.team
   return (
     <section className="card">
-      <h2 className="body-strong">{t.name}</h2>
-      <StatusPill state={t.status === 'approved' ? 'done' : 'pending'} label={teamStatusLabel[t.status]} />
-      <p className="body">Team code {t.code}</p>
-      <p className="body register-kit">{t.kitColour ? <>Kit colour <KitDot colour={t.kitColour} /></> : 'No kit colour yet'}</p>
+      <h2 className="body-strong">{tm.name}</h2>
+      <StatusPill state={tm.status === 'approved' ? 'done' : 'pending'} label={t(teamStatusLabel[tm.status])} />
+      <p className="body">{t('Team code {code}', { code: tm.code })}</p>
+      <p className="body register-kit">{tm.kitColour ? <>{t('Kit colour')} <KitDot colour={tm.kitColour} /></> : t('No kit colour yet')}</p>
     </section>
   )
 }
@@ -203,7 +207,7 @@ export function TeamEditor({ form, setForm, load }: {
   const [kit, setKit] = useState(form.team.kitColour)
   // With no kit colour yet the picker shows a placeholder; leaving it untouched must not save that.
   const picked = useRef(false)
-  const t = form.team
+  const tm = form.team
 
   async function reload() {
     const next = await load()
@@ -216,7 +220,7 @@ export function TeamEditor({ form, setForm, load }: {
     setProblem(null)
     setForm((f) => ({ ...f, team: { ...f.team, ...('name' in change ? { name: change.name! } : {}),
       ...('code' in change ? { code: change.code! } : {}), ...('kit_colour' in change ? { kitColour: change.kit_colour! } : {}) } }))
-    const r = await send('edit_team', { team_id: t.id, ...change }, { scope: t.id, versionOf: t.id })
+    const r = await send('edit_team', { team_id: tm.id, ...change }, { scope: tm.id, versionOf: tm.id })
     // A conflict waits in the hand-back sheet (Keep theirs / Send mine); any other refusal is said here and dropped.
     if (!r.ok && r.code !== 'queued' && r.code !== 'version_conflict') {
       if (r.commandId) void forgetRefused(r.commandId)
@@ -230,17 +234,17 @@ export function TeamEditor({ form, setForm, load }: {
   return (
     <>
       <section className="card">
-        <h2 className="body-strong">Team</h2>
-        <Field label="Team name" value={t.name} required requiredMessage={messages.team_name_required} autoComplete="off"
-          validate={(v) => (v.length > 80 ? messages.name_long : null)} onSave={(name) => void save({ name })} />
-        <Field label="Team code" value={t.code} required requiredMessage={messages.team_code_required} autoComplete="off"
-          validate={(v) => (CODE.test(v.toUpperCase()) ? null : messages.code_invalid)}
-          hint={() => 'The Team code shows on the score bug. 2–5 letters or numbers.'}
-          onSave={(code) => code.toUpperCase() !== t.code && void save({ code: code.toUpperCase() })} />
+        <h2 className="body-strong">{t('Team')}</h2>
+        <Field label={t('Team name')} value={tm.name} required requiredMessage={t(messages.team_name_required)} autoComplete="off"
+          validate={(v) => (v.length > 80 ? t(messages.name_long) : null)} onSave={(name) => void save({ name })} />
+        <Field label={t('Team code')} value={tm.code} required requiredMessage={t(messages.team_code_required)} autoComplete="off"
+          validate={(v) => (CODE.test(v.toUpperCase()) ? null : t(messages.code_invalid))}
+          hint={() => t('The Team code shows on the score bug. 2–5 letters or numbers.')}
+          onSave={(code) => code.toUpperCase() !== tm.code && void save({ code: code.toUpperCase() })} />
         <div className="register-kit">
           <KitDot colour={kit} />
-          <ColourField label="Kit colour" value={kit ?? token('--ink-dark')} onInput={(c) => ((picked.current = true), setKit(c))}
-            onSave={(c) => (t.kitColour !== null || picked.current) && c !== t.kitColour && void save({ kit_colour: c })} />
+          <ColourField label={t('Kit colour')} value={kit ?? token('--ink-dark')} onInput={(c) => ((picked.current = true), setKit(c))}
+            onSave={(c) => (tm.kitColour !== null || picked.current) && c !== tm.kitColour && void save({ kit_colour: c })} />
         </div>
         <Problem text={problem} />
       </section>

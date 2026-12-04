@@ -1,4 +1,5 @@
 import type { Console, EventKind } from '../../domain/console'
+import { t } from '../../lang'
 
 const buttons: { kind: EventKind; label: string; aria: string }[] = [
   { kind: 'card', label: 'Card', aria: 'Record card' }, { kind: 'foul', label: 'Foul', aria: 'Record foul' }, { kind: 'sub', label: 'Sub', aria: 'Record sub' },
@@ -10,7 +11,7 @@ export function EventButtons({ rules, onPick }: { rules: Console['rules']; onPic
   return (
     <div className="event-buttons">
       {buttons.filter((b) => (b.kind !== 'foul' || rules.foulWarning) && (b.kind !== 'timeout' || rules.timeoutsPerPeriod)).map((b) => (
-        <button key={b.kind} type="button" className="ui-button ui-secondary event-button" aria-label={b.aria} onClick={() => onPick(b.kind)}>{b.label}</button>
+        <button key={b.kind} type="button" className="ui-button ui-secondary event-button" aria-label={t(b.aria)} onClick={() => onPick(b.kind)}>{t(b.label)}</button>
       ))}
     </div>
   )

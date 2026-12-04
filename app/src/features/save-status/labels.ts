@@ -1,4 +1,6 @@
 // Plain words for each command in the waiting-changes list. Every new command adds an entry.
+import { t } from '../../lang'
+
 type Args = Record<string, unknown>
 
 export const commandLabels: Record<string, (args: Args) => string> = {
@@ -35,19 +37,19 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   open_registration: () => 'Open registration',
   revoke_registration_link: () => 'Revoke a Registration link',
   reissue_registration_link: () => 'Make a new Registration link',
-  edit_team: (a) => (a.name != null ? `Rename the Team to ‘${String(a.name)}’`
-    : a.code != null ? `Change the Team code to ${String(a.code)}` : 'Change the kit colour'),
-  add_player: (a) => `Add Player ‘${String(a.name ?? '')}’`,
-  edit_player: (a) => (a.name != null ? `Rename a Player to ‘${String(a.name)}’` : a.shirt_number != null ? "Change a Player's shirt number" : "Change a Player's details"),
-  remove_player: () => 'Remove a Player from the Squad',
-  erase_player_personal_data: () => "Delete a Player's personal details",
-  add_staff: (a) => `Add ‘${String(a.name ?? '')}’ to the Staff`,
-  edit_staff: () => 'Change a Staff member',
-  remove_staff: () => 'Remove a Staff member',
-  submit_team: () => 'Send the Team for review',
-  add_eligibility: () => "Add a Player's document",
-  edit_eligibility: (a) => (a.scan_path != null ? "Upload a Player's document scan"
-    : a.document_type != null ? "Change a Player's document type" : "Change a Player's document number"),
+  edit_team: (a) => (a.name != null ? t('Rename the Team to ‘{name}’', { name: String(a.name) })
+    : a.code != null ? t('Change the Team code to {code}', { code: String(a.code) }) : t('Change the kit colour')),
+  add_player: (a) => t('Add Player ‘{name}’', { name: String(a.name ?? '') }),
+  edit_player: (a) => (a.name != null ? t('Rename a Player to ‘{name}’', { name: String(a.name) }) : a.shirt_number != null ? t("Change a Player's shirt number") : t("Change a Player's details")),
+  remove_player: () => t('Remove a Player from the Squad'),
+  erase_player_personal_data: () => t("Delete a Player's personal details"),
+  add_staff: (a) => t('Add ‘{name}’ to the Staff', { name: String(a.name ?? '') }),
+  edit_staff: () => t('Change a Staff member'),
+  remove_staff: () => t('Remove a Staff member'),
+  submit_team: () => t('Send the Team for review'),
+  add_eligibility: () => t("Add a Player's document"),
+  edit_eligibility: (a) => (a.scan_path != null ? t("Upload a Player's document scan")
+    : a.document_type != null ? t("Change a Player's document type") : t("Change a Player's document number")),
   verify_eligibility: () => "Mark a Player's document verified",
   approve_team: () => 'Approve a Team',
   return_team: () => 'Return a Team with a note',
@@ -63,22 +65,22 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   finish_season: () => 'Finish the season',
   create_scorer_link: () => 'Create a Scorer link',
   revoke_scorer_link: () => 'Revoke the Scorer link',
-  request_scorer_approval: () => 'Ask for approval to score',
+  request_scorer_approval: () => t('Ask for approval to score'),
   approve_scorer_device: () => 'Approve a Scorer phone',
   revoke_scorer_device: () => 'Revoke a Scorer phone',
-  take_scoring: () => 'Take scoring of a Match',
-  release_scoring: () => 'Let go of scoring of a Match',
-  confirm_lineups: () => 'Confirm the line-ups',
-  show_on_stream: () => 'Show a Match on the stream',
-  start_clock: () => 'Start the Match clock',
-  pause_clock: () => 'Pause the Match clock',
-  next_period: () => 'Start the next period',
-  set_clock: () => 'Correct the Match clock',
-  end_match: () => 'End the Match',
-  undo_period: () => 'Take back the half-time',
-  add_time: () => 'Add time to the period',
-  show_ad: () => 'Show a Sponsor ad on the stream',
-  set_scene: () => 'Change the Overlay scene',
+  take_scoring: () => t('Take scoring of a Match'),
+  release_scoring: () => t('Let go of scoring of a Match'),
+  confirm_lineups: () => t('Confirm the line-ups'),
+  show_on_stream: () => t('Show a Match on the stream'),
+  start_clock: () => t('Start the Match clock'),
+  pause_clock: () => t('Pause the Match clock'),
+  next_period: () => t('Start the next period'),
+  set_clock: () => t('Correct the Match clock'),
+  end_match: () => t('End the Match'),
+  undo_period: () => t('Take back the half-time'),
+  add_time: () => t('Add time to the period'),
+  show_ad: () => t('Show a Sponsor ad on the stream'),
+  set_scene: () => t('Change the Overlay scene'),
   save_template_design: (a) => `Save the design ‘${String(a.name ?? '')}’`,
   deliver_template_design: (a) => `Deliver the design ‘${String(a.key ?? '')}’ to a tournament`,
   rotate_overlay_key: () => 'Make a new Overlay link',
@@ -86,14 +88,14 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   set_awards: () => 'Change the Awards',
   set_season_award: (a) => `Change the ${a.award === 'best_goalkeeper' ? 'Best Goalkeeper' : 'Player of the Tournament'}`,
   type_result: () => 'Save the result',
-  record_goal: () => 'Record a goal',
-  add_assist: () => 'Add an assist to a goal',
-  record_event: () => 'Record an event',
-  edit_event: () => 'Change an event',
-  delete_event: () => 'Delete an event',
+  record_goal: () => t('Record a goal'),
+  add_assist: () => t('Add an assist to a goal'),
+  record_event: () => t('Record an event'),
+  edit_event: () => t('Change an event'),
+  delete_event: () => t('Delete an event'),
   record_tiebreak_shootout: () => 'Record a shootout winner',
   reopen_registration_link: () => "Reopen a Team's link",
-  set_photo: (a) => (a.is_cutout === false ? 'Save a photo with its background' : 'Save a cut-out photo'),
+  set_photo: (a) => (a.is_cutout === false ? t('Save a photo with its background') : t('Save a cut-out photo')),
 }
 
 /** "rules", "description and rules": the fields an edit changes, in words. */
@@ -102,7 +104,7 @@ function changed(a: Args) {
   return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? 'details'
 }
 
-export const labelFor = (name: string, args: Args) => commandLabels[name]?.(args) ?? 'A change'
+export const labelFor = (name: string, args: Args) => commandLabels[name]?.(args) ?? t('A change')
 
 /** Words for a command's fields in the hand-back sheet's "Your change" / "Their version" columns; else the field name. */
 export const fieldLabels: Record<string, string> = {

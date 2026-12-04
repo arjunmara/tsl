@@ -463,6 +463,21 @@ try {
     return s.transitionDuration.split(',').some((d) => parseFloat(d) > 0) || (s.animationName !== 'none' && s.animationName !== '') || e.getAnimations?.().length
   }).map(([e]) => e.className || e.tagName))
   assert.deepEqual(moving, [], 'reduced motion: something still moves')
+
+  // Nepali (FT-4): the longer words wrap, no target shrinks, nothing is clipped or scrolls sideways, at 360px, in the page and in a sheet.
+  await page.context().addInitScript(() => localStorage.setItem('tsl-lang', 'ne'))
+  await open(page, 360, 740, 'light')
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en', 'the Organiser console stays English')
+  await button(page, 'GOAL RTM').waitFor()
+  // The same console on the Scorer's route reads Nepali (moved there in the app, so this mock's sign-in carries over).
+  await page.evaluate((m) => (history.pushState(null, '', `/score/${m}`), dispatchEvent(new PopStateEvent('popstate'))), mid(1))
+  await button(page, 'RTM को गोल थप्नुहोस्').waitFor()
+  assert.equal(await page.locator('html').getAttribute('lang'), 'ne', 'html lang follows the Nepali Scorer console')
+  assert.deepEqual(await page.evaluate(measure), [], '360x740 Nepali: page')
+  await button(page, 'RTM को गोल थप्नुहोस्').click()
+  await page.getByRole('dialog').waitFor()
+  assert.deepEqual(await page.evaluate(measure), [], '360x740 Nepali: goal picker')
+  await page.getByRole('dialog').getByRole('button', { name: 'रद्द गर्नुहोस्' }).click()
   await page.close()
 } finally {
   await browser.close()

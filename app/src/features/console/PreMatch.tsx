@@ -1,3 +1,4 @@
+import { t } from '../../lang'
 import { lineupReason, type Console, type ConsoleTeam } from '../../domain/console'
 import { KitDot } from '../../ui/KitDot'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
@@ -14,22 +15,22 @@ export type TeamDraft = { picks: Picks; kit: string }
 export type Drafts = Record<string, TeamDraft>
 
 /** A Team's starting draft: the saved line-up, else nobody picked and the registered kit colour (the white of the tokens when it has none). */
-export const startDraft = (t: ConsoleTeam): TeamDraft => {
+export const startDraft = (tm: ConsoleTeam): TeamDraft => {
   // A saved Player since removed from the Squad is dropped, or the counters would pass and the server refuse.
-  const inSquad = new Set(t.squad.map((p) => p.playerId))
+  const inSquad = new Set(tm.squad.map((p) => p.playerId))
   const keep = (ids: string[]) => ids.filter((p) => inSquad.has(p))
   return {
-  picks: t.lineup ? { ...Object.fromEntries(keep(t.lineup.starters).map((p) => [p, 'start' as const])), ...Object.fromEntries(keep(t.lineup.bench).map((p) => [p, 'bench' as const])) } : {},
-  kit: t.lineup?.kitColour ?? t.registeredKit ?? textColours().white,
+  picks: tm.lineup ? { ...Object.fromEntries(keep(tm.lineup.starters).map((p) => [p, 'start' as const])), ...Object.fromEntries(keep(tm.lineup.bench).map((p) => [p, 'bench' as const])) } : {},
+  kit: tm.lineup?.kitColour ?? tm.registeredKit ?? textColours().white,
   }
 }
 
 const count = (d: TeamDraft, k: 'start' | 'bench') => Object.values(d.picks).filter((v) => v === k).length
 
-/** The first Team (home first) whose line-up can't be confirmed, in words; null when both can. */
+/** The first Team (home first) whose line-up can'tm be confirmed, in words; null when both can. */
 export function firstReason(teams: ConsoleTeam[], drafts: Drafts, rules: Console['rules']): string | null {
-  for (const t of teams) {
-    const r = lineupReason(count(drafts[t.teamId]!, 'start'), count(drafts[t.teamId]!, 'bench'), rules)
+  for (const tm of teams) {
+    const r = lineupReason(count(drafts[tm.teamId]!, 'start'), count(drafts[tm.teamId]!, 'bench'), rules)
     if (r) return r
   }
   return null
@@ -46,15 +47,15 @@ export function PreMatch({ c, teams, drafts, setDrafts, readOnly, confirmed, bus
   const [home, away] = teams as [ConsoleTeam, ConsoleTeam]
   const reason = firstReason(teams, drafts, c.rules)
   const clash = contrast(drafts[home.teamId]!.kit, drafts[away.teamId]!.kit) <= KIT_CLASH
-  // Quick kit colours that don't clash with the home kit (UX-7); after a pick the warning goes, so focus moves to the away Team's kit field.
-  const swatches = SWATCHES.map(([name, t]) => [name, token(t)] as const).filter(([, hex]) => contrast(drafts[home.teamId]!.kit, hex) > KIT_CLASH)
+  // Quick kit colours that don'tm clash with the home kit (UX-7); after a pick the warning goes, so focus moves to the away Team's kit field.
+  const swatches = SWATCHES.map(([name, tm]) => [name, token(tm)] as const).filter(([, hex]) => contrast(drafts[home.teamId]!.kit, hex) > KIT_CLASH)
   const pickKit = (hex: string) => {
     set(away, (x) => ({ ...x, kit: hex }))
     requestAnimationFrame(() => document.getElementById(`kit-${away.teamId}`)?.focus())
   }
-  const set = (t: ConsoleTeam, patch: (d: TeamDraft) => TeamDraft) => setDrafts({ ...drafts, [t.teamId]: patch(drafts[t.teamId]!) })
-  const pick = (t: ConsoleTeam, id: string, as: 'start' | 'bench', on: boolean) =>
-    set(t, (d) => {
+  const set = (tm: ConsoleTeam, patch: (d: TeamDraft) => TeamDraft) => setDrafts({ ...drafts, [tm.teamId]: patch(drafts[tm.teamId]!) })
+  const pick = (tm: ConsoleTeam, id: string, as: 'start' | 'bench', on: boolean) =>
+    set(tm, (d) => {
       const picks = { ...d.picks }
       if (on) picks[id] = as
       else delete picks[id]
@@ -62,76 +63,76 @@ export function PreMatch({ c, teams, drafts, setDrafts, readOnly, confirmed, bus
     })
 
   // One tap: the first `starters` in Squad order start, the next `maxBench` sit on the bench; replaces this Team's picks.
-  const fill = (t: ConsoleTeam) =>
-    set(t, (d) => ({ ...d, picks: Object.fromEntries(t.squad.map((p, i) => [p.playerId, i < c.rules.starters ? 'start' as const : 'bench' as const]).filter((_, i) => i < c.rules.starters + c.rules.maxBench)) }))
+  const fill = (tm: ConsoleTeam) =>
+    set(tm, (d) => ({ ...d, picks: Object.fromEntries(tm.squad.map((p, i) => [p.playerId, i < c.rules.starters ? 'start' as const : 'bench' as const]).filter((_, i) => i < c.rules.starters + c.rules.maxBench)) }))
 
   // One tap: last Match's starters, bench and kit, keeping only Players still in today's Squad (startDraft drops the others).
   // The last kit is skipped when it would clash with today's opponent kit (UX-8): the current kit stays.
-  const applyLast = (t: ConsoleTeam) => set(t, (d) => {
-    const next = startDraft({ ...t, lineup: t.lastLineup && { ...t.lastLineup, version: 0 } })
-    const other = drafts[(t === home ? away : home).teamId]!.kit
+  const applyLast = (tm: ConsoleTeam) => set(tm, (d) => {
+    const next = startDraft({ ...tm, lineup: tm.lastLineup && { ...tm.lastLineup, version: 0 } })
+    const other = drafts[(tm === home ? away : home).teamId]!.kit
     return contrast(next.kit, other) <= KIT_CLASH ? { ...next, kit: d.kit } : next
   })
 
   return (
     <div className="prematch">
-      {!readOnly && <SecondaryButton label="Swap home and away" onClick={onSwap} />}
-      {teams.map((t, i) => {
-        const d = drafts[t.teamId]!
+      {!readOnly && <SecondaryButton label={t('Swap home and away')} onClick={onSwap} />}
+      {teams.map((tm, i) => {
+        const d = drafts[tm.teamId]!
         return (
-          <section key={t.teamId} className="card prematch-team" aria-labelledby={`pm-${t.teamId}`}>
-            <h2 id={`pm-${t.teamId}`} className="body-strong prematch-head">
-              <span className="kit-chip"><KitDot colour={d.kit} /><span>{t.code}</span></span>
-              <span>{t.name}</span>
-              <span className="meta">{i === 0 ? 'Home' : 'Away'}</span>
+          <section key={tm.teamId} className="card prematch-team" aria-labelledby={`pm-${tm.teamId}`}>
+            <h2 id={`pm-${tm.teamId}`} className="body-strong prematch-head">
+              <span className="kit-chip"><KitDot colour={d.kit} /><span>{tm.code}</span></span>
+              <span>{tm.name}</span>
+              <span className="meta">{i === 0 ? t('Home') : t('Away')}</span>
             </h2>
-            <p className="meta" role="status" aria-live="polite">Starting {count(d, 'start')} of {c.rules.starters} · Bench {count(d, 'bench')} of {c.rules.maxBench}</p>
-            {t.squad.length === 0 && <p className="body">This Team has no Players in its Squad.</p>}
-            {!readOnly && t.squad.length > 0 && <SecondaryButton label={`Fill line-up for ${t.code}`} onClick={() => fill(t)} />}
-            {!readOnly && t.lastLineup && <>
-              <SecondaryButton label={`Use last line-up for ${t.code}`} onClick={() => applyLast(t)} />
-              {t.lastLineup.matchLabel && <p className="meta">From {t.lastLineup.matchLabel}</p>}
+            <p className="meta" role="status" aria-live="polite">{t('Starting {n} of {max}', { n: count(d, 'start'), max: c.rules.starters })} · {t('Bench {n} of {max}', { n: count(d, 'bench'), max: c.rules.maxBench })}</p>
+            {tm.squad.length === 0 && <p className="body">{t('This Team has no Players in its Squad.')}</p>}
+            {!readOnly && tm.squad.length > 0 && <SecondaryButton label={t('Fill line-up for {code}', { code: tm.code })} onClick={() => fill(tm)} />}
+            {!readOnly && tm.lastLineup && <>
+              <SecondaryButton label={t('Use last line-up for {code}', { code: tm.code })} onClick={() => applyLast(tm)} />
+              {tm.lastLineup.matchLabel && <p className="meta">{t('From {match}', { match: tm.lastLineup.matchLabel })}</p>}
             </>}
             <ul className="prematch-squad">
-              {t.squad.map((p) => (
+              {tm.squad.map((p) => (
                 <li key={p.playerId} className="prematch-player">
                   {p.shirt !== null && <span className="prematch-shirt body-strong">{p.shirt}</span>}
                   <span className="body prematch-name">{p.name}</span>
                   <label className="prematch-tick">
-                    <input type="checkbox" disabled={readOnly} checked={d.picks[p.playerId] === 'start'} aria-label={`Start ${p.name}`}
-                      onChange={(e) => pick(t, p.playerId, 'start', e.target.checked)} />
-                    <span className="meta" aria-hidden="true">Start</span>
+                    <input type="checkbox" disabled={readOnly} checked={d.picks[p.playerId] === 'start'} aria-label={t('Start {name}', { name: p.name })}
+                      onChange={(e) => pick(tm, p.playerId, 'start', e.target.checked)} />
+                    <span className="meta" aria-hidden="true">{t('Start')}</span>
                   </label>
                   <label className="prematch-tick">
-                    <input type="checkbox" disabled={readOnly} checked={d.picks[p.playerId] === 'bench'} aria-label={`Put ${p.name} on the bench`}
-                      onChange={(e) => pick(t, p.playerId, 'bench', e.target.checked)} />
-                    <span className="meta" aria-hidden="true">Bench</span>
+                    <input type="checkbox" disabled={readOnly} checked={d.picks[p.playerId] === 'bench'} aria-label={t('Put {name} on the bench', { name: p.name })}
+                      onChange={(e) => pick(tm, p.playerId, 'bench', e.target.checked)} />
+                    <span className="meta" aria-hidden="true">{t('Bench')}</span>
                   </label>
                 </li>
               ))}
             </ul>
-            <label className="prematch-kit body" htmlFor={`kit-${t.teamId}`}>
-              <span>Kit colour for {t.code}</span>
-              <input id={`kit-${t.teamId}`} type="color" value={d.kit} disabled={readOnly} onChange={(e) => set(t, (x) => ({ ...x, kit: e.target.value.toLowerCase() }))} />
+            <label className="prematch-kit body" htmlFor={`kit-${tm.teamId}`}>
+              <span>{t('Kit colour for {code}', { code: tm.code })}</span>
+              <input id={`kit-${tm.teamId}`} type="color" value={d.kit} disabled={readOnly} onChange={(e) => set(tm, (x) => ({ ...x, kit: e.target.value.toLowerCase() }))} />
             </label>
           </section>
         )
       })}
       {clash && (
         <div className="prematch-clash" role="status">
-          <p className="body-strong">{home.code} and {away.code} kits look alike.</p>
-          <p className="body">Pick another colour for the away Team.</p>
+          <p className="body-strong">{t('{home} and {away} kits look alike.', { home: home.code, away: away.code })}</p>
+          <p className="body">{t('Pick another colour for the away Team.')}</p>
           {!readOnly && (
             <>
-              <p className="body-strong">Pick a kit colour for {away.code}</p>
+              <p className="body-strong">{t('Pick a kit colour for {code}', { code: away.code })}</p>
               {swatches.length > 0 && <div className="kit-swatches">
                 {swatches.map(([name, hex]) => (
-                  <button key={hex} type="button" className="kit-swatch" style={{ background: hex }} aria-label={`Use ${name} for ${away.code}`} disabled={busy}
+                  <button key={hex} type="button" className="kit-swatch" style={{ background: hex }} aria-label={t('Use {colour} for {code}', { colour: t(name), code: away.code })} disabled={busy}
                     onClick={() => pickKit(hex)} />
                 ))}
               </div>}
               <label className="prematch-kit body" htmlFor={`kit-any-${away.teamId}`}>
-                <span>Choose any colour for {away.code}</span>
+                <span>{t('Choose any colour for {code}', { code: away.code })}</span>
                 <input id={`kit-any-${away.teamId}`} type="color" value={drafts[away.teamId]!.kit} disabled={busy} onChange={(e) => pickKit(e.target.value.toLowerCase())} />
               </label>
             </>
@@ -139,9 +140,9 @@ export function PreMatch({ c, teams, drafts, setDrafts, readOnly, confirmed, bus
         </div>
       )}
       {!readOnly && (reason
-        ? <PrimaryButton label="Confirm line-ups" disabled disabledReason={reason} />
-        : <PrimaryButton label="Confirm line-ups" onClick={busy ? undefined : onConfirm} />)}
-      {confirmed && <p className="meta" role="status">Line-ups confirmed.</p>}
+        ? <PrimaryButton label={t('Confirm line-ups')} disabled disabledReason={reason} />
+        : <PrimaryButton label={t('Confirm line-ups')} onClick={busy ? undefined : onConfirm} />)}
+      {confirmed && <p className="meta" role="status">{t('Line-ups confirmed.')}</p>}
     </div>
   )
 }

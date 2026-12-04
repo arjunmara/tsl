@@ -4,6 +4,7 @@ import { formatDay, inZone } from '../../domain/format'
 import { removeBackground } from '../../domain/cutout'
 import { downloadAsPng, encodeImage, resizeImage, toCanvas } from '../../domain/image'
 import { messageFor, messages } from '../../domain/messages'
+import { t } from '../../lang'
 import {
   DOCUMENT_TYPES, candidateLine, documentLabel, isMinor, noteNew, sameCandidates, type Candidate, photoBucket, scanBucket, signScan, type Eligibility, type Photo, type RegistrationForm, type SquadPlayer, type StaffMember,
 } from '../../domain/registration'
@@ -32,29 +33,29 @@ const Revert = createContext(0)
 const Confirming = createContext(false)
 type Part = [label: string, was: string, now: string]
 const changeAsk = (who: string, parts: Part[]): Ask => parts.length === 1
-  ? { title: `Change ${who}'s ${parts[0]![0]} from ${parts[0]![1]} to ${parts[0]![2]}?`, before: parts[0]![1], after: parts[0]![2],
-    actionLabel: `Change ${who}'s ${parts[0]![0]}` }
-  : { title: `Change ${who}'s details?`, before: parts.map(([l, was]) => `${l} ${was}`).join(', '), after: parts.map(([l, , now]) => `${l} ${now}`).join(', '),
-    actionLabel: `Save ${who}'s changes` }
+  ? { title: t("Change {who}'s {part} from {was} to {now}?", { who, part: parts[0]![0], was: parts[0]![1], now: parts[0]![2] }), before: parts[0]![1], after: parts[0]![2],
+    actionLabel: t("Change {who}'s {part}", { who, part: parts[0]![0] }) }
+  : { title: t("Change {who}'s details?", { who }), before: parts.map(([l, was]) => `${l} ${was}`).join(', '), after: parts.map(([l, , now]) => `${l} ${now}`).join(', '),
+    actionLabel: t("Save {who}'s changes", { who }) }
 const playerAsk = (p: SquadPlayer, args: Record<string, unknown>) => changeAsk(p.name, [
-  ...('name' in args ? [['name', p.name, String(args.name)] as Part] : []),
-  ...('shirt_number' in args ? [['shirt number', p.shirtNumber === null ? 'none' : String(p.shirtNumber), String(args.shirt_number)] as Part] : []),
-  ...('date_of_birth' in args ? [['date of birth', p.dateOfBirth ? formatDay(p.dateOfBirth) : 'none', formatDay(String(args.date_of_birth))] as Part] : []),
-  ...('consent' in args ? [['photo consent', p.consent ? 'given' : 'not given', args.consent ? 'given' : 'not given'] as Part]
-    : 'given_by' in args ? [['consent name', p.givenBy ?? 'none', String(args.given_by)] as Part] : []),
+  ...('name' in args ? [[t('name'), p.name, String(args.name)] as Part] : []),
+  ...('shirt_number' in args ? [[t('shirt number'), p.shirtNumber === null ? t('none') : String(p.shirtNumber), String(args.shirt_number)] as Part] : []),
+  ...('date_of_birth' in args ? [[t('date of birth'), p.dateOfBirth ? formatDay(p.dateOfBirth) : t('none'), formatDay(String(args.date_of_birth))] as Part] : []),
+  ...('consent' in args ? [[t('photo consent'), p.consent ? t('given') : t('not given'), args.consent ? t('given') : t('not given')] as Part]
+    : 'given_by' in args ? [[t('consent name'), p.givenBy ?? t('none'), String(args.given_by)] as Part] : []),
 ])
-const roleLabel = (k: string) => STAFF_ROLES.find(([r]) => r === k)?.[1] ?? k
+const roleLabel = (k: string) => t(STAFF_ROLES.find(([r]) => r === k)?.[1] ?? k)
 const today = () => inZone(serverNow()).date
 const SHIRT = /^\d{1,2}$/
-const checkName = (v: string) => (v.length > 80 ? messages.name_long : null)
-const checkDob = (v: string) => (v < '1940-01-01' || v > today() ? messages.dob_invalid : null)
-const consentLine = (p: SquadPlayer) => (p.consent ? `photo consent: ${p.givenBy ?? ''}` : 'no photo consent')
+const checkName = (v: string) => (v.length > 80 ? t(messages.name_long) : null)
+const checkDob = (v: string) => (v < '1940-01-01' || v > today() ? t(messages.dob_invalid) : null)
+const consentLine = (p: SquadPlayer) => (p.consent ? t('photo consent: {name}', { name: p.givenBy ?? '' }) : t('no photo consent'))
 /** Anything a family can ask the Organiser to delete (Story 2.10). */
 const hasPersonal = ({ dateOfBirth, photo, givenBy, eligibility: e }: SquadPlayer) =>
   !!(dateOfBirth || photo || givenBy || e?.documentNumber || e?.scanName)
 /** "EMIS number added" once type, number and scan are all given; else what is still needed. */
 const documentLine = ({ eligibility: e }: SquadPlayer) =>
-  (e?.documentType && e.documentNumber && e.scanName ? `${documentLabel(e.documentType)} added` : 'document still needed')
+  (e?.documentType && e.documentNumber && e.scanName ? t('{document} added', { document: documentLabel(e.documentType) }) : t('document still needed'))
 // Control characters a file name may carry are dropped; the server takes at most 120 characters.
 // eslint-disable-next-line no-control-regex
 const fileName = (f: File) => Array.from(f.name.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '').trim()).slice(0, 120).join('') || 'document'
@@ -80,11 +81,11 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
     const r = await send(name, { team_id: teamId, ...args },
       { scope: teamId, ...(confirmed ? { confirmed: true as const } : {}), ...(versionOf ? { versionOf } : {}), ...(upload ? { upload } : {}) })
     void reload()
-    if (confirmed && (r.ok || r.code === 'queued')) setSaved(messages.saved_logged)
+    if (confirmed && (r.ok || r.code === 'queued')) setSaved(t(messages.saved_logged))
     // A conflict waits in the hand-back sheet (Keep theirs / Send mine); any other refusal is said here and dropped.
     if (r.ok || r.code === 'queued' || r.code === 'version_conflict') return null
     if (r.commandId) void forgetRefused(r.commandId)
-    if (r.uploadFailed) return upload?.bucket === photoBucket ? messages.photo_upload_failed : messages.scan_upload_failed
+    if (r.uploadFailed) return t(upload?.bucket === photoBucket ? messages.photo_upload_failed : messages.scan_upload_failed)
     return r.code === 'lineup_violation' && r.message ? r.message : messageFor(r.code)
   }
   const { starters, maxBench } = form.rules
@@ -93,18 +94,18 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
     <Revert.Provider value={reverted}>
       {confirming && <p role="status" className="body">{saved}</p>}
       <ConfirmSheet open={!!asking} title={asking?.title ?? ''} before={asking?.before ?? ''} after={asking?.after ?? ''}
-        actionLabel={asking?.actionLabel ?? 'Confirm this change'} note={messages.logged_note}
+        actionLabel={asking?.actionLabel ?? t('Confirm this change')} note={t(messages.logged_note)}
         onConfirm={() => asking?.answer(true)} onClose={() => (asking?.answer(false), setAsking(null))} />
       <section className="card squad">
-        <h2 className="body-strong">Players · {form.players.length}</h2>
+        <h2 className="body-strong">{t('Players')} · {form.players.length}</h2>
         {starters !== null && maxBench !== null && (
-          <p className="meta">From {starters} to {starters + maxBench} Players: {starters} starters and up to {maxBench} on the bench.</p>
+          <p className="meta">{t('From {from} to {to} Players: {starters} starters and up to {bench} on the bench.', { from: starters, to: starters + maxBench, starters, bench: maxBench })}</p>
         )}
         {form.players.map((p) => <PlayerCard key={p.id} player={p} form={form} run={run} />)}
         <AddPlayer form={form} run={run} />
       </section>
       <section className="card squad">
-        <h2 className="body-strong">Staff · {form.staff.length}</h2>
+        <h2 className="body-strong">{t('Staff')} · {form.staff.length}</h2>
         {form.staff.map((s) => <StaffCard key={s.id} staff={s} form={form} run={run} />)}
         <AddStaff form={form} run={run} />
       </section>
@@ -118,11 +119,11 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
 function ConsentBox({ form, checked, onChange }: { form: RegistrationForm; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <fieldset className="choices">
-      <legend className="body-strong">Photo consent</legend>
+      <legend className="body-strong">{t('Photo consent')}</legend>
       {form.rules.consentStatement && <p className="body">{form.rules.consentStatement}</p>}
       <label className="choice body">
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        Photo consent given
+        {t('Photo consent given')}
       </label>
     </fieldset>
   )
@@ -130,13 +131,13 @@ function ConsentBox({ form, checked, onChange }: { form: RegistrationForm; check
 
 /** Who gives consent: a parent or guardian for a minor (under 18 today), else the person giving it. */
 const givenByField = (minor: boolean) => minor
-  ? { label: "Parent or guardian's name", requiredMessage: messages.guardian_required }
-  : { label: 'Name of the person giving consent', requiredMessage: messages.consent_name_required }
+  ? { label: t("Parent or guardian's name"), requiredMessage: t(messages.guardian_required) }
+  : { label: t('Name of the person giving consent'), requiredMessage: t(messages.consent_name_required) }
 
 const shirtCheck = (players: SquadPlayer[], self?: string) => (v: string) => {
-  if (!SHIRT.test(v) || Number(v) < 1) return messages.shirt_invalid
+  if (!SHIRT.test(v) || Number(v) < 1) return t(messages.shirt_invalid)
   const other = players.find((p) => p.id !== self && p.shirtNumber === Number(v))
-  return other ? `Shirt number ${v} is already used by ${other.name}. Choose another number.` : null
+  return other ? t('Shirt number {v} is already used by {name}. Choose another number.', { v, name: other.name }) : null
 }
 
 function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
@@ -171,14 +172,14 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
     const code = form.team.code
     const p = await run('add_player', { player_id: id, name, shirt_number: Number(v['shirt-number']), date_of_birth: v['date-of-birth'],
       consent, ...(consent ? { given_by: v['given-by'] } : {}) }, undefined, undefined,
-    { title: `Add ${name} to ${code}?`, before: `${code} has ${n} Players`, after: `${code} has ${n + 1} Players, with ${name} #${v['shirt-number']}`,
-      actionLabel: `Add ${name}` })
+    { title: t('Add {name} to {code}?', { name, code }), before: t('{code} has {n} Players', { code, n }), after: t('{code} has {n} Players, with {name} #{shirt}', { code, n: n + 1, name, shirt: v['shirt-number']! }),
+      actionLabel: t('Add {name}', { name }) })
     setBusy(false)
     if (p === CANCELLED) return
     if (p) return setProblem(p)
     const same = looked.name.trim().toLowerCase() === name.trim().toLowerCase() ? picked : null
     if (same) await run('suggest_same_person', { player_id: id, candidate_id: same }, undefined, undefined, 'given')
-    setNotice(`${name} added.`)
+    setNotice(t('{name} added.', { name }))
     lookups.current++
     setId(crypto.randomUUID())
     setLooked({ name: '', found: [] })
@@ -191,27 +192,27 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
 
   return (
     <form key={key} ref={ref} noValidate className="squad-add" onSubmit={(e) => (e.preventDefault(), void add())}>
-      <h3 className="body-strong">Add player</h3>
+      <h3 className="body-strong">{t('Add player')}</h3>
       <p role="status" className="body">{notice}</p>
-      <Field label="Player's name" name="player-name" value="" onSave={look} required requiredMessage={messages.player_name_required}
+      <Field label={t("Player's name")} name="player-name" value="" onSave={look} required requiredMessage={t(messages.player_name_required)}
         validate={checkName} showErrors={showErrors} autoComplete="off" />
       {looked.found.map((c) => (
         <div key={c.id} role="group" aria-label={candidateLine(c)} className="squad-same">
           <p className="body">{candidateLine(c)}</p>
-          <SecondaryButton label="Yes, same person" onClick={() => (setPicked(c.id), setDeclined((d) => d.filter((x) => x !== c.id)))} />
-          <SecondaryButton label="No, a different person" onClick={() => (setPicked((x) => (x === c.id ? null : x)), setDeclined((d) => [...d, c.id]))} />
-          <p role="status" className="meta">{picked === c.id ? 'Marked as the same person.' : declined.includes(c.id) ? 'Marked as a different person.' : ''}</p>
+          <SecondaryButton label={t('Yes, same person')} onClick={() => (setPicked(c.id), setDeclined((d) => d.filter((x) => x !== c.id)))} />
+          <SecondaryButton label={t('No, a different person')} onClick={() => (setPicked((x) => (x === c.id ? null : x)), setDeclined((d) => [...d, c.id]))} />
+          <p role="status" className="meta">{picked === c.id ? t('Marked as the same person.') : declined.includes(c.id) ? t('Marked as a different person.') : ''}</p>
         </div>
       ))}
-      <Field label="Shirt number" name="shirt-number" value="" onSave={() => {}} required requiredMessage={messages.shirt_required}
+      <Field label={t('Shirt number')} name="shirt-number" value="" onSave={() => {}} required requiredMessage={t(messages.shirt_required)}
         validate={shirtCheck(form.players)} showErrors={showErrors} inputMode="numeric" autoComplete="off" />
-      <Field label="Date of birth" name="date-of-birth" type="date" value={dob} onSave={setDob} required requiredMessage={messages.dob_required}
+      <Field label={t('Date of birth')} name="date-of-birth" type="date" value={dob} onSave={setDob} required requiredMessage={t(messages.dob_required)}
         validate={checkDob} showErrors={showErrors} min="1940-01-01" max={today()} hint={formatDay} />
       <ConsentBox form={form} checked={consent} onChange={setConsent} />
       {consent && <Field label={who.label} name="given-by" value="" onSave={() => {}} required requiredMessage={who.requiredMessage}
         validate={checkName} showErrors={showErrors} autoComplete="off" />}
       <Problem text={problem} />
-      <PrimaryButton label="Add this Player" onClick={() => void add()} {...blocked(busy && 'Adding the Player…')} />
+      <PrimaryButton label={t('Add this Player')} onClick={() => void add()} {...blocked(busy && t('Adding the Player…'))} />
     </form>
   )
 }
@@ -261,14 +262,14 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
       <summary>
         <span className="body-strong">{p.name}{p.shirtNumber !== null && ` · #${p.shirtNumber}`}</span>
         <span className="meta"> {consentLine(p)} · {documentLine(p)}</span>
-        {p.sameAs && <span className="meta"> · Suggested: same as {p.name}</span>}
+        {p.sameAs && <span className="meta"> · {t('Suggested: same as {name}', { name: p.name })}</span>}
       </summary>
-      <Field key={`name${rev}`} label="Player's name" value={p.name} onSave={(name) => void save({ name })} required requiredMessage={messages.player_name_required}
+      <Field key={`name${rev}`} label={t("Player's name")} value={p.name} onSave={(name) => void save({ name })} required requiredMessage={t(messages.player_name_required)}
         validate={checkName} autoComplete="off" />
-      <Field key={`shirt${rev}`} label="Shirt number" value={p.shirtNumber === null ? '' : String(p.shirtNumber)} onSave={(v) => void save({ shirt_number: Number(v) })} required
-        requiredMessage={messages.shirt_required} validate={shirtCheck(form.players, p.id)} inputMode="numeric" autoComplete="off" />
-      <Field key={`dob${rev}`} label="Date of birth" type="date" value={p.dateOfBirth} onSave={saveDob} required
-        requiredMessage={messages.dob_required} validate={checkDob} min="1940-01-01" max={today()} hint={formatDay} />
+      <Field key={`shirt${rev}`} label={t('Shirt number')} value={p.shirtNumber === null ? '' : String(p.shirtNumber)} onSave={(v) => void save({ shirt_number: Number(v) })} required
+        requiredMessage={t(messages.shirt_required)} validate={shirtCheck(form.players, p.id)} inputMode="numeric" autoComplete="off" />
+      <Field key={`dob${rev}`} label={t('Date of birth')} type="date" value={p.dateOfBirth} onSave={saveDob} required
+        requiredMessage={t(messages.dob_required)} validate={checkDob} min="1940-01-01" max={today()} hint={formatDay} />
       <ConsentBox form={form} checked={consent} onChange={tick} />
       {consent && <Field key={`${heldDob ? 'guardian' : 'giver'}${rev}`} label={who.label} value={p.consent && !heldDob ? p.givenBy ?? '' : ''} required
         requiredMessage={who.requiredMessage} validate={checkName} showErrors={missing} autoComplete="off"
@@ -278,15 +279,15 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
       <PlayerHistory playerId={p.id} name={p.name} />
       <PhotoSection id={p.id} name={p.name} photo={p.photo} form={form} run={run} />
       <EligibilityProof player={p} form={form} run={run} />
-      <DestructiveButton label="Remove from the Squad" accessibleLabel={`Remove ${p.name} from the Squad`} sheetTitle={`Remove ${p.name}?`}
-        before={`${p.name} in the Squad`} after="Removed, with their details" actionLabel={`Remove ${p.name}`}
-        note={confirming ? messages.logged_note : undefined}
+      <DestructiveButton label={t('Remove from the Squad')} accessibleLabel={t('Remove {name} from the Squad', { name: p.name })} sheetTitle={t('Remove {name}?', { name: p.name })}
+        before={t('{name} in the Squad', { name: p.name })} after={t('Removed, with their details')} actionLabel={t('Remove {name}', { name: p.name })}
+        note={confirming ? t(messages.logged_note) : undefined}
         onConfirm={() => void run('remove_player', { player_id: p.id }, p.id, undefined, 'given').then(setProblem)} />
       {form.organiser && hasPersonal(p) && (
-        <DestructiveButton label="Delete personal details" accessibleLabel={`Delete personal details of ${p.name}`}
-          sheetTitle={`Delete ${p.name}'s personal details?`}
-          before={`${p.name}'s photo, date of birth, guardian's name and document`}
-          after="Deleted; name, Team and matches kept. Backups keep it for up to 30 days." actionLabel="Delete personal details"
+        <DestructiveButton label={t('Delete personal details')} accessibleLabel={t('Delete personal details of {name}', { name: p.name })}
+          sheetTitle={t("Delete {name}'s personal details?", { name: p.name })}
+          before={t("{name}'s photo, date of birth, guardian's name and document", { name: p.name })}
+          after={t('Deleted; name, Team and matches kept. Backups keep it for up to 30 days.')} actionLabel={t('Delete personal details')}
           onConfirm={() => void run('erase_player_personal_data', { player_id: p.id }, p.id).then(setProblem)} />
       )}
     </details>
@@ -318,9 +319,9 @@ function EligibilityProof({ player: p, form, run }: { player: SquadPlayer; form:
     setProblem(null)
     const id = e?.id ?? created.current
     const ask = changeAsk(p.name, [
-      ...('document_type' in fields ? [['document type', documentLabel(e?.documentType ?? null) || 'none', documentLabel(String(fields.document_type)) || 'none'] as Part] : []),
-      ...('document_number' in fields ? [['document number', e?.documentNumber || 'none', String(fields.document_number) || 'none'] as Part] : []),
-      ...('scan_name' in fields ? [['document scan', e?.scanName ?? 'none', String(fields.scan_name)] as Part] : []),
+      ...('document_type' in fields ? [[t('document type'), documentLabel(e?.documentType ?? null) || t('none'), documentLabel(String(fields.document_type)) || t('none')] as Part] : []),
+      ...('document_number' in fields ? [[t('document number'), e?.documentNumber || t('none'), String(fields.document_number) || t('none')] as Part] : []),
+      ...('scan_name' in fields ? [[t('document scan'), e?.scanName ?? t('none'), String(fields.scan_name)] as Part] : []),
     ])
     if (id) return setProblem(await run('edit_eligibility', { player_id: p.id, ...fields }, id, upload, ask))
     const recordId = crypto.randomUUID()
@@ -340,7 +341,7 @@ function EligibilityProof({ player: p, form, run }: { player: SquadPlayer; form:
       try {
         blob = await resizeImage(file, 1600)
       } catch (err) {
-        return setProblem(err instanceof RangeError ? messages.image_too_large : messages.scan_unreadable)
+        return setProblem(t(err instanceof RangeError ? messages.image_too_large : messages.scan_unreadable))
       }
       const path = `${form.team.tournamentId}/${form.team.id}/${p.id}/${crypto.randomUUID()}.webp`
       await save({ scan_path: path, scan_name: fileName(file) },
@@ -352,9 +353,9 @@ function EligibilityProof({ player: p, form, run }: { player: SquadPlayer; form:
 
   if (e?.verified && form.organiser) {
     return (
-      <section className="eligibility" aria-label={`Eligibility for ${p.name}`}>
-        <h3 className="body-strong">Eligibility <StatusPill state="done" label="Verified" /></h3>
-        <p className="body eligibility-verified">Verified. Scan deleted; {numberWord(e.documentType)} kept.</p>
+      <section className="eligibility" aria-label={t('Eligibility for {name}', { name: p.name })}>
+        <h3 className="body-strong">{t('Eligibility')} <StatusPill state="done" label={t('Verified')} /></h3>
+        <p className="body eligibility-verified">{t('Verified. Scan deleted; {number} kept.', { number: numberWord(e.documentType) })}</p>
         <p className="body">{[documentLabel(e.documentType), e.documentNumber].filter(Boolean).join(' · ')}</p>
       </section>
     )
@@ -362,36 +363,36 @@ function EligibilityProof({ player: p, form, run }: { player: SquadPlayer; form:
   if (e?.verified) {
     return (
       <section className="eligibility">
-        <h3 className="body-strong">Eligibility</h3>
+        <h3 className="body-strong">{t('Eligibility')}</h3>
         <p className="body">{[documentLabel(e.documentType), e.documentNumber].filter(Boolean).join(' · ')}</p>
-        <p className="meta">Verified by the organiser.</p>
+        <p className="meta">{t('Verified by the organiser.')}</p>
       </section>
     )
   }
   return (
-    <section className="eligibility" aria-label={`Eligibility for ${p.name}`}>
-      <h3 className="body-strong">Eligibility</h3>
+    <section className="eligibility" aria-label={t('Eligibility for {name}', { name: p.name })}>
+      <h3 className="body-strong">{t('Eligibility')}</h3>
       <div className="ui-field">
-        <label htmlFor={typeId} className="body-strong">Document type</label>
+        <label htmlFor={typeId} className="body-strong">{t('Document type')}</label>
         <select id={typeId} className="ui-input" value={e?.documentType ?? ''}
           onChange={(ev) => ev.target.value && void save({ document_type: ev.target.value })}>
-          {!e?.documentType && <option value="">Choose a document type</option>}
-          {DOCUMENT_TYPES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          {!e?.documentType && <option value="">{t('Choose a document type')}</option>}
+          {DOCUMENT_TYPES.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
         </select>
       </div>
-      <Field label="Document number" value={e?.documentNumber ?? ''} onSave={(document_number) => void save({ document_number })}
-        required requiredMessage={messages.document_number_required} validate={(v) => (v.length > 40 ? messages.number_long : null)}
+      <Field label={t('Document number')} value={e?.documentNumber ?? ''} onSave={(document_number) => void save({ document_number })}
+        required requiredMessage={t(messages.document_number_required)} validate={(v) => (v.length > 40 ? t(messages.number_long) : null)}
         autoComplete="off" />
       <div className="ui-field">
-        <span className="body-strong">Document scan</span>
+        <span className="body-strong">{t('Document scan')}</span>
         {e?.scanName && (
-          <p className="body eligibility-file"><span>{e.scanName}</span><span className="meta"> · Uploaded · only the organiser sees it</span></p>
+          <p className="body eligibility-file"><span>{e.scanName}</span><span className="meta"> · {t('Uploaded · only the organiser sees it')}</span></p>
         )}
         {/* Camera or gallery; the visible label is the button, the input keeps the focus (outline via CSS). */}
         <input id={fileId} className="ui-visually-hidden file-input" type="file" accept="image/*" disabled={uploading}
           onChange={(ev) => (void pick(ev.target.files?.[0]), (ev.target.value = ''))} />
         <label htmlFor={fileId} className="ui-button ui-secondary file-button" aria-disabled={uploading || undefined}>
-          {uploading ? 'Uploading the document scan…' : e?.scanName ? 'Replace the document scan' : 'Upload the document scan'}
+          {uploading ? t('Uploading the document scan…') : e?.scanName ? t('Replace the document scan') : t('Upload the document scan')}
         </label>
       </div>
       <Problem text={problem} />
@@ -401,7 +402,7 @@ function EligibilityProof({ player: p, form, run }: { player: SquadPlayer; form:
 }
 
 /** "EMIS number", "Birth certificate number": what verification keeps. */
-const numberWord = (t: string | null) => (t === 'emis' ? 'EMIS number' : `${documentLabel(t) || 'document'} number`)
+const numberWord = (type: string | null) => (type === 'emis' ? t('EMIS number') : t('{document} number', { document: documentLabel(type) || t('document') }))
 
 /**
  * The Organiser's scan viewer inside the Player card (Story 2.7): "View document" signs a five-minute URL and shows the scan
@@ -414,7 +415,7 @@ function ScanViewer({ player: p, record: e, run }: { player: SquadPlayer; record
   const [full, setFull] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const alt = `${documentLabel(e.documentType)} for ${p.name}${e.uploadedAt ? `, uploaded ${formatDay(inZone(e.uploadedAt).date)}` : ''}`
+  const alt = e.uploadedAt ? t('{document} for {name}, uploaded {day}', { document: documentLabel(e.documentType), name: p.name, day: formatDay(inZone(e.uploadedAt).date) }) : t('{document} for {name}', { document: documentLabel(e.documentType), name: p.name })
 
   async function view() {
     if (!e.scanPath || busy) return
@@ -422,7 +423,7 @@ function ScanViewer({ player: p, record: e, run }: { player: SquadPlayer; record
     setBusy(true)
     const signed = await signScan(e.scanPath)
     setBusy(false)
-    if (!signed) return setProblem(messages.scan_view_failed)
+    if (!signed) return setProblem(t(messages.scan_view_failed))
     setUrl(signed)
   }
   async function verify() {
@@ -436,13 +437,13 @@ function ScanViewer({ player: p, record: e, run }: { player: SquadPlayer; record
 
   return (
     <div className="scan-viewer">
-      {e.scanPath && !url && <SecondaryButton label="View document" onClick={() => void view()} />}
+      {e.scanPath && !url && <SecondaryButton label={t('View document')} onClick={() => void view()} />}
       {url && (
         <figure className="scan-figure">
           <ZoomBox full={full}>
             <button type="button" className="scan-image" aria-expanded={full} onClick={() => setFull((f) => !f)}
-              aria-label={full ? 'Show the document smaller' : 'Show the document at full resolution'}>
-              <img src={url} alt={alt} onError={() => (setUrl(null), setProblem(messages.scan_view_failed))} />
+              aria-label={full ? t('Show the document smaller') : t('Show the document at full resolution')}>
+              <img src={url} alt={alt} onError={() => (setUrl(null), setProblem(t(messages.scan_view_failed)))} />
             </button>
           </ZoomBox>
           <figcaption className="meta">{e.scanName}</figcaption>
@@ -450,8 +451,8 @@ function ScanViewer({ player: p, record: e, run }: { player: SquadPlayer; record
       )}
       {(url || !e.scanPath) && e.documentNumber && (
         <>
-          <p className="body">Document number: <span className="body-strong">{e.documentNumber}</span></p>
-          {!confirming && <PrimaryButton label="Mark verified" onClick={() => void verify()} {...blocked(busy && 'Saving…')} />}
+          <p className="body">{t('Document number')}: <span className="body-strong">{e.documentNumber}</span></p>
+          {!confirming && <PrimaryButton label={t('Mark verified')} onClick={() => void verify()} {...blocked(busy && t('Saving…'))} />}
         </>
       )}
       <Problem text={problem} />
@@ -526,7 +527,7 @@ function PhotoSection({ id, name, photo, form, run }: { id: string; name: string
     try {
       picked.current = await toCanvas(file, PHOTO_MAX)
     } catch {
-      return setProblem(messages.photo_unreadable)
+      return setProblem(t(messages.photo_unreadable))
     }
     picked.current.toBlob(show)
     await cut()
@@ -542,7 +543,7 @@ function PhotoSection({ id, name, photo, form, run }: { id: string; name: string
     } catch (err) {
       if (!(err instanceof RangeError)) return setPhase('failed')
       setPhase('idle')
-      return setProblem(messages.image_too_large)
+      return setProblem(t(messages.image_too_large))
     }
     await store(blob, true)
   }
@@ -553,7 +554,7 @@ function PhotoSection({ id, name, photo, form, run }: { id: string; name: string
     try {
       blob = await encodeImage(canvas, PHOTO_LIMIT)
     } catch {
-      return setProblem(messages.image_too_large)
+      return setProblem(t(messages.image_too_large))
     }
     await store(blob, false)
   }
@@ -563,7 +564,7 @@ function PhotoSection({ id, name, photo, form, run }: { id: string; name: string
     const path = `${form.team.tournamentId}/${form.team.id}/${id}/${crypto.randomUUID()}.webp`
     const refused = await run('set_photo', { person_id: id, photo_path: path, is_cutout: cutout }, id,
       { bucket: photoBucket, path, blob, contentType: blob.type || 'image/webp', upsert: false },
-      changeAsk(name, [['photo', photo ? 'the current photo' : 'no photo', 'the new photo']]))
+      changeAsk(name, [[t('photo'), photo ? t('the current photo') : t('no photo'), t('the new photo')]]))
     // Refused (upload or command): the stored photo, if any, shows again.
     if (refused) show(null)
     picked.current = null
@@ -574,30 +575,30 @@ function PhotoSection({ id, name, photo, form, run }: { id: string; name: string
     try {
       await downloadAsPng(photo!.url!, name)
     } catch {
-      setProblem(messages.photo_download_failed)
+      setProblem(t(messages.photo_download_failed))
     }
   }
 
   const src = preview ?? photo?.url
   return (
-    <section className="photo" aria-label={`Photo of ${name}`}>
-      <h3 className="body-strong">Photo</h3>
-      {src && <img className="photo-image" src={src} alt={`Photo of ${name}`} />}
-      {phase === 'idle' && photo && <p className="meta">{photo.cutout ? 'Background removed' : 'Kept with its background'}</p>}
-      <p role="status" className="body">{phase === 'removing' ? 'Removing background…' : ''}</p>
+    <section className="photo" aria-label={t('Photo of {name}', { name })}>
+      <h3 className="body-strong">{t('Photo')}</h3>
+      {src && <img className="photo-image" src={src} alt={t('Photo of {name}', { name })} />}
+      {phase === 'idle' && photo && <p className="meta">{photo.cutout ? t('Background removed') : t('Kept with its background')}</p>}
+      <p role="status" className="body">{phase === 'removing' ? t('Removing background…') : ''}</p>
       {phase === 'failed' && (
         <div className="photo-failed">
-          <p role="alert" className="body-strong">{messages.cutout_failed}</p>
-          <PrimaryButton label="Try removing the background again" onClick={() => void cut()} />
-          <SecondaryButton label="Keep the photo with its background" onClick={() => void keep()} />
+          <p role="alert" className="body-strong">{t(messages.cutout_failed)}</p>
+          <PrimaryButton label={t('Try removing the background again')} onClick={() => void cut()} />
+          <SecondaryButton label={t('Keep the photo with its background')} onClick={() => void keep()} />
         </div>
       )}
       <input id={inputId} className="ui-visually-hidden file-input" type="file" accept="image/*" disabled={phase === 'removing'}
         onChange={(ev) => (void pick(ev.target.files?.[0]), (ev.target.value = ''))} />
       <label htmlFor={inputId} className="ui-button ui-secondary file-button" aria-disabled={phase === 'removing' || undefined}>
-        {photo || preview ? 'Change photo' : 'Add photo'}
+        {photo || preview ? t('Change photo') : t('Add photo')}
       </label>
-      {photo?.url && phase === 'idle' && <SecondaryButton label="Download the photo as PNG" onClick={() => void download()} />}
+      {photo?.url && phase === 'idle' && <SecondaryButton label={t('Download the photo as PNG')} onClick={() => void download()} />}
       <Problem text={problem} />
     </section>
   )
@@ -607,7 +608,7 @@ function RoleSelect({ roles, value, onChange }: { roles: string[]; value: string
   const id = useId()
   return (
     <div className="ui-field">
-      <label htmlFor={id} className="body-strong">Role</label>
+      <label htmlFor={id} className="body-strong">{t('Role')}</label>
       <select id={id} name="staff-role" className="ui-input" value={value} onChange={(e) => onChange(e.target.value)}>
         {roles.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
       </select>
@@ -623,7 +624,7 @@ function AddStaff({ form, run }: { form: RegistrationForm; run: Run }) {
   const [problem, setProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  if (!roles.length) return <p className="body">The Line-up rules allow no Staff for this Season.</p>
+  if (!roles.length) return <p className="body">{t('The Line-up rules allow no Staff for this Season.')}</p>
   const picked = roles.includes(role) ? role : roles[0]!
 
   async function add() {
@@ -635,24 +636,24 @@ function AddStaff({ form, run }: { form: RegistrationForm; run: Run }) {
     await noteNew(id)
     const code = form.team.code
     const p = await run('add_staff', { staff_id: id, name: v['staff-name'], role: picked }, undefined, undefined,
-      { title: `Add ${v['staff-name']} to ${code}?`, before: `${code} has ${form.staff.length} Staff`,
-        after: `${code} has ${form.staff.length + 1} Staff, with ${v['staff-name']} as ${roleLabel(picked)}`, actionLabel: `Add ${v['staff-name']}` })
+      { title: t('Add {name} to {code}?', { name: v['staff-name']!, code }), before: t('{code} has {n} Staff', { code, n: form.staff.length }),
+        after: t('{code} has {n} Staff, with {name} as {role}', { code, n: form.staff.length + 1, name: v['staff-name']!, role: roleLabel(picked) }), actionLabel: t('Add {name}', { name: v['staff-name']! }) })
     setBusy(false)
     if (p === CANCELLED) return
     if (p) return setProblem(p)
-    setNotice(`${v['staff-name']} added as ${roleLabel(picked)}.`)
+    setNotice(t('{name} added as {role}.', { name: v['staff-name']!, role: roleLabel(picked) }))
     setKey((n) => n + 1)
   }
 
   return (
     <form key={key} ref={ref} noValidate className="squad-add" onSubmit={(e) => (e.preventDefault(), void add())}>
-      <h3 className="body-strong">Add staff</h3>
+      <h3 className="body-strong">{t('Add staff')}</h3>
       <p role="status" className="body">{notice}</p>
-      <Field label="Staff member's name" name="staff-name" value="" onSave={() => {}} required requiredMessage={messages.staff_name_required}
+      <Field label={t("Staff member's name")} name="staff-name" value="" onSave={() => {}} required requiredMessage={t(messages.staff_name_required)}
         validate={checkName} showErrors={showErrors} autoComplete="off" />
       <RoleSelect roles={roles} value={picked} onChange={setRole} />
       <Problem text={problem} />
-      <PrimaryButton label="Add this Staff member" onClick={() => void add()} {...blocked(busy && 'Adding the Staff member…')} />
+      <PrimaryButton label={t('Add this Staff member')} onClick={() => void add()} {...blocked(busy && t('Adding the Staff member…'))} />
     </form>
   )
 }
@@ -662,8 +663,8 @@ function StaffCard({ staff: s, form, run }: { staff: StaffMember; form: Registra
   const rev = useContext(Revert)
   const confirming = useContext(Confirming)
   const save = async (args: Record<string, unknown>) => setProblem(await run('edit_staff', { staff_id: s.id, ...args }, s.id, undefined, changeAsk(s.name, [
-    ...('name' in args ? [['name', s.name, String(args.name)] as Part] : []),
-    ...('role' in args ? [['role', roleLabel(s.role), roleLabel(String(args.role))] as Part] : []),
+    ...('name' in args ? [[t('name'), s.name, String(args.name)] as Part] : []),
+    ...('role' in args ? [[t('role'), roleLabel(s.role), roleLabel(String(args.role))] as Part] : []),
   ])))
   // A role the rules no longer allow still shows, so the person sees what to change.
   const roles = form.rules.staffRoles.includes(s.role) ? form.rules.staffRoles : [s.role, ...form.rules.staffRoles]
@@ -673,14 +674,14 @@ function StaffCard({ staff: s, form, run }: { staff: StaffMember; form: Registra
         <span className="body-strong">{s.name}</span>
         <span className="meta"> {roleLabel(s.role)}</span>
       </summary>
-      <Field key={rev} label="Staff member's name" value={s.name} onSave={(name) => void save({ name })} required
-        requiredMessage={messages.staff_name_required} validate={checkName} autoComplete="off" />
+      <Field key={rev} label={t("Staff member's name")} value={s.name} onSave={(name) => void save({ name })} required
+        requiredMessage={t(messages.staff_name_required)} validate={checkName} autoComplete="off" />
       <RoleSelect roles={roles} value={s.role} onChange={(role) => void save({ role })} />
       <Problem text={problem} />
       <PhotoSection id={s.id} name={s.name} photo={s.photo} form={form} run={run} />
-      <DestructiveButton label="Remove from the Staff" accessibleLabel={`Remove ${s.name} from the Staff`} sheetTitle={`Remove ${s.name}?`}
-        before={`${s.name}, ${roleLabel(s.role)}`} after="Removed from the Staff" actionLabel={`Remove ${s.name}`}
-        note={confirming ? messages.logged_note : undefined}
+      <DestructiveButton label={t('Remove from the Staff')} accessibleLabel={t('Remove {name} from the Staff', { name: s.name })} sheetTitle={t('Remove {name}?', { name: s.name })}
+        before={`${s.name}, ${roleLabel(s.role)}`} after={t('Removed from the Staff')} actionLabel={t('Remove {name}', { name: s.name })}
+        note={confirming ? t(messages.logged_note) : undefined}
         onConfirm={() => void run('remove_staff', { staff_id: s.id }, s.id, undefined, 'given').then(setProblem)} />
     </details>
   )
@@ -694,7 +695,7 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
   async function submit() {
     // The one rule this phone can check offline; the server checks them all.
     if (starters !== null && form.players.length < starters) {
-      return setProblem(`Squad needs at least ${starters} Player${starters === 1 ? '' : 's'}. You have ${form.players.length}.`)
+      return setProblem(starters === 1 ? t('Squad needs at least 1 Player. You have {n}.', { n: form.players.length }) : t('Squad needs at least {starters} Players. You have {n}.', { starters, n: form.players.length }))
     }
     setBusy(true)
     setProblem(await run('submit_team', {}))
@@ -702,17 +703,17 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
   }
   return (
     <section className="card">
-      <h2 className="body-strong">Review</h2>
+      <h2 className="body-strong">{t('Review')}</h2>
       {status === 'submitted' || status === 'approved' ? (
         <>
-          <StatusPill state={status === 'approved' ? 'done' : 'pending'} label={status === 'approved' ? 'Approved' : 'Submitted'} />
-          <p className="body">{status === 'approved' ? 'The organiser approved this Team.'
-            : 'Sent for review. You can still change the Squad until the deadline.'}</p>
+          <StatusPill state={status === 'approved' ? 'done' : 'pending'} label={status === 'approved' ? t('Approved') : t('Submitted')} />
+          <p className="body">{status === 'approved' ? t('The organiser approved this Team.')
+            : t('Sent for review. You can still change the Squad until the deadline.')}</p>
         </>
       ) : (
         <>
-          <p className="body">When the Squad and Staff are complete, send them to the organiser.</p>
-          <PrimaryButton label="Send this Team for review" onClick={() => void submit()} {...blocked(busy && 'Sending the Team…')} />
+          <p className="body">{t('When the Squad and Staff are complete, send them to the organiser.')}</p>
+          <PrimaryButton label={t('Send this Team for review')} onClick={() => void submit()} {...blocked(busy && t('Sending the Team…'))} />
         </>
       )}
       <Problem text={problem} />
@@ -725,16 +726,16 @@ export function ClosedSquad({ form }: { form: RegistrationForm }) {
   return (
     <>
       <section className="card">
-        <h2 className="body-strong">Players · {form.players.length}</h2>
+        <h2 className="body-strong">{t('Players')} · {form.players.length}</h2>
         <ul className="squad-list">
           {form.players.map((p) => <li key={p.id} className="body">
-            <span>{p.name}{p.shirtNumber !== null && ` · #${p.shirtNumber}`} · {documentLabel(p.eligibility?.documentType ?? null) || 'no document'} · {consentLine(p)}</span>
+            <span>{p.name}{p.shirtNumber !== null && ` · #${p.shirtNumber}`} · {documentLabel(p.eligibility?.documentType ?? null) || t('no document')} · {consentLine(p)}</span>
             <PlayerHistory playerId={p.id} name={p.name} />
           </li>)}
         </ul>
       </section>
       <section className="card">
-        <h2 className="body-strong">Staff · {form.staff.length}</h2>
+        <h2 className="body-strong">{t('Staff')} · {form.staff.length}</h2>
         <ul className="squad-list">
           {form.staff.map((s) => <li key={s.id} className="body">{s.name} · {roleLabel(s.role)}</li>)}
         </ul>

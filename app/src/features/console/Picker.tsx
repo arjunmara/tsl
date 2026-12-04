@@ -1,4 +1,5 @@
 import type { SquadPlayer } from '../../domain/console'
+import { t } from '../../lang'
 import { Sheet } from '../../ui/Sheet'
 
 /** A Player tile; note ("Bench") says where the Player is. */
@@ -58,7 +59,7 @@ export function Picker({ title, players, groups, extras, chosen, onPick, onClose
               </div>
             )}
             <div className="ui-sheet-actions">
-              <button type="button" className="ui-button ui-secondary" onClick={close}>Cancel</button>
+              <button type="button" className="ui-button ui-secondary" onClick={close}>{t('Cancel')}</button>
             </div>
           </>
         )

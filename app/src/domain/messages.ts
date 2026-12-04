@@ -1,3 +1,4 @@
+import { t } from '../lang'
 import { BS_RANGE, formatDate } from './format'
 
 // Every failure text the app shows, in plain English. One map, keyed by code.
@@ -262,6 +263,6 @@ export const teamsAboveQualifiers = (qualifiers: number) =>
 
 export type MessageCode = keyof typeof messages
 
-/** Text for any code, e.g. from a command; unknown codes get the generic message. */
+/** Text for any code, e.g. from a command; unknown codes get the generic message. In Nepali where the dictionary has it (a Scorer or Team manager's page). */
 export const messageFor = (code: string | null): string =>
-  code && Object.hasOwn(messages, code) ? messages[code as MessageCode] : messages.unknown
+  t(code && Object.hasOwn(messages, code) ? messages[code as MessageCode] : messages.unknown)

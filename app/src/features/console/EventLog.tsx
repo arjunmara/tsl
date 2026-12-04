@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { dividerText, eventMinute, eventText, scorerName, type Console, type ConsoleTeam, type EventKind, type MatchEvent, type SquadPlayer } from '../../domain/console'
+import { t } from '../../lang'
 import { Sheet } from '../../ui/Sheet'
 
 const icons: Record<EventKind, string> = { card: '🟨', foul: '✋', sub: '🔄', timeout: '⏸', missed_penalty: '🥅' }
@@ -24,7 +25,7 @@ export function EventLog({ c, waiting, onEdit, onShare }: { c: Console; waiting:
   const rows = c.events.filter((e) => e.kind === 'goal' || e.teamId || dividerText(e, c.rules))
   return (
     <section className="event-log-panel" aria-labelledby="event-log" tabIndex={scrolls ? 0 : undefined}>
-      <h2 id="event-log" className="body-strong">Event log</h2>
+      <h2 id="event-log" className="body-strong">{t('Event log')}</h2>
       <ul className="event-log">
         {rows.map((e) => {
           if (e.kind !== 'goal' && !e.teamId) return <li key={e.id} className="body">{dividerText(e, c.rules)}</li>
@@ -35,8 +36,8 @@ export function EventLog({ c, waiting, onEdit, onShare }: { c: Console; waiting:
                 <span aria-hidden="true">{icons[e.kind as EventKind]}</span>
                 <span className="body-strong">{eventMinute(e, c.rules)}</span>
                 <span className="event-goal-text">{text}</span>
-                {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>Waiting</span>}
-                {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Edit event at ${eventMinute(e, c.rules)}: ${text}`} onClick={() => onEdit(e)}>Edit event</button>}
+                {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>{t('Waiting')}</span>}
+                {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={t('Edit event at {minute}: {text}', { minute: eventMinute(e, c.rules), text })} onClick={() => onEdit(e)}>{t('Edit event')}</button>}
               </li>
             )
           }
@@ -46,17 +47,17 @@ export function EventLog({ c, waiting, onEdit, onShare }: { c: Console; waiting:
             <li key={e.id} className="body event-goal" data-goal={e.id}>
               <span aria-hidden="true">⚽</span>
               <span className="body-strong">{eventMinute(e, c.rules)}</span>
-              <span className="event-goal-text">{who}{assist ? ` · assist ${assist}` : ''} · {team(e)?.code}</span>
-              {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>Waiting</span>}
+              <span className="event-goal-text">{who}{assist ? ` · ${t('assist {name}', { name: assist })}` : ''} · {team(e)?.code}</span>
+              {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>{t('Waiting')}</span>}
               <span className="event-goal-actions">
-                {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Edit goal at ${eventMinute(e, c.rules)} by ${who}`} onClick={() => onEdit(e)}>Edit goal</button>}
-                {onShare && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={`Share goal Graphic for ${who} ${eventMinute(e, c.rules)}`} onClick={() => onShare(e)}>Share goal</button>}
+                {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={t('Edit goal at {minute} by {who}', { minute: eventMinute(e, c.rules), who })} onClick={() => onEdit(e)}>{t('Edit goal')}</button>}
+                {onShare && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={t('Share goal Graphic for {who} {minute}', { who, minute: eventMinute(e, c.rules) })} onClick={() => onShare(e)}>{t('Share goal')}</button>}
               </span>
             </li>
           )
         })}
       </ul>
-      {!rows.length && <p className="meta">Nothing has happened yet.</p>}
+      {!rows.length && <p className="meta">{t('Nothing has happened yet.')}</p>}
     </section>
   )
 }
@@ -73,21 +74,21 @@ export function EditGoal({ event, team, players, onSave, onAssist, onDelete, onC
     <button key={value} type="button" className="ui-button ui-secondary picker-tile" aria-pressed={who === value} onClick={() => setWho(value)}>{label}</button>
   )
   return (
-    <Sheet open title={`Edit goal for ${team?.name ?? 'the Team'}`} dismissOutside onClose={onClose}>
+    <Sheet open title={t('Edit goal for {team}', { team: team?.name ?? t('the Team') })} dismissOutside onClose={onClose}>
       {({ close }) => (
         <>
           <ul className="picker-tiles">
             {players.map((p) => <li key={p.playerId}>{choice(p.playerId, p.shirt === null ? p.name : `${p.name} ${p.shirt}`)}</li>)}
           </ul>
-          <div className="ui-sheet-actions">{choice('own', 'Own goal')}{choice('unknown', 'Unknown scorer')}</div>
-          <label className="body" htmlFor="goal-minute">Minute of the goal</label>
+          <div className="ui-sheet-actions">{choice('own', t('Own goal'))}{choice('unknown', t('Unknown scorer'))}</div>
+          <label className="body" htmlFor="goal-minute">{t('Minute of the goal')}</label>
           <input id="goal-minute" className="ui-input" inputMode="numeric" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
-          {minute === null && <p className="meta ui-reason">Use whole minutes from 0 to 400, like 26.</p>}
+          {minute === null && <p className="meta ui-reason">{t('Use whole minutes from 0 to 400, like 26.')}</p>}
           <div className="ui-sheet-actions">
-            <button type="button" className="ui-button ui-primary" disabled={minute === null} onClick={() => { close(); onSave(who, minute!) }}>Save goal</button>
-            {!event.ownGoal && <button type="button" className="ui-button ui-secondary" onClick={() => { close(); onAssist() }}>Add assist</button>}
-            <button type="button" className="ui-button ui-secondary ui-destructive" onClick={() => { close(); onDelete() }}>Delete goal</button>
-            <button type="button" className="ui-button ui-secondary" onClick={close}>Cancel</button>
+            <button type="button" className="ui-button ui-primary" disabled={minute === null} onClick={() => { close(); onSave(who, minute!) }}>{t('Save goal')}</button>
+            {!event.ownGoal && <button type="button" className="ui-button ui-secondary" onClick={() => { close(); onAssist() }}>{t('Add assist')}</button>}
+            <button type="button" className="ui-button ui-secondary ui-destructive" onClick={() => { close(); onDelete() }}>{t('Delete goal')}</button>
+            <button type="button" className="ui-button ui-secondary" onClick={close}>{t('Cancel')}</button>
           </div>
         </>
       )}
@@ -105,7 +106,7 @@ export function EditEvent({ event, team, players, onSave, onDelete, onClose }: {
   const minute = /^\d{1,3}$/.test(text.trim()) && Number(text) <= 400 ? Number(text) : null
   const hasPlayer = event.kind !== 'foul' && event.kind !== 'timeout'
   return (
-    <Sheet open title={`Edit event for ${team?.name ?? 'the Team'}`} dismissOutside onClose={onClose}>
+    <Sheet open title={t('Edit event for {team}', { team: team?.name ?? t('the Team') })} dismissOutside onClose={onClose}>
       {({ close }) => (
         <>
           {hasPlayer && (
@@ -117,13 +118,13 @@ export function EditEvent({ event, team, players, onSave, onDelete, onClose }: {
               ))}
             </ul>
           )}
-          <label className="body" htmlFor="event-minute">Minute of the event</label>
+          <label className="body" htmlFor="event-minute">{t('Minute of the event')}</label>
           <input id="event-minute" className="ui-input" inputMode="numeric" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
-          {minute === null && <p className="meta ui-reason">Use whole minutes from 0 to 400, like 26.</p>}
+          {minute === null && <p className="meta ui-reason">{t('Use whole minutes from 0 to 400, like 26.')}</p>}
           <div className="ui-sheet-actions">
-            <button type="button" className="ui-button ui-primary" disabled={minute === null} onClick={() => { close(); onSave(who, minute!) }}>Save event</button>
-            <button type="button" className="ui-button ui-secondary ui-destructive" onClick={() => { close(); onDelete() }}>Delete event</button>
-            <button type="button" className="ui-button ui-secondary" onClick={close}>Cancel</button>
+            <button type="button" className="ui-button ui-primary" disabled={minute === null} onClick={() => { close(); onSave(who, minute!) }}>{t('Save event')}</button>
+            <button type="button" className="ui-button ui-secondary ui-destructive" onClick={() => { close(); onDelete() }}>{t('Delete event')}</button>
+            <button type="button" className="ui-button ui-secondary" onClick={close}>{t('Cancel')}</button>
           </div>
         </>
       )}

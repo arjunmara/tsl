@@ -2,6 +2,7 @@ import { domToBlob } from 'modern-screenshot'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { caption, graphicFile, type PlayerData, type ResultData } from '../../domain/graphics'
 import type { ListData } from '../../domain/listGraphics'
+import { t } from '../../lang'
 import { messages } from '../../domain/messages'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Problem } from '../auth/Screen'
@@ -78,7 +79,7 @@ function GraphicView<D>({ heading, data, problem: dataProblem, text, file: fileN
   useEffect(() => {
     if (!data || !node.current || !canRender) return
     let live = true
-    makePng(node.current).then((b) => live && setDone({ k: key, b }), () => live && setMade({ k: key, text: messages.graphic_failed }))
+    makePng(node.current).then((b) => live && setDone({ k: key, b }), () => live && setMade({ k: key, text: t(messages.graphic_failed) }))
     return () => {
       live = false
     }
@@ -106,10 +107,10 @@ function GraphicView<D>({ heading, data, problem: dataProblem, text, file: fileN
     save()
     try {
       await navigator.clipboard.writeText(text)
-      setNotice(messages.image_saved)
+      setNotice(t(messages.image_saved))
       setWords('')
     } catch {
-      setNotice(messages.image_saved_no_copy)
+      setNotice(t(messages.image_saved_no_copy))
       setWords(text)
     }
   }
@@ -139,16 +140,16 @@ function GraphicView<D>({ heading, data, problem: dataProblem, text, file: fileN
             {children(node, data)}
           </div>
         )}
-        {!png && !problem && <div className="graphic-placeholder skeleton-card"><p className="meta">Making the Graphic…</p></div>}
+        {!png && !problem && <div className="graphic-placeholder skeleton-card"><p className="meta">{t('Making the Graphic…')}</p></div>}
       </div>
       <Problem text={problem} />
-      {problem && <SecondaryButton label="Try making this Graphic again" aria-label={named('Try making this Graphic again', retryLabel, heading)}
+      {problem && <SecondaryButton label={t('Try making this Graphic again')} aria-label={named(t('Try making this Graphic again'), retryLabel, heading)}
         onClick={() => (setMade(null), setAttempt((n) => n + 1), onRetry())} />}
       {png && (
         <div className="ui-sheet-actions">
-          {primary ? <PrimaryButton label="Share this Graphic" aria-label={named('Share this Graphic', shareLabel, heading)} onClick={() => void share()} />
-            : <SecondaryButton label="Share this Graphic" aria-label={named('Share this Graphic', shareLabel, heading)} onClick={() => void share()} />}
-          <SecondaryButton label="Download this Graphic" aria-label={named('Download this Graphic', downloadLabel, heading)} onClick={() => void saveAndCopy()} />
+          {primary ? <PrimaryButton label={t('Share this Graphic')} aria-label={named(t('Share this Graphic'), shareLabel, heading)} onClick={() => void share()} />
+            : <SecondaryButton label={t('Share this Graphic')} aria-label={named(t('Share this Graphic'), shareLabel, heading)} onClick={() => void share()} />}
+          <SecondaryButton label={t('Download this Graphic')} aria-label={named(t('Download this Graphic'), downloadLabel, heading)} onClick={() => void saveAndCopy()} />
         </div>
       )}
       <p role="status" aria-live="polite" className="body-strong">{notice}</p>
@@ -160,8 +161,8 @@ function GraphicView<D>({ heading, data, problem: dataProblem, text, file: fileN
 /** The Result Graphic card of a finished Match (Story 5.1), first in the pack. */
 export function ResultCard({ data, onRetry, ...pack }: { data: ResultData; onRetry: () => void } & PackProps) {
   return (
-    <GraphicView {...pack} heading="Result Graphic" data={data} problem={null} text={caption(data)} file={graphicFile(data)}
-      retryLabel="Try making this Graphic again" shareLabel="Share this Graphic" downloadLabel="Download this Graphic" onRetry={onRetry}>
+    <GraphicView {...pack} heading={t('Result Graphic')} data={data} problem={null} text={caption(data)} file={graphicFile(data)}
+      retryLabel={t('Try making this Graphic again')} shareLabel={t('Share this Graphic')} downloadLabel={t('Download this Graphic')} onRetry={onRetry}>
       {(ref, d) => <Result ref={ref} data={d} />}
     </GraphicView>
   )

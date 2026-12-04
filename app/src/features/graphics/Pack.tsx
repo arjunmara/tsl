@@ -3,8 +3,10 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import type { Console } from '../../domain/console'
 import { combinedCaption, emptyReason, graphicFile, matchOfConsole, packConsole, packData, type Kind, type Pack as PackT, type PlayerData } from '../../domain/graphics'
 import { matchMeta, matchSeason, seasonMatches, type Match } from '../../domain/matches'
+import { t } from '../../lang'
 import { messages } from '../../domain/messages'
 import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
+import { LangToggle } from '../../ui/LangToggle'
 import { Sheet } from '../../ui/Sheet'
 import { Problem } from '../auth/Screen'
 import { sideText, useMatches } from '../home/Fixtures'
@@ -87,7 +89,7 @@ function PackBody({ tournamentId, seasonId, match, scorer = false }: { tournamen
     let live = true
     void packData(tournamentId, seasonId, match, scorer).then((r) => {
       if (!live) return
-      if ('code' in r) return setProblem(r.code === 'offline' ? messages.offline : r.code === 'unavailable' ? messages.pack_scorer_only : messages.graphic_failed)
+      if ('code' in r) return setProblem(t(r.code === 'offline' ? messages.offline : r.code === 'unavailable' ? messages.pack_scorer_only : messages.graphic_failed))
       setProblem(null)
       // Signing makes a new URL every read: only changed content (the cut-out aside) needs new PNGs.
       const k = JSON.stringify({ ...r, players: r.players.map((d) => ({ ...d, base: 0, cutout: !!d.cutout })), result: r.result })
@@ -141,9 +143,9 @@ function PackBody({ tournamentId, seasonId, match, scorer = false }: { tournamen
     pngs.forEach((b, i) => saveBlob(b, names[i]!))
     try {
       await navigator.clipboard.writeText(text)
-      setNotice(messages.images_saved)
+      setNotice(t(messages.images_saved))
     } catch {
-      setNotice(messages.images_saved_no_copy)
+      setNotice(t(messages.images_saved_no_copy))
       setWords(text)
     }
   }
@@ -152,17 +154,17 @@ function PackBody({ tournamentId, seasonId, match, scorer = false }: { tournamen
     return problem ? (
       <>
         <Problem text={problem} />
-        <SecondaryButton label="Try loading the pack again" onClick={again} />
+        <SecondaryButton label={t('Try loading the pack again')} onClick={again} />
       </>
-    ) : <div aria-busy="true"><p className="ui-visually-hidden">Loading</p><div className="skeleton-card" /></div>
+    ) : <div aria-busy="true"><p className="ui-visually-hidden">{t('Loading')}</p><div className="skeleton-card" /></div>
   }
   return (
     <>
       <p className="meta">{matchMeta(match)}</p>
-      {pack.kept && <p role="status" className="banner body-strong">{messages.pack_kept}</p>}
+      {pack.kept && <p role="status" className="banner body-strong">{t(messages.pack_kept)}</p>}
       {allReady
-        ? <PrimaryButton label="Share all Graphics" onClick={() => void shareAll()} />
-        : <PrimaryButton label="Share all Graphics" disabled disabledReason="Available once every Graphic is made." />}
+        ? <PrimaryButton label={t('Share all Graphics')} onClick={() => void shareAll()} />
+        : <PrimaryButton label={t('Share all Graphics')} disabled disabledReason={t('Available once every Graphic is made.')} />}
       <p role="status" aria-live="polite" className="body-strong">{notice}</p>
       {words && <p className="body graphic-caption">{words}</p>}
       <Problem text={problem} />
@@ -170,7 +172,7 @@ function PackBody({ tournamentId, seasonId, match, scorer = false }: { tournamen
       {KINDS.map((k) => {
         const cards = pack.players.map((d, i) => ({ d, i: i + 1 })).filter((x) => x.d.kind === k)
         return cards.length === 0
-          ? <p key={k} className="meta">{emptyReason[k]}</p>
+          ? <p key={k} className="meta">{t(emptyReason[k])}</p>
           : cards.map(({ d, i }) => <PlayerCard key={`${gen}-${i}`} primary={false} data={d} onRetry={again} canRender={canRender(i)} onState={set(i)} />)
       })}
     </>
@@ -203,26 +205,27 @@ export function ScorerPackPage() {
   return (
     <main className="home">
       <header className="home-bar">
-        <IconButton label="Back to Matches you scored" onClick={back}>{backIcon}</IconButton>
-        <h1 className="title home-title">Post-match pack</h1>
+        <IconButton label={t('Back to Matches you scored')} onClick={back}>{backIcon}</IconButton>
+        <h1 className="title home-title">{t('Post-match pack')}</h1>
       </header>
       <div className="home-panel">
+        <LangToggle />
         {!ok || found === 'missing' ? (
           <>
-            <Problem text={messages.pack_scorer_only} />
-            <SecondaryButton label="Back to Matches you scored" onClick={back} />
+            <Problem text={t(messages.pack_scorer_only)} />
+            <SecondaryButton label={t('Back to Matches you scored')} onClick={back} />
           </>
         ) : found === null ? (
-          <div aria-busy="true"><p className="ui-visually-hidden">Loading</p><div className="skeleton-card" /></div>
+          <div aria-busy="true"><p className="ui-visually-hidden">{t('Loading')}</p><div className="skeleton-card" /></div>
         ) : typeof found === 'string' ? (
           <>
-            <Problem text={found === 'offline' ? messages.offline : messages.fixtures_unknown} />
-            <SecondaryButton label="Try loading the pack again" onClick={retry} />
+            <Problem text={t(found === 'offline' ? messages.offline : messages.fixtures_unknown)} />
+            <SecondaryButton label={t('Try loading the pack again')} onClick={retry} />
           </>
         ) : found.match.status !== 'finished' ? (
           <>
-            <p className="body">{messages.pack_not_finished}</p>
-            <SecondaryButton label="Check the pack again" onClick={retry} />
+            <p className="body">{t(messages.pack_not_finished)}</p>
+            <SecondaryButton label={t('Check the pack again')} onClick={retry} />
           </>
         ) : <PackBody tournamentId={found.tournamentId} seasonId={found.seasonId} match={found.match} scorer />}
       </div>
@@ -266,10 +269,10 @@ export function GoalSheet({ c, eventId, scorer, onClose }: { c: Console; eventId
     let live = true
     void packData(c.match.tournamentId, c.match.seasonId, matchOfConsole(c), scorer, eventId).then((r) => {
       if (!live) return
-      if ('code' in r) return setProblem(r.code === 'offline' ? messages.offline : r.code === 'unavailable' ? messages.pack_scorer_only : messages.graphic_failed)
+      if ('code' in r) return setProblem(t(r.code === 'offline' ? messages.offline : r.code === 'unavailable' ? messages.pack_scorer_only : messages.graphic_failed))
       // The goal was deleted (or this read doesn't have it yet): say so rather than load forever.
       const goal = r.players.find((x) => x.eventId === eventId)
-      setProblem(goal ? null : messages.goal_gone)
+      setProblem(goal ? null : t(messages.goal_gone))
       setData(goal ?? null)
     })
     return () => {
@@ -279,17 +282,17 @@ export function GoalSheet({ c, eventId, scorer, onClose }: { c: Console; eventId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, scorer, attempt])
   return (
-    <Sheet open title="Goal Graphic" onClose={onClose}>
+    <Sheet open title={t('Goal Graphic')} onClose={onClose}>
       {({ close }) => (
         <>
           {data ? <PlayerCard data={data} onRetry={() => (setData(null), setAttempt((n) => n + 1))} />
             : problem ? (
               <>
                 <Problem text={problem} />
-                {problem !== messages.pack_scorer_only && <SecondaryButton label="Try making the Graphic again" onClick={() => (setProblem(null), setAttempt((n) => n + 1))} />}
+                {problem !== t(messages.pack_scorer_only) && <SecondaryButton label={t('Try making the Graphic again')} onClick={() => (setProblem(null), setAttempt((n) => n + 1))} />}
               </>
-            ) : <div aria-busy="true"><p className="ui-visually-hidden">Loading</p><div className="skeleton-card" /></div>}
-          <SecondaryButton label="Close the goal Graphic" onClick={close} />
+            ) : <div aria-busy="true"><p className="ui-visually-hidden">{t('Loading')}</p><div className="skeleton-card" /></div>}
+          <SecondaryButton label={t('Close the goal Graphic')} onClick={close} />
         </>
       )}
     </Sheet>

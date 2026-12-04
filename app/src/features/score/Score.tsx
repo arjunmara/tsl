@@ -7,7 +7,9 @@ import { serverNow } from '../../domain/clock'
 import { messageFor, messages } from '../../domain/messages'
 import { keepDevice, keepNumber, keptDevice, keptNumber, phoneStatus, requestApproval, type PhoneStatus } from '../../domain/scorer'
 import { TOKEN } from '../../domain/teamCode'
+import { t } from '../../lang'
 import { SecondaryButton } from '../../ui/Button'
+import { LangToggle } from '../../ui/LangToggle'
 import { Problem } from '../auth/Screen'
 import { Turnstile } from '../auth/Turnstile'
 
@@ -64,7 +66,7 @@ export function Score() {
       const list = await phoneStatus()
       if ('code' in list) {
         // A poll that can't reach the server keeps what the phone last showed.
-        if (first.current) show({ step: 'problem', text: list.code === 'offline' ? messages.offline : messages.scorer_unknown })
+        if (first.current) show({ step: 'problem', text: t(list.code === 'offline' ? messages.offline : messages.scorer_unknown) })
         return
       }
       first.current = false
@@ -86,11 +88,11 @@ export function Score() {
   }, [token, attempt])
   useEffect(() => {
     if (!watching) return
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       setNow(serverNow().getTime())
       if (!busyRead.current) void read()
     }, POLL_MS)
-    return () => clearInterval(t)
+    return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watching, token])
 
@@ -107,7 +109,7 @@ export function Score() {
   async function ask() {
     const name = label.trim()
     if (busy) return
-    if (!name || name.length > 40) return setProblem(messages.label_invalid)
+    if (!name || name.length > 40) return setProblem(t(messages.label_invalid))
     setBusy(true)
     setProblem(null)
     const r = await requestApproval(token, name)
@@ -119,39 +121,40 @@ export function Score() {
     if (r.ok && r.device_id) keepDevice(token, r.device_id)
     if (r.ok && r.device_id && typeof r.number === 'number') keepNumber(r.device_id, r.number)
     if (r.ok) return setAttempt((n) => n + 1)
-    if (r.code === 'link_dead') return setState({ step: 'problem', text: messages.link_dead })
-    setProblem(r.code === 'offline' ? messages.offline : r.code === 'unknown' ? messages.scorer_unknown : messageFor(r.code))
+    if (r.code === 'link_dead') return setState({ step: 'problem', text: t(messages.link_dead) })
+    setProblem(r.code === 'offline' ? t(messages.offline) : r.code === 'unknown' ? t(messages.scorer_unknown) : messageFor(r.code))
   }
 
   const askAgain = (
-    <button type="button" className="ui-button ui-primary" aria-label="Ask again for approval"
-      onClick={() => (setState({ step: 'form' }), setProblem(null))}>Ask again</button>
+    <button type="button" className="ui-button ui-primary" aria-label={t('Ask again for approval')}
+      onClick={() => (setState({ step: 'form' }), setProblem(null))}>{t('Ask again')}</button>
   )
   return (
     <main className="screen score">
-      <h1 className="title">Score matches</h1>
-      {state.step === 'loading' && <p className="body" aria-busy="true">Opening the Scorer page…</p>}
+      <h1 className="title">{t('Score matches')}</h1>
+      <LangToggle />
+      {state.step === 'loading' && <p className="body" aria-busy="true">{t('Opening the Scorer page…')}</p>}
       {state.step === 'captcha' && (
         <>
-          <p className="body">{messages.captcha_wait}</p>
+          <p className="body">{t(messages.captcha_wait)}</p>
           <Turnstile key={captchaKey} quiet onToken={(t) => void signIn(t)} />
         </>
       )}
-      {state.step === 'bad' && <Problem text={messages.link_incomplete} />}
+      {state.step === 'bad' && <Problem text={t(messages.link_incomplete)} />}
       {state.step === 'problem' && (
         <>
           <Problem text={state.text} />
-          <SecondaryButton label="Try the link again" onClick={() => (setState({ step: 'loading' }), setAttempt((n) => n + 1))} />
+          <SecondaryButton label={t('Try the link again')} onClick={() => (setState({ step: 'loading' }), setAttempt((n) => n + 1))} />
         </>
       )}
       {state.step === 'form' && (
         <form noValidate onSubmit={(e) => (e.preventDefault(), void ask())}>
-          <label className="body-strong" htmlFor="score-label">Name this phone</label>
-          <input id="score-label" className="ui-input" value={label} maxLength={40} autoComplete="off" placeholder="Bikash's phone"
+          <label className="body-strong" htmlFor="score-label">{t('Name this phone')}</label>
+          <input id="score-label" className="ui-input" value={label} maxLength={40} autoComplete="off" placeholder={t("Bikash's phone")}
             onChange={(e) => setLabel(e.target.value)} />
-          <p className="meta">The organiser sees this name when they approve the phone.</p>
+          <p className="meta">{t('The organiser sees this name when they approve the phone.')}</p>
           <Problem text={problem} />
-          <button type="submit" className="ui-button ui-primary" disabled={busy}>Ask for approval</button>
+          <button type="submit" className="ui-button ui-primary" disabled={busy}>{t('Ask for approval')}</button>
         </form>
       )}
       {phone && <Phone phone={phone} now={now} askAgain={askAgain} />}
@@ -163,16 +166,16 @@ function Phone({ phone, now, askAgain }: { phone: PhoneStatus; now: number; askA
   const left = Math.ceil((Date.parse(phone.expiresAt) - now) / 60_000)
   const number = phone.status === 'pending' ? keptNumber(phone.id) : null
   if (phone.status === 'approved') return <ApprovedMatches seasonId={phone.seasonId} />
-  if (phone.status === 'revoked') return <Problem text={messages.link_dead} />
-  if (phone.status === 'rejected') return <><p className="body-strong">The organiser didn't approve this request.</p>{askAgain}</>
-  if (phone.status === 'expired' || (phone.status === 'pending' && left <= 0)) return <><p className="body-strong">This request expired.</p>{askAgain}</>
-  if (number === null) return <><p className="body-strong">This phone lost its number.</p>{askAgain}</>
+  if (phone.status === 'revoked') return <Problem text={t(messages.link_dead)} />
+  if (phone.status === 'rejected') return <><p className="body-strong">{t("The organiser didn't approve this request.")}</p>{askAgain}</>
+  if (phone.status === 'expired' || (phone.status === 'pending' && left <= 0)) return <><p className="body-strong">{t('This request expired.')}</p>{askAgain}</>
+  if (number === null) return <><p className="body-strong">{t('This phone lost its number.')}</p>{askAgain}</>
   return (
     <>
-      <p className="meta">Show this number to the organiser.</p>
+      <p className="meta">{t('Show this number to the organiser.')}</p>
       <p className="display-xl score-number" data-testid="score-number">{number}</p>
-      <p className="body" role="status">Waiting for the organiser to approve this phone.</p>
-      <p className="meta">Expires in {left} min</p>
+      <p className="body" role="status">{t('Waiting for the organiser to approve this phone.')}</p>
+      <p className="meta">{t('Expires in {left} min', { left })}</p>
     </>
   )
 }
@@ -194,35 +197,35 @@ function ApprovedMatches({ seasonId }: { seasonId: string }) {
       live = false
     }
   }, [seasonId, attempt])
-  if (list === null) return <p className="body" aria-busy="true">Loading the matches…</p>
+  if (list === null) return <p className="body" aria-busy="true">{t('Loading the matches…')}</p>
   if (typeof list === 'string') {
     return (
       <>
-        <Problem text={list === 'offline' ? messages.offline : messages.fixtures_unknown} />
-        <SecondaryButton label="Try loading the matches again" onClick={() => (setList(null), setAttempt((n) => n + 1))} />
+        <Problem text={t(list === 'offline' ? messages.offline : messages.fixtures_unknown)} />
+        <SecondaryButton label={t('Try loading the matches again')} onClick={() => (setList(null), setAttempt((n) => n + 1))} />
       </>
     )
   }
   return (
     <>
       <p role="status" aria-live="polite" className="body-strong">{note}</p>
-      {list.length === 0 && <p className="body-strong">No Match to score yet.</p>}
+      {list.length === 0 && <p className="body-strong">{t('No Match to score yet.')}</p>}
       <ul className="cards">
         {list.map((m) => (
           <li key={m.matchId} className="card match-card">
-            <span className="meta">{m.status === 'live' ? 'Live · ' : ''}{m.round}{m.label && m.label !== m.round ? ` · ${m.label}` : ''}</span>
+            <span className="meta">{m.status === 'live' ? `${t('Live')} · ` : ''}{m.round}{m.label && m.label !== m.round ? ` · ${m.label}` : ''}</span>
             <span className="match-sides">
-              <span className="match-side">{m.homeCode ?? '?'}</span><span className="meta" aria-label="versus">v</span><span className="match-side">{m.awayCode ?? '?'}</span>
+              <span className="match-side">{m.homeCode ?? '?'}</span><span className="meta" aria-label={t('versus')}>v</span><span className="match-side">{m.awayCode ?? '?'}</span>
             </span>
             <span className="meta">{kickOffText(m.kickOff)}</span>
-            {m.held && !m.mine && <span className="meta">Another phone is scoring this match.</span>}
-            <button type="button" className="ui-button ui-primary" onClick={() => navigate({ pathname: `/score/${m.matchId}`, hash })}>Score this match</button>
+            {m.held && !m.mine && <span className="meta">{t('Another phone is scoring this match.')}</span>}
+            <button type="button" className="ui-button ui-primary" onClick={() => navigate({ pathname: `/score/${m.matchId}`, hash })}>{t('Score this match')}</button>
           </li>
         ))}
       </ul>
       {scored.length > 0 && (
         <section aria-labelledby="scored-title">
-          <h2 id="scored-title" className="body-strong">Matches you scored</h2>
+          <h2 id="scored-title" className="body-strong">{t('Matches you scored')}</h2>
           <ul className="cards">
             {scored.map((m) => {
               const home = m.homeCode ?? '?'
@@ -230,7 +233,7 @@ function ApprovedMatches({ seasonId }: { seasonId: string }) {
               return (
                 <li key={m.matchId} className="card match-card">
                   <span className="match-sides">{`${m.round} · ${home} ${m.hg ?? 0}–${m.ag ?? 0} ${away}`}</span>
-                  <SecondaryButton label={`Open the post-match pack for ${home} v ${away}`} onClick={() => navigate({ pathname: `/score/${m.matchId}/pack`, hash })} />
+                  <SecondaryButton label={t('Open the post-match pack for {home} v {away}', { home, away })} onClick={() => navigate({ pathname: `/score/${m.matchId}/pack`, hash })} />
                 </li>
               )
             })}
