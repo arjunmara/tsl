@@ -70,7 +70,7 @@ function SettingsList({ tournamentId }: { tournamentId: string }) {
       {!season && group('Match day and stream', <>
         {card('Scorers', 'scorers', 'Manage Scorers')}
         {card('Overlay', 'overlay', 'Open the Overlay link')}
-        <PublicPageCard key="public-page" tournamentId={tournamentId} />
+        <PublicPageCard key="public-page" tournamentId={tournamentId} name={head?.name ?? ''} />
         {card('Graphics', 'graphics', 'Choose a graphics template')}
       </>)}
       {!season && group('People and plan', <>

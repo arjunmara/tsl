@@ -5,12 +5,14 @@ import { messageFor } from '../../domain/messages'
 import { publicPageLink } from '../../domain/publicPage'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { blocked } from '../auth/form'
+import { PublicQr } from './PublicQr'
 
 /** The Settings row for the public tournament page (FT-6): turn it on or off, copy the link fans open. */
-export function PublicPageCard({ tournamentId }: { tournamentId: string }) {
+export function PublicPageCard({ tournamentId, name }: { tournamentId: string; name: string }) {
   const [link, setLink] = useState<Awaited<ReturnType<typeof publicPageLink>> | null>(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [qr, setQr] = useState(false)
   const sending = useRef(false)
   useEffect(() => {
     let live = true
@@ -58,6 +60,8 @@ export function PublicPageCard({ tournamentId }: { tournamentId: string }) {
       {typeof link === 'object' && link !== null && (on
         ? <>
           <SecondaryButton label="Copy the public link" onClick={() => void copy(link.key ?? '')} />
+          <SecondaryButton label="Show the public link as a QR code" onClick={() => setQr(true)} />
+          <PublicQr open={qr} name={name} link={publicPageUrl(link.key ?? '')} onClose={() => setQr(false)} />
           <SecondaryButton label="Turn off the public page" onClick={() => void turn(false)} />
         </>
         : <PrimaryButton label="Turn on the public page" onClick={() => void turn(true)} {...blocked(busy && 'Turning the page on…')} />)}

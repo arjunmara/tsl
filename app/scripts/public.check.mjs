@@ -2,6 +2,7 @@
 // row "Public page" (turn on, copy the link). Supabase is mocked by route interception. The app is built with a fake Supabase URL into
 // node_modules/.public-dist. `npm run check:public`. Needs Google Chrome.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
 
@@ -233,8 +234,22 @@ try {
     await page.getByRole('button', { name: 'Copy the public link', exact: true }).click()
     await page.getByText('Copied. Paste it into Facebook, WhatsApp or a QR code.').waitFor()
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${base}/f/${KEY}`)
+    // FT-7: the QR sheet: a non-blank canvas of at least 280 px, the link text, and a 1080x1080 PNG download.
+    await page.getByRole('button', { name: 'Show the public link as a QR code', exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: 'Public page QR code' })
+    await sheet.getByText(`${base}/f/${KEY}`, { exact: true }).waitFor()
+    const qr = sheet.getByRole('img', { name: `QR code for ${base}/f/${KEY}` })
+    await qr.waitFor()
+    assert.ok((await qr.boundingBox()).width >= 280, 'the QR is under 280 px')
+    await page.waitForFunction(() => document.querySelector('dialog canvas')?.getContext('2d').getImageData(0, 0, 560, 560).data.some((v, i) => i % 4 === 0 && v === 0))
+    const [dl] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Download the QR code', exact: true }).click()])
+    assert.equal(dl.suggestedFilename(), 'public-page-qr.png')
+    const png = readFileSync(await dl.path())
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1080])
+    await sheet.getByRole('button', { name: 'Close the QR code', exact: true }).click()
     await page.getByRole('button', { name: 'Turn off the public page', exact: true }).click()
     await page.getByText('Off: nobody can open the link.').waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Show the public link as a QR code' }).count(), 0)
     assert.equal(mock.set.at(-1).enabled, false)
     await context.close()
   }
