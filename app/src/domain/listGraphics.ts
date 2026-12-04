@@ -21,7 +21,7 @@ export type ListBody =
   | { kind: 'champions'; code: string; kit: string | null; name: string; score: string | null }
   | { kind: 'table'; rows: { pos: number; code: string; kit: string | null; p: number; w: number; d: number; l: number; gd: string; pts: number }[]; footnote: string }
 /** title and sub are the Graphic's headline and day line; foot the venue; label names the card, its buttons and (as `heading`) its thumbnail. */
-export type ListData = Brand & { body: ListBody; title: string; sub: string; foot: string[]; caption: string; label: string; file: string }
+export type ListData = Brand & { body: ListBody; title: string; sub: string; foot: string[]; caption: string; label: string; file: string; dense?: boolean }
 
 /** The Tournament's brand, Sponsors and the Season's venue, with no Match needed; { code } when the server can't be reached or doesn't answer. */
 export async function seasonBrand(tournamentId: string, seasonId: string): Promise<Brand | { code: 'offline' | 'unknown' }> {
@@ -40,18 +40,48 @@ export const PER_CARD = 8
 const slug = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '')
 const group = (grp: number) => (grp === 0 ? 'League' : `Group ${String.fromCharCode(64 + grp)}`)
 
-/** Official Draw (groups then knockout): each group's Teams in slot order. */
-export function drawData(b: Brand, seasonNumber: number, structure: Structure, approved: Team[], slots: Slot[], today = inZone(Date.now()).date): ListData {
+/** Rows or Teams on one Graphic at most; a list over DENSE_AT rows (a table) or DENSE_LINES lines (a Draw card) is set in the smaller dense type. */
+export const PER_LIST = 16
+const DENSE_AT = 10
+const DENSE_LINES = 11
+/** Lines a dense Draw card holds: the 615px the canvas leaves under a 2-line sub, at 30px type (33px a line, 1.3 lines a title), measured in graphic.check. A lone group of PER_LIST is 17.3. */
+const DRAW_LINES = 17.35
+const ROW_GAP = 0.5
+/** The k-th of n even slices, earlier ones longer: 40 in 3 is 14, 13, 13. */
+const part = <T,>(a: T[], n: number, k: number) => a.slice(Math.ceil((a.length * k) / n), Math.ceil((a.length * (k + 1)) / n))
+const partOf = (n: number, i: number) => (n > 1 ? ` · Part ${i + 1} of ${n}` : '')
+const fileOf = (name: string, n: number, i: number) => `${name}${n > 1 ? `-part-${i + 1}` : ''}.png`
+
+/** Official Draw (groups then knockout): each group's Teams in slot order, in as many Graphics as the canvas holds (a group over PER_LIST Teams splits too). */
+export function drawData(b: Brand, seasonNumber: number, structure: Structure, approved: Team[], slots: Slot[], today = inZone(Date.now()).date): ListData[] {
   const byId = new Map(approved.map((t) => [t.id, t]))
-  const groups = drawColumns(structure, approved.length).filter((c) => c.grp > 0).map((c) => ({
-    title: c.title,
-    teams: slots.filter((s) => s.grp === c.grp && byId.has(s.teamId)).sort((x, y) => x.pos - y.pos).map((s) => { const t = byId.get(s.teamId)!; return { code: t.code, name: t.name, kit: t.kitColour } }),
-  }))
-  const day = formatDate(today)
-  return {
-    ...b, body: { kind: 'draw', groups }, title: 'Official Draw', sub: `Season ${seasonNumber} · ${day}`, foot: [], label: 'Official Draw Graphic', file: 'official-draw.png',
-    caption: `Official draw, ${b.tournament} Season ${seasonNumber}. ${groups.map((g) => `${g.title}: ${g.teams.map((t) => t.name).join(', ')}.`).join(' ')} ${day}.`,
+  const groups = drawColumns(structure, approved.length).filter((c) => c.grp > 0).flatMap((c) => {
+    const teams = slots.filter((s) => s.grp === c.grp && byId.has(s.teamId)).sort((x, y) => x.pos - y.pos).map((s) => { const t = byId.get(s.teamId)!; return { code: t.code, name: t.name, kit: t.kitColour } })
+    const n = Math.ceil(teams.length / PER_LIST)
+    return Array.from({ length: n }, (_, i) => ({ title: n > 1 ? `${c.title} (${i + 1} of ${n})` : c.title, teams: part(teams, n, i) }))
+  })
+  // A card's grid holds rows of 2 groups, each costing the title (1.3 lines) and its longer group's Teams. Pack greedily to learn how many
+  // cards are needed, then spread the rows evenly over that many (8 groups: 4 + 4, not 6 + 2) unless an even spread would overflow a card.
+  const rows = Array.from({ length: Math.ceil(groups.length / 2) }, (_, r) => ({ groups: groups.slice(2 * r, 2 * r + 2), cost: 1.3 + Math.max(...groups.slice(2 * r, 2 * r + 2).map((g) => g.teams.length)) }))
+  const pack = (fits: (c: { lines: number; n: number }, cost: number) => boolean) => {
+    const out: { groups: typeof groups; lines: number; n: number }[] = []
+    for (const r of rows) {
+      const at = out.at(-1)
+      // A row below another also costs the grid's row gap (16px dense, about half a line).
+      if (at && fits(at, r.cost + ROW_GAP)) { at.groups.push(...r.groups); at.lines += r.cost + ROW_GAP; at.n++ } else out.push({ groups: [...r.groups], lines: r.cost, n: 1 })
+    }
+    return out
   }
+  const greedy = pack((c, cost) => c.lines + cost <= DRAW_LINES)
+  const per = Math.ceil(rows.length / greedy.length)
+  const even = pack((c, cost) => c.n < per && c.lines + cost <= DRAW_LINES)
+  const cards = even.length === greedy.length ? even : greedy
+  const day = formatDate(today)
+  return cards.map((c, i) => ({
+    ...b, body: { kind: 'draw', groups: c.groups }, dense: c.lines > DENSE_LINES, title: 'Official Draw', sub: `Season ${seasonNumber} · ${day}${partOf(cards.length, i)}`, foot: [],
+    label: `Official Draw Graphic${partOf(cards.length, i).replace(' · ', ', ')}`, file: fileOf('official-draw', cards.length, i),
+    caption: `Official draw, ${b.tournament} Season ${seasonNumber}${partOf(cards.length, i).replace(' · ', ', ')}. ${c.groups.map((g) => `${g.title}: ${g.teams.map((t) => t.name).join(', ')}.`).join(' ')} ${day}.`,
+  }))
 }
 
 /** A side as the Graphic shows it: the Team's code, or the source label while the Team is not known. */
@@ -92,26 +122,30 @@ export function dayData(kind: 'fixtures' | 'results', b: Brand, matches: Match[]
 }
 
 /**
- * The table Graphics: one per group in order (a League has one), rows exactly as the database gave them. N in the caption is the number of Nepal-time days
+ * The table Graphics: one per group in order (a League has one), rows exactly as the database gave them (a group over PER_LIST rows splits into even parts). N in the caption is the number of Nepal-time days
  * with a finished Match in that group.
  */
 export function tableData(b: Brand, structure: Structure, rows: StandingRow[], matches: Match[], byId: Map<string, Team>): ListData[] {
   if (structure.structure !== 'groups_knockout' && structure.structure !== 'league') return []
   const labels = new Map(TIEBREAKS)
   const footnote = `Level on points: ${structure.tiebreaks.map((k) => labels.get(k) ?? k).join(', ')}`
-  return [...new Set(rows.map((r) => r.grp))].sort((x, y) => x - y).map((grp) => {
+  return [...new Set(rows.map((r) => r.grp))].sort((x, y) => x - y).flatMap((grp) => {
     const n = new Set(matches.filter((m) => m.status === 'finished' && m.kickOff && (grp === 0 ? m.stage === 'league' : m.stage === 'group' && m.round === group(grp))).map((m) => inZone(m.kickOff!).date)).size
     const list = rows.filter((r) => r.grp === grp).map((r) => {
       const t = byId.get(r.teamId)
       return { pos: r.pos, code: t?.code ?? '?', name: t?.name ?? '?', kit: t?.kitColour ?? null, p: r.p, w: r.w, d: r.d, l: r.l, gd: `${r.gd > 0 ? '+' : ''}${r.gd}`, pts: r.pts }
     })
     const name = group(grp)
-    const after = `${name} table after match day ${n}`
-    return {
-      ...b, body: { kind: 'table', rows: list.map((r) => ({ pos: r.pos, code: r.code, kit: r.kit, p: r.p, w: r.w, d: r.d, l: r.l, gd: r.gd, pts: r.pts })), footnote }, title: `${name} table`, sub: `After match day ${n}`, foot: [], label: `${name} table Graphic`,
-      file: `table-${slug(name)}.png`,
-      caption: `${after}: ${list.map((r) => `${r.pos} ${r.name} ${r.pts} pts (${r.p}, ${r.w}, ${r.d}, ${r.l}, ${r.gd})`).join('; ')}.`,
-    }
+    const parts = Math.ceil(list.length / PER_LIST)
+    return Array.from({ length: parts }, (_, i) => {
+      const rows = part(list, parts, i)
+      const at = partOf(parts, i)
+      return {
+        ...b, body: { kind: 'table', rows: rows.map((r) => ({ pos: r.pos, code: r.code, kit: r.kit, p: r.p, w: r.w, d: r.d, l: r.l, gd: r.gd, pts: r.pts })), footnote }, dense: rows.length > DENSE_AT, title: `${name} table`, sub: `After match day ${n}${at}`,
+        foot: [], label: `${name} table Graphic${at.replace(' · ', ', ')}`, file: fileOf(`table-${slug(name)}`, parts, i),
+        caption: `${name} table after match day ${n}${at.replace(' · ', ', ')}: ${rows.map((r) => `${r.pos} ${r.name} ${r.pts} pts (${r.p}, ${r.w}, ${r.d}, ${r.l}, ${r.gd})`).join('; ')}.`,
+      }
+    })
   })
 }
 
@@ -132,10 +166,12 @@ export function scorersData(b: Brand, seasonNumber: number, scorers: Scorer[], n
 /** The result as the Graphic shows it: "2–1", with the shootout when the Match went to one. */
 const resultOf = (m: Match) => `${m.hg ?? 0}–${m.ag ?? 0}${m.homePens != null && m.awayPens != null ? ` (${m.homePens}–${m.awayPens} pens)` : ''}`
 
-/** The road to the final: one column per knockout round in Fixture order. Sides are the database's resolved Teams; a side not known yet shows its source label. null with no knockout Match. */
-export function bracketData(b: Brand, seasonNumber: number, matches: Match[], byId: Map<string, Team>, sides: Map<string, { homeTeamId: string | null; awayTeamId: string | null }>): ListData | null {
+/**
+ * The road to the final: one column per knockout round in Fixture order. Sides are the database's resolved Teams; a side not known yet shows its source label. [] with no knockout Match.
+ * A round over 8 ties splits the bracket into 2, 4... parts (the fewest that bring every round to 8): each takes its slice of every round with a tie per part; a smaller round is on the last part.
+ */
+export function bracketData(b: Brand, seasonNumber: number, matches: Match[], byId: Map<string, Team>, sides: Map<string, { homeTeamId: string | null; awayTeamId: string | null }>): ListData[] {
   const ko = matches.filter((m) => m.stage === 'knockout').sort((x, y) => x.ord - y.ord)
-  if (ko.length === 0) return null
   const rounds = [...new Set(ko.map((m) => m.round))].map((title) => ({
     title,
     ties: ko.filter((m) => m.round === title).map((m) => {
@@ -147,11 +183,19 @@ export function bracketData(b: Brand, seasonNumber: number, matches: Match[], by
       return { tie: { home, away, hs: done ? `${m.hg ?? 0}${pen(m.homePens)}` : '', as: done ? `${m.ag ?? 0}${pen(m.awayPens)}` : '' }, text: `${title}: ${home} ${done ? resultOf(m) : 'v'} ${away}` }
     }),
   }))
-  return {
-    ...b, body: { kind: 'bracket', rounds: rounds.map((r) => ({ title: r.title, ties: r.ties.map((t) => t.tie) })) }, title: 'Road to the final', sub: `Season ${seasonNumber}`, foot: [],
-    label: 'Bracket Graphic', file: 'bracket.png',
-    caption: `Road to the final, ${b.tournament} Season ${seasonNumber}: ${rounds.flatMap((r) => r.ties.map((t) => t.text)).join('; ')}.`,
-  }
+  let parts = ko.length ? 1 : 0
+  while (rounds.some((r) => Math.ceil(r.ties.length / parts) > 8)) parts *= 2
+  // ponytail: a round with fewer ties than parts (the Semi-finals and Final after a round of 64, or after a preliminary round) sits whole on the
+  // last part, not beside its feeders; place each tie by its feeders if such a bracket is ever played.
+  return Array.from({ length: parts }, (_, i) => {
+    const mine = rounds.flatMap((r) => (r.ties.length >= parts ? [{ title: r.title, ties: part(r.ties, parts, i) }] : i === parts - 1 ? [r] : []))
+    const at = partOf(parts, i)
+    return {
+      ...b, body: { kind: 'bracket' as const, rounds: mine.map((r) => ({ title: r.title, ties: r.ties.map((t) => t.tie) })) }, title: 'Road to the final', sub: `Season ${seasonNumber}${at}`, foot: [],
+      label: `Bracket Graphic${at.replace(' · ', ', ')}`, file: fileOf('bracket', parts, i),
+      caption: `Road to the final, ${b.tournament} Season ${seasonNumber}${at.replace(' · ', ', ')}: ${mine.flatMap((r) => r.ties.map((t) => t.text)).join('; ')}.`,
+    }
+  })
 }
 
 /**

@@ -84,8 +84,16 @@
 .graphic-thead { font-weight: 700; }
 .graphic-tteam { padding: 3px; display: flex; align-items: center; gap: 16px; }
 .graphic-foot { margin-top: 12px; white-space: normal; font: var(--graphic-fact-font-weight) var(--graphic-fact-font-size) / var(--graphic-fact-line-height) var(--graphic-fact-font-family); }
-/* Top scorers, the bracket and champions (Story 5.6). A round of more than 4 ties (the round of 16) shows each tie on one line in a wider column.
-   ponytail: a round of more than 8 ties (a round of 32) clips; split the bracket if one is ever needed. */
+/* Dense (OPT-2): a table of 11 to 16 rows or a crowded Draw card, at 30px (the floor). Anything bigger is split into parts by the data, never shrunk further. */
+.graphic-dense .graphic-listbody { gap: 0; }
+.graphic-dense .graphic-line { font-size: 30px; line-height: 1.1; gap: 12px; }
+.graphic-dense .graphic-dot { width: 30px; height: 30px; box-shadow: 0 0 0 2px currentColor; }
+.graphic-dense .graphic-gtitle { font-size: 40px; }
+.graphic-dense .graphic-groups { gap: 16px 48px; }
+.graphic-dense .graphic-groups section { gap: 0; }
+.graphic-dense .graphic-tteam { padding: 0; gap: 12px; }
+.graphic-dense .graphic-foot { margin-top: 8px; }
+/* Top scorers, the bracket and champions (Story 5.6). A round of more than 4 ties (the round of 16) shows each tie on one line in a wider column; one over 8 ties is split across Graphics by the data. */
 .graphic-srow .graphic-rank { width: 56px; flex: none; }
 .graphic-srow .graphic-sname { flex: 1; min-width: 0; }
 .graphic-srow .graphic-sgoals { flex: none; font-weight: 700; }

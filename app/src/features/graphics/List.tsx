@@ -7,7 +7,7 @@ import './graphics.css'
 
 /**
  * The Classic list Template (Story 5.5): the Classic canvas, frame, eyebrow, footer, Sponsors and "Made with" around a list: the Draw's groups, a day's Matches or a table.
- * ponytail: rows share the height left, so a list over ~10 rows (a league of 12+) clips; split it or shrink the type if one is ever needed.
+ * Dense (30px type) holds up to 16 rows; domain/listGraphics splits anything bigger into parts, so a list never clips.
  */
 export const List = forwardRef<HTMLDivElement, { data: ListData }>(function List({ data }, ref) {
   const ink = textColours()
@@ -27,7 +27,7 @@ export const List = forwardRef<HTMLDivElement, { data: ListData }>(function List
   const b = data.body
   const style: CSSProperties = { ...(grad ? g.css : { background: field.panel }), color: field.text }
   return (
-    <div ref={ref} className={`graphic-classic graphic-list${split ? ' graphic-lsplit' : min ? ' graphic-lmin' : ''}`} data-template={data.template} data-worst-fill={grad ? g.worst : undefined} style={style}>
+    <div ref={ref} className={`graphic-classic graphic-list${data.dense ? ' graphic-dense' : ''}${split ? ' graphic-lsplit' : min ? ' graphic-lmin' : ''}`} data-template={data.template} data-worst-fill={grad ? g.worst : undefined} style={style}>
       {!split && !min && !grad && !spot && <div className="graphic-frame" style={{ borderColor: accent }} />}
       <div className="graphic-eyebrow" style={eyebrow ? { color: eyebrow } : undefined}>
         {data.logo && <img className="graphic-logo" src={data.logo} alt="" crossOrigin="anonymous" />}

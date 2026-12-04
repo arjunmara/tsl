@@ -62,7 +62,7 @@ export function GraphicsTab({ tournamentId, head: h }: { tournamentId: string; h
   const needs = (title: string, text: string) => out.push({ id: title, made: false, node: () => <Needs key={title} title={title} text={text} /> })
 
   if (structure.structure === 'groups_knockout') {
-    if (drawComplete(approved, slots)) card(drawData(brand, h.season.number, structure, approved, slots))
+    if (drawComplete(approved, slots)) drawData(brand, h.season.number, structure, approved, slots).forEach(card)
     else needs('Official Draw Graphic', 'Available once the Draw is complete')
   }
   const fixtures = published ? dayData('fixtures', brand, matches, byId, sides) : []
@@ -96,8 +96,7 @@ export function GraphicsTab({ tournamentId, head: h }: { tournamentId: string; h
   } else if (loadingSides) {
     nodes.push(<div key="b" aria-busy="true"><p className="ui-visually-hidden">Loading</p><div className="skeleton-card" /></div>)
   } else {
-    const bracket = bracketData(brand, h.season.number, matches, byId, sides)
-    if (bracket) card(bracket)
+    bracketData(brand, h.season.number, matches, byId, sides).forEach(card)
     const final = matches.filter((m) => m.stage === 'knockout' && m.round === 'Final').sort((x, y) => y.ord - x.ord)[0]
     const champion = structure.structure === 'league'
       ? (matches.some((m) => m.stage === 'league') && matches.every((m) => m.stage !== 'league' || m.status === 'finished') ? standings.data?.rows.find((r) => r.grp === 0 && r.pos === 1)?.teamId : undefined)

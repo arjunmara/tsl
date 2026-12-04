@@ -82,6 +82,7 @@ async function open({ variant = 'full', init = '', long = false, brand = null, l
     starts_on: '2033-11-07', ends_on: '2033-11-21', registration_deadline: '2033-11-03', structure: 'groups_knockout', group_count: 2, teams_per_group: 4, qualifiers_per_group: 2,
     venue: variant === 'full' ? 'Tamghas Arena' : null }
   if (list?.structure) season.structure = list.structure
+  if (list?.groups) Object.assign(season, { group_count: list.groups, teams_per_group: list.perGroup })
   const sponsors = variant === 'full'
     ? [{ id: 'a1', caption: 'Alpha Co', logo_path: `${T}/a1.webp`, ad_paths: [], version: 1, sort: 0 }, { id: 'b2', caption: 'Beta Ltd', logo_path: `${T}/b2.webp`, ad_paths: [], version: 1, sort: 1 },
       ...(three ? [{ id: 'c3', caption: 'Gamma Industries Pvt Ltd', logo_path: `${T}/c3.webp`, ad_paths: [], version: 1, sort: 2 }] : [])] : []
@@ -854,6 +855,73 @@ try {
     assert.deepEqual([fb.fits, fb.titles], [true, ['R16', 'QF', 'SF', 'Final']])
     assert.ok(fb.facts.every((f) => f >= 36))
     await four.page.context().close()
+
+    // OPT-2, a large Season: a table of 14 is one dense Graphic, 40 splits 14/13/13 (a League), a Draw of 8 groups of 4 and a round of 32 split to fit; every Graphic fits at 30px
+    // or more on every Template, and the Final is only on the bracket's last part.
+    {
+      const BIG = Array.from({ length: 40 }, (_, i) => ({ id: tid(i + 1), name: `Team ${i + 1}`, code: `T${String(i + 1).padStart(2, '0')}`, kit: i % 2 ? '#0000ff' : '#ff0000' }))
+      const stn = (n) => ({ grp: 1, pos: n, team_id: tid(n), p: 1, w: 1, d: 0, l: 0, gf: 0, ga: 0, gd: 1, pts: 3, group_done: false, provisional: false, shootout_with: null })
+      const r32 = [...Array.from({ length: 16 }, (_, i) => km(300 + i, 'R32', `R32-${i + 1}`, tid(2 * i + 1), tid(2 * i + 2), null, null, 'finished', { hg: 2, ag: 1 })),
+        ...Array.from({ length: 8 }, (_, i) => km(320 + i, 'R16', `R16-${i + 1}`, null, null, `Winner R32-${2 * i + 1}`, `Winner R32-${2 * i + 2}`, 'scheduled')),
+        ...Array.from({ length: 4 }, (_, i) => km(330 + i, 'QF', `QF${i + 1}`, null, null, `Winner R16-${2 * i + 1}`, `Winner R16-${2 * i + 2}`, 'scheduled')),
+        km(340, 'SF', 'SF1', null, null, 'Winner QF1', 'Winner QF2', 'scheduled'), km(341, 'SF', 'SF2', null, null, 'Winner QF3', 'Winner QF4', 'scheduled'), km(350, 'Final', 'Final', null, null, 'Winner SF1', 'Winner SF2', 'scheduled')]
+      const one = [{ id: mid(360), stage: 'league', round: 'League', label: null, ord: 360, home_team_id: tid(1), away_team_id: tid(2), home_src: null, away_src: null, kick_off: null, status: 'scheduled', version: 1, hg: null, ag: null, home_pens: null, away_pens: null }]
+      for (const tpl of ['classic', 'split', 'minimal', 'gradient', 'spotlight']) {
+        const heads = (p) => p.locator('.graphics-grid .graphic-card:has(.graphic-thumb) h2').allTextContents().then((h) => h.filter((x) => !/^Available/.test(x)))
+        const big = await open({ template: tpl, list: { groups: 8, perGroup: 4, teams: BIG.slice(0, 32), slots: Array.from({ length: 32 }, (_, i) => ({ id: `99999999-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, grp: 1 + Math.floor(i / 4), pos: 1 + (i % 4), team_id: tid(i + 1) })),
+          matches: r32, rows: Array.from({ length: 14 }, (_, i) => stn(i + 1)), published: true, scorers: [], squad: [], awards: [], sides: r32.filter((m) => m.home_team_id).map((m) => sd(Number(m.id.slice(-3)), m.home_team_id, m.away_team_id)) } })
+        await big.page.goto(`${base}/t/${T}`)
+        await big.page.getByRole('tab', { name: 'Graphics' }).click()
+        await big.page.waitForFunction(() => document.querySelectorAll('.graphics-grid .graphic-card h2').length >= 4 && document.querySelectorAll('.graphics-grid .graphic-placeholder').length === 0, null, { timeout: 120000 })
+        const hs = await heads(big.page)
+        const draws = hs.filter((h) => /^Official Draw/.test(h)).length
+        await done(big.page, draws + 1 + 2)
+        const ls = await lists(big.page)
+        assert.ok(draws >= 2 && draws <= 3, `${tpl}: draw parts ${draws}`)
+        assert.deepEqual(hs.slice(0, draws).map((h, i) => h), Array.from({ length: draws }, (_, i) => `Official Draw Graphic, Part ${i + 1} of ${draws}`))
+        assert.deepEqual(hs.slice(draws), ['Group A table Graphic', 'Bracket Graphic, Part 1 of 2', 'Bracket Graphic, Part 2 of 2'], `${tpl}: labels`)
+        assert.equal(ls.length, draws + 3)
+        for (const x of ls) assert.ok(x.fits && x.size[0] === 1080 && x.size[1] === 1350 && x.facts.every((f) => f >= 30), `${tpl} large list: ${JSON.stringify(x.fits)} ${x.facts}`)
+        const t14 = ls[draws]
+        assert.ok(t14.dots === 14 && await big.page.locator('.graphic-list').nth(draws).evaluate((e) => e.classList.contains('graphic-dense')), `${tpl}: 14 rows are one dense table`)
+        const [b1, b2] = ls.slice(draws + 1)
+        assert.deepEqual([b1.titles, b2.titles], [['R32', 'R16', 'QF', 'SF'], ['R32', 'R16', 'QF', 'SF', 'Final']], `${tpl}: bracket parts`)
+        assert.deepEqual(await big.page.locator('.graphic-list').evaluateAll((els) => els.map((e) => e.querySelectorAll('.graphic-groups section').length)).then((n) => n.slice(0, draws).reduce((a, b) => a + b, 0)), 8, `${tpl}: every group on a Draw part`)
+        if (tpl === 'classic') {
+          const d = await Promise.all([big.page.waitForEvent('download'), big.page.getByRole('button', { name: 'Download this Graphic: Bracket Graphic, Part 2 of 2', exact: true }).click()])
+          assert.equal(d[0].suggestedFilename(), 'bracket-part-2.png')
+        }
+        await big.page.context().close()
+
+        const lgs = await open({ template: tpl, list: { structure: 'league', teams: BIG, slots: [], matches: one, rows: BIG.map((_, i) => ({ ...stn(i + 1), grp: 0 })), published: true, scorers: [], squad: [], awards: [], sides: [] } })
+        await lgs.page.goto(`${base}/t/${T}`)
+        await lgs.page.getByRole('tab', { name: 'Graphics' }).click()
+        await done(lgs.page, 3)
+        assert.deepEqual(await heads(lgs.page), [1, 2, 3].map((i) => `League table Graphic, Part ${i} of 3`))
+        const lt = await lists(lgs.page)
+        assert.deepEqual(lt.map((x) => x.dots), [14, 13, 13], `${tpl}: 40 rows split 14/13/13`)
+        for (const x of lt) assert.ok(x.fits && x.size[1] === 1350 && x.facts.every((f) => f >= 30), `${tpl} league part: ${x.fits} ${x.facts}`)
+        const alts = await thumbs(lgs.page)
+        assert.ok(alts[0].startsWith('League table after match day 0, Part 1 of 3: 1 Team 1 3 pts') && alts[2].includes('40 Team 40'), `${tpl}: table caption ${alts[2]}`)
+        await lgs.page.context().close()
+      }
+    }
+
+    // OPT-2: Draws of other shapes on Split (the least room): every part fits at 30px or more.
+    for (const [groups, perGroup] of [[8, 3], [6, 5], [4, 6], [12, 4], [2, 10], [4, 8]]) {
+      const n = groups * perGroup
+      const teams = Array.from({ length: n }, (_, i) => ({ id: tid(i + 1), name: `Team ${i + 1}`, code: `T${String(i + 1).padStart(2, '0')}`, kit: '#ff0000' }))
+      const slots = Array.from({ length: n }, (_, i) => ({ id: `99999999-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, grp: 1 + Math.floor(i / perGroup), pos: 1 + (i % perGroup), team_id: tid(i + 1) }))
+      const d = await open({ template: 'split', list: { groups, perGroup, teams, slots, matches: [], rows: [], published: false, scorers: [], squad: [], awards: [], sides: [] } })
+      await d.page.goto(`${base}/t/${T}`)
+      await d.page.getByRole('tab', { name: 'Graphics' }).click()
+      await d.page.waitForFunction(() => [...document.querySelectorAll('.graphics-grid .graphic-card h2')].some((h) => /^Official Draw/.test(h.textContent ?? '')) && document.querySelectorAll('.graphics-grid .graphic-placeholder').length === 0, null, { timeout: 120000 })
+      const ls = await lists(d.page)
+      const shown = await d.page.locator('.graphic-list').evaluateAll((els) => els.reduce((a, e) => a + e.querySelectorAll('.graphic-groups .graphic-line').length, 0))
+      assert.equal(shown, n, `${groups}x${perGroup}: every Team on a Draw part`)
+      for (const x of ls) assert.ok(x.fits && x.facts.every((f) => f >= 30), `${groups}x${perGroup} draw part: ${x.fits} ${x.facts}`)
+      await d.page.context().close()
+    }
 
     // A League is not decided until every league Match is finished.
     const lg = (n, status) => ({ id: mid(n), stage: 'league', round: 'League', label: null, ord: n, home_team_id: tid(1), away_team_id: tid(2), home_src: null, away_src: null, kick_off: null,
