@@ -75,7 +75,7 @@ async function fresh({ deadline = OPEN_DAY, players = [], staff = [], roles = ['
     if (path === '/rest/v1/rpc/registration_rules') return json(route, [mock.rules])
     if (path === '/rest/v1/squad_entry') {
       return json(route, mock.players.map((p) => ({ team_id: TEAM, shirt_number: p.shirt, player: { id: p.id, name: p.name, date_of_birth: p.dob, version: p.version,
-        photo_consent: [{ consent_given: p.consent, given_by: p.givenBy }] } })))
+        photo_consent: [{ consent_given: p.consent, given_by: p.givenBy, name_public: !!p.namePublic, name_given_by: p.nameGivenBy ?? null }] } })))
     }
     if (path === '/rest/v1/staff') return json(route, mock.staff.map((x) => ({ ...x, team_id: TEAM })))
     if (path === '/rest/v1/rpc/registration_eligibility') return json(route, [])
@@ -108,6 +108,12 @@ async function fresh({ deadline = OPEN_DAY, players = [], staff = [], roles = ['
       if (!p.consent) p.givenBy = null
       p.version += 1
       return json(route, ok({ version: p.version }))
+    }
+    if (cmd === 'set_name_public') {
+      if (!p) return json(route, no('player_missing'))
+      p.nameGivenBy = a.name_public ? a.given_by : null
+      p.namePublic = a.name_public
+      return json(route, ok())
     }
     if (cmd === 'remove_player') {
       mock.players = mock.players.filter((x) => x.id !== a.player_id)
@@ -279,6 +285,38 @@ try {
     await context.close()
   }
 
+  // --- Name on the public page (FT-6): asked for a minor only; one set_name_public after add_player with the guardian's name; the card changes it later.
+  {
+    const { context, mock, page } = await fresh()
+    const f = addForm(page)
+    const consentBox = (scope) => scope.getByLabel(/name on the public tournament page/)
+    await fill(f, 'Date of birth', ADULT)
+    assert.equal(await consentBox(f).count(), 0, 'asked for an adult')
+    await fill(f, 'Date of birth', MINOR)
+    await text(f, 'Name on the public page').waitFor()
+    await fill(f, "Player's name", 'Bisho Basnet')
+    await fill(f, 'Shirt number', '9')
+    await consentBox(f).check()
+    await button(f, 'Add this Player').click()
+    await text(f, "Add the parent or guardian's name.").waitFor()
+    assert.equal(calls(mock, 'add_player').length, 0)
+    await fill(f, 'Parent or guardian who agrees to the name', 'Mina Basnet')
+    await button(f, 'Add this Player').click()
+    await until(page, async () => calls(mock, 'set_name_public').length === 1, 'set_name_public not sent')
+    const [add] = calls(mock, 'add_player')
+    const [pub] = calls(mock, 'set_name_public')
+    assert.deepEqual([add.consent, pub.player_id, pub.name_public, pub.given_by, pub.team_id], [false, add.player_id, true, 'Mina Basnet', TEAM])
+    assert.deepEqual(mock.calls.map((c) => c.cmd).filter((c) => c === 'add_player' || c === 'set_name_public'), ['add_player', 'set_name_public'])
+    const c = card(page, 'Bisho Basnet')
+    await c.locator('summary').click()
+    const own = c.getByLabel("Show Bisho Basnet's name on the public tournament page")
+    await own.waitFor()
+    assert.equal(await own.isChecked(), true, 'the saved consent is not shown')
+    await own.click()
+    await until(page, async () => calls(mock, 'set_name_public').length === 2, 'withdrawal not sent')
+    assert.deepEqual([calls(mock, 'set_name_public')[1].name_public, calls(mock, 'edit_player').length], [false, 0])
+    await context.close()
+  }
   // --- Staff: only the allowed roles are offered; add, change role, remove. No roles allowed: words, no form.
   {
     const { context, mock, page } = await fresh()

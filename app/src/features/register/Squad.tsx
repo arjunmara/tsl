@@ -129,10 +129,27 @@ function ConsentBox({ form, checked, onChange }: { form: RegistrationForm; check
   )
 }
 
+/** A minor's public-name consent (FT-6): without it the public tournament page shows the Player as a shirt number. */
+function NameConsentBox({ name, checked, onChange }: { name: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <fieldset className="choices">
+      <legend className="body-strong">{t('Name on the public page')}</legend>
+      <p className="body">{t('Without a parent or guardian agreeing, a Player under 18 shows on the public tournament page as a shirt number.')}</p>
+      <label className="choice body">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        {t("Show {name}'s name on the public tournament page", { name })}
+      </label>
+    </fieldset>
+  )
+}
+
 /** Who gives consent: a parent or guardian for a minor (under 18 today), else the person giving it. */
 const givenByField = (minor: boolean) => minor
   ? { label: t("Parent or guardian's name"), requiredMessage: t(messages.guardian_required) }
   : { label: t('Name of the person giving consent'), requiredMessage: t(messages.consent_name_required) }
+
+/** Who agrees to the public name: its own answer, asked even when the photo consent names someone already. */
+const nameWho = () => ({ label: t('Parent or guardian who agrees to the name'), requiredMessage: t(messages.guardian_required) })
 
 const shirtCheck = (players: SquadPlayer[], self?: string) => (v: string) => {
   if (!SHIRT.test(v) || Number(v) < 1) return t(messages.shirt_invalid)
@@ -145,10 +162,13 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
   const [key, setKey] = useState(0)
   const [dob, setDob] = useState('')
   const [consent, setConsent] = useState(false)
+  const [nameConsent, setNameConsent] = useState(false)
+  const [photoBy, setPhotoBy] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const who = givenByField(isMinor(dob))
+  const publicName = nameConsent && isMinor(dob)
   // The id is made before the name lookup and reused by add_player, so a "Yes" names the Player that is added (Story 6.3).
   const [id, setId] = useState(() => crypto.randomUUID())
   const [looked, setLooked] = useState<{ name: string; found: Candidate[] }>({ name: '', found: [] })
@@ -174,6 +194,7 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
       consent, ...(consent ? { given_by: v['given-by'] } : {}) }, undefined, undefined,
     { title: t('Add {name} to {code}?', { name, code }), before: t('{code} has {n} Players', { code, n }), after: t('{code} has {n} Players, with {name} #{shirt}', { code, n: n + 1, name, shirt: v['shirt-number']! }),
       actionLabel: t('Add {name}', { name }) })
+    if (p === null && publicName) await run('set_name_public', { player_id: id, name_public: true, given_by: v['name-given-by'] }, undefined, undefined, 'given')
     setBusy(false)
     if (p === CANCELLED) return
     if (p) return setProblem(p)
@@ -187,6 +208,8 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
     setDeclined([])
     setDob('')
     setConsent(false)
+    setNameConsent(false)
+    setPhotoBy('')
     setKey((n) => n + 1)
   }
 
@@ -209,7 +232,10 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
       <Field label={t('Date of birth')} name="date-of-birth" type="date" value={dob} onSave={setDob} required requiredMessage={t(messages.dob_required)}
         validate={checkDob} showErrors={showErrors} min="1940-01-01" max={today()} hint={formatDay} />
       <ConsentBox form={form} checked={consent} onChange={setConsent} />
-      {consent && <Field label={who.label} name="given-by" value="" onSave={() => {}} required requiredMessage={who.requiredMessage}
+      {isMinor(dob) && <NameConsentBox name={looked.name.trim() || t('this Player')} checked={nameConsent} onChange={setNameConsent} />}
+      {consent && <Field label={who.label} name="given-by" value="" onSave={setPhotoBy} required requiredMessage={who.requiredMessage}
+        validate={checkName} showErrors={showErrors} autoComplete="off" />}
+      {publicName && <Field key={photoBy} label={nameWho().label} name="name-given-by" value={photoBy} onSave={() => {}} required requiredMessage={nameWho().requiredMessage}
         validate={checkName} showErrors={showErrors} autoComplete="off" />}
       <Problem text={problem} />
       <PrimaryButton label={t('Add this Player')} onClick={() => void add()} {...blocked(busy && t('Adding the Player…'))} />
@@ -224,6 +250,7 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
   const [consent, setConsent] = useState(p.consent)
   const [prop, setProp] = useState(p.consent)
   const [missing, setMissing] = useState(false)
+  const [nameMissing, setNameMissing] = useState(false)
   // A new date of birth that makes a consenting adult a minor waits for the guardian's name; both go in one change.
   const [heldDob, setHeldDob] = useState<string | null>(null)
   // A cancelled change puts the tick and the held date back to what is saved.
@@ -233,6 +260,7 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
     setSeen(rev)
     setConsent(p.consent)
     setMissing(false)
+    setNameMissing(false)
     setHeldDob(null)
   }
   // A new read replaces the tick, unless the person ticked it and still owes the name.
@@ -248,6 +276,13 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
     void save({ date_of_birth })
   }
   const save = async (args: Record<string, unknown>) => setProblem(await run('edit_player', { player_id: p.id, ...args }, p.id, undefined, playerAsk(p, args)))
+  const saveName = async (name_public: boolean, given_by?: string) => setProblem(await run('set_name_public', { player_id: p.id, name_public, ...(given_by ? { given_by } : {}) },
+    undefined, undefined, changeAsk(p.name, [[t('public name'), p.namePublic ? t('shown') : t('hidden'), name_public ? t('shown') : t('hidden')]])))
+  function tickName(v: boolean) {
+    setProblem(null)
+    if (!v) return (setNameMissing(false), p.namePublic && void saveName(false))
+    setNameMissing(true) // the name field asks for the guardian
+  }
 
   function tick(v: boolean) {
     setConsent(v)
@@ -275,6 +310,9 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
         requiredMessage={who.requiredMessage} validate={checkName} showErrors={missing} autoComplete="off"
         onSave={(given_by) => (setMissing(false), setHeldDob(null),
           void save({ consent: true, given_by, ...(heldDob ? { date_of_birth: heldDob } : {}) }))} />}
+      {isMinor(p.dateOfBirth) && <NameConsentBox name={p.name} checked={p.namePublic || nameMissing} onChange={tickName} />}
+      {isMinor(p.dateOfBirth) && nameMissing && <Field key={`name-guardian${rev}`} label={nameWho().label} value="" required requiredMessage={nameWho().requiredMessage} validate={checkName} showErrors
+        autoComplete="off" onSave={(given_by) => (setNameMissing(false), void saveName(true, given_by))} />}
       <Problem text={problem} />
       <PlayerHistory playerId={p.id} name={p.name} />
       <PhotoSection id={p.id} name={p.name} photo={p.photo} form={form} run={run} />

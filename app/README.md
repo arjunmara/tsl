@@ -215,3 +215,7 @@ Founder setup (tsl-test first, live later):
 5. Sandbox round on test season 99: start a payment from the app, pay with eSewa's sandbox account, check the return page, the Season's tier and the Activity log ("Payment"); delete the test rows afterwards.
 
 See supabase/migrations/README.md for the Khalti adapter (Story 8.5). `deno test supabase/functions/pay-esewa` checks signing and the status mapping with `fetch` mocked.
+
+## Public tournament page (FT-6a)
+
+`/f/<key>` (`src/features/public/PublicPage.tsx`) is the fans' page: no sign-in, its own lazy chunk, left out of the idle prefetch like `/register` and the Overlay. It reads `app.public_page(key)` once (`src/domain/publicPage.ts`, last read kept on the device for offline) and shows Matches, Table, Scorers and Teams; English only for now. An Organiser turns it on in Settings → Public page (`src/features/home/PublicPageCard.tsx`) and copies the link. The database decides every name (a minor without consent is "#shirt CODE"); the page never works one out. `npm run check:public` (needs Google Chrome) runs it against a mocked server.

@@ -49,12 +49,12 @@ function lazyNamed<M, K extends keyof M>(load: () => Promise<M>, name: K) {
 const onOverlay = /^\/overlay\/[^/]+\/?$/.test(location.pathname)
 if (onOverlay) for (const e of [document.documentElement, document.body]) e.style.background = 'transparent'
 // Once the first screen is up and there is a signal, the rest download while the phone is idle, so a screen opened later with no signal
-// still opens (even before the service worker has cached it). The Overlay and Registration link never leave their one screen; a Scorer
+// still opens (even before the service worker has cached it). The Overlay, the public page and the Registration link never leave their one screen; a Scorer
 // phone takes only its console and Post-match pack.
 const later = (f: () => void) => addEventListener('load', () => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 1500)), { once: true })
 const page = location.pathname
 if (navigator.onLine && /^\/score(\/|$)/.test(page)) later(() => void Promise.all([import('./features/console/Console'), import('./features/graphics/Pack')]).catch(() => {}))
-else if (navigator.onLine && !onOverlay && page !== '/register') later(() => loaders.forEach((l) => void l().catch(() => {})))
+else if (navigator.onLine && !onOverlay && page !== '/register' && !/^\/f\//.test(page)) later(() => loaders.forEach((l) => void l().catch(() => {})))
 const MyTournaments = lazyNamed(() => import('./features/tournaments/MyTournaments'), 'MyTournaments')
 const SeasonsPage = lazyNamed(() => import('./features/home/Seasons'), 'SeasonsPage')
 const NewTournament = lazyNamed(() => import('./features/setup/Setup'), 'NewTournament')
@@ -72,6 +72,7 @@ const TemplatePicker = lazyNamed(() => import('./features/graphics/TemplatePicke
 const Invite = lazyNamed(() => import('./features/auth/Invite'), 'Invite')
 const Register = lazyNamed(() => import('./features/register/Register'), 'Register')
 const Score = lazyNamed(() => import('./features/score/Score'), 'Score')
+const PublicPagePage = lazyNamed(() => import('./features/public/PublicPage'), 'PublicPagePage')
 const OverlayPage = lazyNamed(() => import('./features/overlay/Overlay'), 'OverlayPage')
 const OverlaySettings = lazyNamed(() => import('./features/home/OverlaySettings'), 'OverlaySettings')
 const PayReturn = lazyNamed(() => import('./features/plans/PayReturn'), 'PayReturn')
@@ -115,7 +116,7 @@ const crashTest = import.meta.env.DEV || new URLSearchParams(location.search).ha
  * the setup wizard (in its header), the Registration link form (only while it's open) and the scoring console (inside it, before the Event log).
  */
 function PageSaveStatus() {
-  return /^\/(t\/[^/]+(\/settings|\/setup\/\d+|\/teams\/[^/]+|\/score\/[^/]+)?|new|register|score(\/[^/]+)?|overlay\/[^/]+)\/?$/.test(useLocation().pathname) ? null : <SaveStatusBar />
+  return /^\/(t\/[^/]+(\/settings|\/setup\/\d+|\/teams\/[^/]+|\/score\/[^/]+)?|new|register|score(\/[^/]+)?|overlay\/[^/]+|f\/[^/]+)\/?$/.test(useLocation().pathname) ? null : <SaveStatusBar />
 }
 
 /** Every Organiser page of a Tournament (the scoring console too): the pages and, over them, a Scorer phone's ask to take over scoring (Story 4.8). */
@@ -157,6 +158,7 @@ export function App() {
           <Route path="/score/:matchId" element={<Console scorer />} />
           <Route path="/score/:matchId/pack" element={<ScorerPackPage />} />
           <Route path="/overlay/:key" element={<OverlayPage />} />
+          <Route path="/f/:key" element={<PublicPagePage />} />
           <Route path="/pay/return/:provider/:paymentId" element={<PayReturn />} />
           <Route element={<RequireSession />}>
             <Route path="/" element={<MyTournaments />} />

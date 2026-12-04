@@ -18,3 +18,8 @@ export function inviteUrl(token: string): string {
 export function overlayUrl(key: string): string {
   return `${appUrl()}/overlay/${key}`
 }
+
+/** The public tournament page for fans: the key only. */
+export function publicPageUrl(key: string): string {
+  return `${appUrl()}/f/${key}`
+}

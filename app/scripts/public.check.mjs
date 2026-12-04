@@ -1,0 +1,163 @@
+// FT-6a public tournament page check: /f/:key signed out (tabs, gated names, kept read when the server is unreachable, off page) and the Settings
+// row "Public page" (turn on, copy the link). Supabase is mocked by route interception. The app is built with a fake Supabase URL into
+// node_modules/.public-dist. `npm run check:public`. Needs Google Chrome.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+import { build, preview } from 'vite'
+
+const SUPA = 'https://fake.supabase.co'
+const ME = '00000000-0000-4000-8000-000000000001'
+const T = '22222222-0000-4000-8000-000000000001'
+const KEY = 'a1b2c3d4e5f6'
+const outDir = 'node_modules/.public-dist'
+Object.assign(process.env, { VITE_SUPABASE_URL: SUPA, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fake' })
+delete process.env.VITE_TURNSTILE_SITE_KEY
+delete process.env.VITE_APP_URL
+await build({ logLevel: 'silent', build: { outDir, emptyOutDir: true } })
+const server = await preview({ logLevel: 'silent', build: { outDir }, preview: { port: 4210 } })
+const base = server.resolvedUrls.local[0].replace(/\/$/, '')
+
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+function session() {
+  const exp = Math.floor(Date.now() / 1000) + 3600
+  const email = 'org@example.com'
+  const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: ME, email, exp, role: 'authenticated', aud: 'authenticated' })}.sig`
+  const user = { id: ME, aud: 'authenticated', role: 'authenticated', email, email_confirmed_at: '2026-11-08T00:00:00Z', app_metadata: {}, user_metadata: {}, identities: [{ id: 'i1' }], created_at: '2026-11-08T00:00:00Z' }
+  return { access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'rt', user }
+}
+const tournament = { id: T, name: 'Gulmi Cup', brand_primary: '#0a1a3f', brand_secondary: '#f58220', logo_path: null, version: 1,
+  season: [{ id: `${T.slice(0, -1)}9`, number: 1, status: 'started', setup_step: 7, version: 1 }] }
+
+const PA = 't1', PB = 't2'
+// What the database sends: the minor without consent is already "#10 PB"; there is no date of birth anywhere.
+const PAGE = {
+  tournament: 'Gulmi Cup', season: { number: 1, status: 'started', starts_on: '2026-11-01', venue: 'Tamghas Court' },
+  teams: [{ id: PA, name: 'Pub Alpha', code: 'PA', kit: '#ff0000', withdrawn: false }, { id: PB, name: 'Pub Beta', code: 'PB', kit: null, withdrawn: false }],
+  matches: [
+    { id: 'm1', ord: 1, stage: 'league', round: 'Round 1', label: null, home: PA, away: PB, home_src: null, away_src: null, kick_off: '2026-11-01T04:15:00Z', status: 'finished', hg: 2, ag: 1, home_pens: null, away_pens: null, walkover: false },
+    { id: 'm2', ord: 2, stage: 'league', round: 'Round 2', label: null, home: PB, away: PA, home_src: null, away_src: null, kick_off: '2026-11-08T04:15:00Z', status: 'scheduled', hg: null, ag: null, home_pens: null, away_pens: null, walkover: false },
+    { id: 'm4', ord: 4, stage: 'league', round: 'Round 3', label: null, home: PA, away: PB, home_src: null, away_src: null, kick_off: '2026-11-15T04:15:00Z', status: 'finished', hg: null, ag: null, home_pens: null, away_pens: null, walkover: false, void: true, void_team: PB },
+    { id: 'm3', ord: 3, stage: 'knockout', round: 'Final', label: 'F1', home: null, away: null, home_src: 'Winner SF1', away_src: 'Winner SF2', kick_off: null, status: 'scheduled', hg: null, ag: null, home_pens: null, away_pens: null, walkover: false },
+  ],
+  standings: [{ grp: 0, pos: 1, team: PA, p: 1, w: 1, d: 0, l: 0, gf: 2, ga: 1, gd: 1, pts: 3, provisional: false }, { grp: 0, pos: 2, team: PB, p: 1, w: 0, d: 0, l: 1, gf: 1, ga: 2, gd: -1, pts: 0, provisional: false }],
+  scorers: [{ name: 'Adult Aarav', team: PA, goals: 2 }, { name: '#10 PB', team: PB, goals: 1 }],
+  events: [{ match_id: 'm1', kind: 'goal', card: null, own_goal: false, minute: 5, team: PA, name: 'Adult Aarav' },
+    { match_id: 'm1', kind: 'goal', card: null, own_goal: false, minute: 9, team: PB, name: '#10 PB' },
+    { match_id: 'm1', kind: 'card', card: 'yellow', own_goal: false, minute: 12, team: PA, name: 'A PA Player' }],
+}
+
+const browser = await chromium.launch({ channel: 'chrome' })
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+
+/** mock.page: public_page's answer (null = off); mock.down: rest unreachable; mock.link and mock.set: the Organiser's row and its commands. */
+async function fresh({ signedIn = false } = {}) {
+  const mock = { page: PAGE, down: false, reads: 0, link: { key: null, enabled: false }, set: [] }
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 360, height: 740 } })
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
+  await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
+  const json = (route, data) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) })
+  await context.route(`${SUPA}/auth/v1/**`, (route) => route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : json(route, session()))
+  await context.route(`${SUPA}/rest/v1/**`, async (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    if (mock.down) return route.abort('internetdisconnected')
+    const path = new URL(req.url()).pathname
+    if (path === '/rest/v1/tournament') return json(route, [tournament])
+    if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
+    if (path === '/rest/v1/rpc/public_page') {
+      mock.reads++
+      assert.equal(JSON.parse(req.postData()).p_key, KEY)
+      return json(route, mock.page)
+    }
+    if (path === '/rest/v1/rpc/public_page_link') return json(route, mock.link)
+    if (path === '/rest/v1/rpc/set_public_page') {
+      const a = JSON.parse(req.postData())
+      mock.set.push(a)
+      mock.link = { key: mock.link.key ?? KEY, enabled: a.enabled }
+      return json(route, { ok: true, code: null, message: 'Done.' })
+    }
+    return req.method() === 'GET' ? json(route, []) : json(route, { ok: true, code: null, message: 'Done.' })
+  })
+  if (signedIn) await context.addInitScript((v) => localStorage.setItem('sb-fake-auth-token', v), JSON.stringify(session()))
+  return { context, mock, page: await context.newPage() }
+}
+const tab = (page, name) => page.getByRole('tab', { name, exact: true })
+
+try {
+  // --- The page, signed out: no redirect, tabs, a result with its goals, a gated minor shown as shirt and code, no date of birth.
+  {
+    const { context, mock, page } = await fresh()
+    await page.goto(`${base}/f/${KEY}`)
+    await page.getByRole('heading', { name: 'Gulmi Cup' }).waitFor()
+    assert.equal(new URL(page.url()).pathname, `/f/${KEY}`, 'the page redirected')
+    assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Matches', 'Table', 'Scorers', 'Teams'])
+    assert.equal(await page.locator('.save-status, [data-save-status]').count(), 0, 'the Save status shows on the public page')
+    await page.getByText('Coming up', { exact: true }).waitFor()
+    await page.getByText('Results', { exact: true }).waitFor()
+    await page.getByText('Winner SF1', { exact: true }).waitFor()
+    // BS and AD, as elsewhere: 1 Nov 2026 is Kartik 15, 2083 (a Sunday).
+    await page.getByText(/Sunday · Kartik 15, 2083 BS \(1 Nov 2026\) · 10:00/).waitFor()
+    await page.getByText('5′ Goal · Adult Aarav (PA)').waitFor()
+    await page.getByText('9′ Goal · #10 PB (PB)').waitFor()
+    await page.getByText('12′ Yellow card · A PA Player (PA)').waitFor()
+    await page.getByText('Result void: Pub Beta withdrew', { exact: true }).waitFor()
+    assert.equal(await page.getByText('Result void', { exact: false }).count(), 1)
+    await tab(page, 'Table').click()
+    await page.getByRole('table').waitFor()
+    await page.getByText('Knockout bracket').waitFor()
+    await tab(page, 'Scorers').click()
+    await page.getByText('#10 PB').waitFor()
+    await tab(page, 'Teams').click()
+    await page.getByText('Pub Beta', { exact: true }).waitFor()
+    // Arrow keys move between the tabs.
+    await tab(page, 'Teams').focus()
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await tab(page, 'Matches').getAttribute('aria-selected'), 'true')
+    const html = await page.content()
+    assert.ok(!/2012|date_of_birth|Minor Sunil|given_by/.test(html), 'personal data on the page')
+    assert.equal(mock.reads, 1)
+    await context.close()
+  }
+  // --- Offline: the server unreachable shows the last read kept on this phone; with nothing kept it says so; an off page says it is not public (and forgets the kept read).
+  {
+    const { context, mock, page } = await fresh()
+    await page.goto(`${base}/f/${KEY}`)
+    await page.getByRole('heading', { name: 'Gulmi Cup' }).waitFor()
+    mock.down = true
+    await page.reload()
+    await page.getByRole('heading', { name: 'Gulmi Cup' }).waitFor()
+    await page.getByText('No signal. Showing what was last saved on this phone.').waitFor()
+    await page.getByText('Results', { exact: true }).waitFor()
+    mock.down = false
+    mock.page = null
+    await page.reload()
+    await page.getByRole('heading', { name: 'This page is not public.' }).waitFor()
+    assert.equal(await page.evaluate((k) => localStorage.getItem(`tsl-public:${k}`), KEY), null)
+    mock.down = true
+    await page.reload()
+    await page.getByRole('heading', { name: 'No signal and nothing saved yet.' }).waitFor()
+    await page.getByRole('button', { name: 'Open the tournament again', exact: true }).waitFor()
+    await context.close()
+  }
+  // --- Settings: "Public page" is off at first; turning it on sends set_public_page, then the link is copied (the key only).
+  {
+    const { context, mock, page } = await fresh({ signedIn: true })
+    await page.goto(`${base}/t/${T}/settings`)
+    await page.getByText('Off: nobody can open the link.').waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Copy the public link' }).count(), 0)
+    await page.getByRole('button', { name: 'Turn on the public page', exact: true }).click()
+    await page.getByRole('button', { name: 'Copy the public link', exact: true }).waitFor()
+    assert.deepEqual(mock.set.map((a) => [a.tournament_id, a.enabled]), [[T, true]])
+    await page.getByRole('button', { name: 'Copy the public link', exact: true }).click()
+    await page.getByText('Copied. Paste it into Facebook, WhatsApp or a QR code.').waitFor()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${base}/f/${KEY}`)
+    await page.getByRole('button', { name: 'Turn off the public page', exact: true }).click()
+    await page.getByText('Off: nobody can open the link.').waitFor()
+    assert.equal(mock.set.at(-1).enabled, false)
+    await context.close()
+  }
+  console.log('ok')
+} finally {
+  await browser.close()
+  server.httpServer.close()
+}

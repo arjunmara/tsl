@@ -120,7 +120,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -222,7 +222,7 @@ q "create table app.probe_person (id uuid primary key, tournament_id uuid, email
 # its log_change trigger (second argument, real columns only); a trigger without the declaration refuses to log.
 decl_sql=$(cat <<'SQL'
 select coalesce(string_agg(c.relname, ', ' order by c.relname), '') from pg_class c
-where c.relnamespace = 'app'::regnamespace and c.relkind in ('r', 'p') and c.relname not in ('activity_log', 'overlay_state')  -- overlay_state is derived, never logged (it would put the key and every score into the log)
+where c.relnamespace = 'app'::regnamespace and c.relkind in ('r', 'p') and c.relname not in ('activity_log', 'overlay_state', 'public_page_key')  -- overlay_state is derived, never logged (it would put the key and every score into the log); public_page_key holds a key
   and (c.relname = 'tournament' or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'tournament_id' and not a.attisdropped))
   and not exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgfoid = 'app.log_change'::regproc and t.tgnargs = 2
     and not exists (select 1 from unnest((string_to_array(encode(t.tgargs, 'escape'), '\000'))[2]::text[]) f
@@ -233,7 +233,7 @@ undeclared=$(psql <<<"$decl_sql")
 [ -z "$undeclared" ] || fail "tenant tables without a personal-field declaration: $undeclared"
 [ "$(q "select string_agg(c.relname || '=' || (string_to_array(encode(t.tgargs, 'escape'), '\\000'))[2], ' ' order by c.relname) from pg_trigger t join pg_class c on c.oid = t.tgrelid
          where t.tgfoid = 'app.log_change'::regproc and (string_to_array(encode(t.tgargs, 'escape'), '\\000'))[2] <> '{}'")" \
-  = 'eligibility_record={document_number,scan_path,scan_name} organiser_invite={email,token} photo_consent={given_by} player={date_of_birth,photo_path} staff={photo_path}' ] || fail "personal-field declarations changed"
+  = 'eligibility_record={document_number,scan_path,scan_name} organiser_invite={email,token} photo_consent={given_by,name_given_by} player={date_of_birth,photo_path} staff={photo_path}' ] || fail "personal-field declarations changed"
 q "create table app.probe_a (id uuid primary key, tournament_id uuid, x text);
    create trigger log_change after insert on app.probe_a for each row execute function app.log_change('tournament_id');
    create table app.probe_b (id uuid primary key, tournament_id uuid, x text);
@@ -941,7 +941,7 @@ others=$(q "select string_agg(format('%s(%s)', p.proname, (select string_agg(for
     when a.t in ('text[]'::regtype, 'uuid[]'::regtype, 'int[]'::regtype, 'jsonb'::regtype) then '''{}''' else '''x''' end), ', ' order by a.o)
     from unnest(p.proargnames, p.proargtypes::oid[]::regtype[]) with ordinality a(n, t, o))), E'\n' order by p.proname)
   from pg_proc p where p.pronamespace = 'app'::regnamespace and p.prorettype = 'jsonb'::regtype
-    and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person}'::name[])")
+    and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person,set_name_public}'::name[])")
 [ "$(wc -l <<<"$others")" -ge 20 ] || fail "grant: too few commands listed: $others"
 refused_all() {
   while IFS= read -r f; do
@@ -4752,6 +4752,78 @@ q "insert into app.live_state (tournament_id, on_air_match_id, scene_override, s
 # A walkover can't go to a withdrawn Team.
 q "insert into app.match (id, tournament_id, season_id, stage, round, label, ord, home_team_id, away_team_id) values ('$(fwm 60)', '$T15', '$S73', 'knockout', 'F', 'F1', 60, '$(fwt 14)', '$(fwt 13)')" >/dev/null
 [ "$(tc $A "award_walkover('$(cmd 73004)', '$S73', '$(fwm 60)', '$(fwt 13)', 1)")|$(fms 60)" = 'team_invalid|scheduled:---:false:1' ] || fail "0071: walkover to a withdrawn Team"
+
+# --- 0072 (FT-6a): the public page and a minor's name consent. S74 of T15 (started, Fixtures published, starts 2026-11-01): PA (adult Aarav #9, consenting minor Mira #7) v PB
+# (non-consenting minor Sunil #10); one finished Match with a goal by each. A organises T15; B is not a member.
+S74=21111111-0000-4000-8000-000000007104
+PA=79111111-0000-4000-8000-000000007401 PB=79111111-0000-4000-8000-000000007402 PM=7a111111-0000-4000-8000-000000007401
+PP1=7b111111-0000-4000-8000-000000007401 PP2=7b111111-0000-4000-8000-000000007402 PP3=7b111111-0000-4000-8000-000000007403
+q "insert into app.season (id, tournament_id, number, status, starts_on, fixtures_published_at, starters, max_bench, periods, period_minutes, extra_time, structure)
+   values ('$S74', '$T15', 74, 'started', '2026-11-01', now(), 2, 2, 2, 20, false, 'league');
+   insert into app.team (id, tournament_id, season_id, name, code, status) values ('$PA', '$T15', '$S74', 'Pub Alpha', 'PA', 'approved'), ('$PB', '$T15', '$S74', 'Pub Beta', 'PB', 'approved');
+   insert into app.player (id, tournament_id, name, date_of_birth) values ('$PP1', '$T15', 'Adult Aarav', '1990-01-01'), ('$PP2', '$T15', 'Minor Mira', '2012-05-05'), ('$PP3', '$T15', 'Minor Sunil', '2012-06-06');
+   insert into app.squad_entry (tournament_id, team_id, player_id, shirt_number) values ('$T15', '$PA', '$PP1', 9), ('$T15', '$PA', '$PP2', 7), ('$T15', '$PB', '$PP3', 10);
+   insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id) values ('$PM', '$T15', '$S74', 'league', 'Round 1', 1, '$PA', '$PB');
+   insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, player_id)
+   select gen_random_uuid(), '$T15', '$S74', '$PM', 'goal', 1, x.m, now(), x.t::uuid, x.p::uuid from (values (5, '$PA', '$PP1'), (9, '$PA', '$PP2'), (12, '$PB', '$PP3')) x(m, t, p)" >/dev/null
+ppk() { q "select coalesce((select key from app.public_page_key where tournament_id = '$T15'), '-')"; }
+ppj() { as anon "select coalesce(app.public_page('$1')::text, 'null')"; }
+pplink() { as $A "select app.public_page_link('$T15')->>'key' is null, app.public_page_link('$T15')->>'enabled'" | tr -d ' '; }
+spp() { tc "$1" "set_public_page('$(cmd "$2")', '$T15', $3)"; }
+snp() { tc "$1" "set_name_public('$(cmd "$2")', '$PA', '$PP2', $3, $4, $5)"; }
+# Off by default: no key yet; a wrong key and a missing key give null; a non-member and anon can do nothing.
+[ "$(ppk)|$(pplink)|$(ppj nokey)|$(as $B "select app.public_page_link('$T15') is null")" = '-|t|false|null|t' ] || fail "0072: before the page is on: $(pplink)"
+[ "$(spp $B 72001 true)|$(ppk)" = 'not_authorized|-' ] || fail "0072: a non-member turned the page on"
+out=$(as anon "select app.set_public_page('$(cmd 72002)', '$T15', true)" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0072: anon can execute set_public_page: $out"
+out=$(as anon "select app.public_page_link('$T15')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0072: anon can execute public_page_link: $out"
+out=$(as anon "select app.public_name('$PP2', '$S74')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0072: anon can execute public_name: $out"
+out=$(as anon "select count(*) from app.public_page_key" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "0072: anon reads public_page_key: $out"
+out=$(as $A "select count(*) from app.public_page_key" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "0072: an Organiser reads public_page_key: $out"
+[ "$(spp $A 72003 true)|$(spp $A 72003 true)" = 'ok|ok' ] || fail "0072: turn on"
+k72=$(ppk)
+[[ $k72 =~ ^[0-9a-f]{12}$ ]] || fail "0072: key shape: $k72"
+[ "$(pplink)" = 'f|true' ] || fail "0072: link after on: $(pplink)"
+[ "$(as $A "select app.public_page_link('$T15')->>'key'")" = "$k72" ] || fail "0072: link key"
+[ "$(q "select count(*) from app.activity_log where tournament_id = '$T15' and (before::text like '%$k72%' or after::text like '%$k72%' or reason like '%$k72%')")|$(q "select count(*) from app.activity_log where command_id = '$(cmd 72003)' and reason = 'Public page turned on'")" = '0|1' ] || fail "0072: key in the Activity log"
+j72=$(ppj "$k72")
+[ "$(ppj wrongkey)" = null ] || fail "0072: wrong key"
+# The page: the latest Season that is not in setup, Teams, the Match with its goals, names gated.
+[ "$(q "select ('$j72'::jsonb->'season'->>'number')||'|'||jsonb_array_length('$j72'::jsonb->'teams')||'|'||jsonb_array_length('$j72'::jsonb->'matches')||'|'||jsonb_array_length('$j72'::jsonb->'events')")" = '74|2|1|3' ] || fail "0072: page shape: $j72"
+[[ $j72 == *'Adult Aarav'* ]] || fail "0072: an adult does not show by name"
+[[ $j72 == *'"#7 PA"'* && $j72 == *'"#10 PB"'* && $j72 != *'Minor Mira'* && $j72 != *'Minor Sunil'* ]] || fail "0072: a minor without consent shows by name: $j72"
+[[ $j72 != *2012* && $j72 != *1990* && $j72 != *date_of_birth* && $j72 != *given_by* && $j72 != *Guardian* ]] || fail "0072: personal data in the page: $j72"
+# Name consent: needs a guardian name and a confirmed change in a started Season; a non-member, a stranger's Player and anon are refused.
+[ "$(snp $A 72004 true null true)|$(snp $A 72005 true "'Guardian Gita'" false)|$(snp $B 72006 true "'Guardian Gita'" true)" = 'guardian_required|confirmation_required|not_authorized' ] || fail "0072: set_name_public refusals"
+out=$(as anon "select app.set_name_public('$(cmd 72007)', '$PA', '$PP2', true, 'x', true)" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0072: anon can execute set_name_public: $out"
+[ "$(tc $A "set_name_public('$(cmd 72008)', '$PB', '$PP2', true, 'Guardian Gita', true)")" = player_missing ] || fail "0072: another Team's Player"
+[ "$(q "select count(*) from app.photo_consent where name_public")" = 0 ] || fail "0072: a refused command wrote"
+[ "$(snp $A 72009 true "'Guardian Gita'" true)|$(snp $A 72009 true "'Guardian Gita'" true)" = 'ok|ok' ] || fail "0072: give name consent"
+[ "$(q "select name_public::text||':'||name_given_by||':'||consent_given::text||':'||coalesce(given_by, '-') from app.photo_consent where player_id = '$PP2'")" = 'true:Guardian Gita:false:-' ] || fail "0072: consent row"
+j72=$(ppj "$k72")
+[[ $j72 == *'Minor Mira'* && $j72 != *'"#7 PA"'* && $j72 == *'"#10 PB"'* && $j72 != *'Minor Sunil'* && $j72 != *Guardian* && $j72 != *2012* ]] || fail "0072: after consent: $j72"
+# Taking it back hides the name. A Photo consent's guardian going away (erase, or the photo consent withdrawn) takes the name consent with it, and a later re-tick of the photo does not revive it.
+[ "$(snp $A 72010 false null true)" = ok ] && [[ $(ppj "$k72") != *'Minor Mira'* && $(ppj "$k72") == *'"#7 PA"'* ]] || fail "0072: name consent taken back"
+[ "$(snp $A 72011 true "'Guardian Gita'" true)" = ok ] && q "update app.photo_consent set consent_given = true, given_by = 'Photo Gita' where player_id = '$PP2'" >/dev/null
+[[ $(ppj "$k72") == *'Minor Mira'* ]] || fail "0072: a photo consent hid the name"
+q "update app.photo_consent set consent_given = false, given_by = null where player_id = '$PP2'" >/dev/null
+[ "$(q "select name_public::text||':'||coalesce(name_given_by, '-') from app.photo_consent where player_id = '$PP2'")" = 'false:-' ] || fail "0072: name consent stayed after the photo consent went"
+q "update app.photo_consent set consent_given = true, given_by = 'Photo Gita' where player_id = '$PP2'" >/dev/null
+[[ $(ppj "$k72") != *'Minor Mira'* && $(ppj "$k72") == *'"#7 PA"'* ]] || fail "0072: a re-ticked photo consent revived the name"
+[ "$(snp $A 72014 true null true)" = guardian_required ] || fail "0072: name consent without a guardian"
+# Delete personal details (0019) clears given_by the same way.
+[ "$(snp $A 72015 true "'Guardian Gita'" true)" = ok ] && q "update app.photo_consent set consent_given = false, given_by = null where player_id = '$PP2'" >/dev/null
+[[ $(ppj "$k72") != *'Minor Mira'* ]] || fail "0072: a name stayed after the erase"
+# A walkover shows its flag; Fixtures not yet published show no Matches; the page off answers null again; the key stays.
+q "update app.match set walkover = true where id = '$PM'" >/dev/null
+[ "$(ppj "$k72" | tr -d ' ' | grep -c '"walkover":true')" = 1 ] || fail "0072: walkover flag"
+# A withdrawn Team whose results are void: its group or league Matches show void, with no score, shootout, goals or cards.
+q "update app.team set status = 'withdrawn', results_void = true where id = '$PB'" >/dev/null
+v72=$(ppj "$k72")
+[ "$(q "select (m->>'void')||':'||(m->>'void_team')||':'||coalesce(m->>'hg', '-')||':'||(m->>'walkover')||':'||jsonb_array_length('$v72'::jsonb->'events') from jsonb_array_elements('$v72'::jsonb->'matches') m")" = "true:$PB:-:false:0" ] || fail "0072: void Match: $v72"
+q "update app.team set status = 'approved', results_void = false where id = '$PB'" >/dev/null
+q "update app.season set fixtures_published_at = null where id = '$S74'" >/dev/null
+[ "$(q "select jsonb_array_length('$(ppj "$k72")'::jsonb->'matches')||'|'||jsonb_array_length('$(ppj "$k72")'::jsonb->'events')")" = '0|0' ] || fail "0072: unpublished Fixtures shown"
+[ "$(spp $A 72020 false)|$(ppj "$k72")|$(ppk)|$(spp $A 72021 true)|$(ppk)" = "ok|null|$k72|ok|$k72" ] || fail "0072: turn off and on"
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

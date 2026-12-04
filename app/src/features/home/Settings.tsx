@@ -6,6 +6,7 @@ import { SaveStatusBar } from '../save-status/SaveStatusBar'
 import { STEPS } from '../setup/Frame'
 import { SECTIONS, Unavailable, UUID } from '../setup/Setup'
 import { readHead } from './Home'
+import { PublicPageCard } from './PublicPageCard'
 
 /** /t/:tournamentId/settings: every setup answer, each opening its wizard step as a Settings section. */
 export function Settings() {
@@ -69,6 +70,7 @@ function SettingsList({ tournamentId }: { tournamentId: string }) {
       {!season && group('Match day and stream', <>
         {card('Scorers', 'scorers', 'Manage Scorers')}
         {card('Overlay', 'overlay', 'Open the Overlay link')}
+        <PublicPageCard key="public-page" tournamentId={tournamentId} />
         {card('Graphics', 'graphics', 'Choose a graphics template')}
       </>)}
       {!season && group('People and plan', <>
