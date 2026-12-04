@@ -76,6 +76,10 @@ async function fresh({ paid = true, layout = null, version = 0, signedIn = true,
   const context = await browser.newContext({ serviceWorkers: 'block', viewport })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
   const json = (route, data) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) })
+  // Payment providers' "configured" probe: eSewa set up, Khalti not deployed; answered here so the check never reaches the internet.
+  await context.route(`${SUPA}/functions/v1/**`, (r) => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors })
+    : /pay-esewa\/configured$/.test(r.request().url()) ? r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{"configured":true}' })
+    : r.fulfill({ status: 404, headers: cors, body: '' }))
   await context.route(`${SUPA}/auth/v1/**`, (route) => route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : json(route, session()))
   await context.route(`${SUPA}/rest/v1/**`, (route) => {
     const req = route.request()

@@ -282,7 +282,8 @@ try {
     await text(page, 'Bisho Basnet · #7 · EMIS number · photo consent: Mina Basnet').waitFor()
     await text(page, 'Dinesh Shrees · #8 · no document · no photo consent').waitFor()
     assert.equal(await page.getByText(/430010248|emis\.jpg/).count(), 0, 'number or file name on a closed form')
-    assert.equal(await page.locator('input, textarea, select, button').count(), 0, 'inputs on a closed form')
+    // Only the read-only "Show {name}'s history" toggles (Epic 6) stay on a closed form.
+    assert.equal(await page.locator('input, textarea, select, button').filter({ hasNotText: /^(Show|Hide) .+'s history$/ }).count(), 0, 'inputs on a closed form')
     const kept = await page.evaluate(() => localStorage.getItem('tsl-register-form') ?? '')
     assert.equal(kept.includes('430010248'), false, 'closed form keeps the document number on the phone')
     await context.close()

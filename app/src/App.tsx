@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react'
+import { Component, lazy, Suspense, type ComponentType, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { reportError } from './domain/report'
 import { AuthCallback } from './features/auth/AuthCallback'
@@ -8,31 +8,78 @@ import { ResetPassword } from './features/auth/ResetPassword'
 import { RequireSession, RequireVerified, SessionProvider } from './features/auth/session'
 import { SignIn, SignInCode } from './features/auth/SignIn'
 import { SignUp } from './features/auth/SignUp'
-import { MyTournaments } from './features/tournaments/MyTournaments'
-import { SeasonsPage } from './features/home/Seasons'
-import { NewTournament, SettingsSection, SetupStep } from './features/setup/Setup'
-import { Home } from './features/home/Home'
-import { MatchDetail } from './features/home/MatchDetail'
-import { PackPage, ScorerPackPage } from './features/graphics/Pack'
-import { Settings } from './features/home/Settings'
-import { Activity } from './features/home/Activity'
-import { CoOrganisers } from './features/home/CoOrganisers'
-import { Scorers } from './features/home/Scorers'
-import { TemplatePicker } from './features/graphics/TemplatePicker'
-import { TakeoverPrompt } from './features/home/TakeoverPrompt'
-import { Invite } from './features/auth/Invite'
-import { Register } from './features/register/Register'
-import { Score } from './features/score/Score'
-import { OverlayPage } from './features/overlay/Overlay'
-import { OverlaySettings } from './features/home/OverlaySettings'
-import { PayReturn } from './features/plans/PayReturn'
-import { PlanSettings } from './features/home/PlanSettings'
-import { LayoutEditor } from './features/layout/LayoutEditor'
-import { TemplateDesigns } from './features/templates/TemplateDesigns'
-import { TemplateEditor } from './features/templates/TemplateEditor'
-import { Console } from './features/console/Console'
 import { SaveStatusBar } from './features/save-status/SaveStatusBar'
 import { PrimaryButton } from './ui/Button'
+
+/**
+ * Screens load on first visit (OPT-1): a Scorer, Team-manager or Overlay page downloads only its own screens, not the Organiser app.
+ * The service worker precaches every chunk, so offline phones still open any screen.
+ */
+const loaders: (() => Promise<unknown>)[] = []
+// A screen that fails to load while online is a chunk from a replaced version (another tab activated the update): reload once to
+// get the current one. Offline, or right after such a reload, the screen's error boundary offers "Reload this page".
+const RELOADED = 'tsl-chunk-reload'
+const reloadedLately = () => {
+  try {
+    return Date.now() - Number(sessionStorage.getItem(RELOADED) ?? 0) < 10_000
+  } catch {
+    return true
+  }
+}
+function lazyNamed<M, K extends keyof M>(load: () => Promise<M>, name: K) {
+  loaders.push(load)
+  type Props = M[K] extends ComponentType<infer P> ? P : never
+  return lazy(async () => {
+    try {
+      return { default: (await load())[name] as ComponentType<Props> }
+    } catch (e) {
+      if (!navigator.onLine || reloadedLately()) throw e
+      try {
+        sessionStorage.setItem(RELOADED, String(Date.now()))
+      } catch {
+        throw e
+      }
+      location.reload()
+      return new Promise<never>(() => {})
+    }
+  })
+}
+// The Overlay (/overlay/<key>) is transparent from the first frame: OBS and PRISM must never show the app's background or a loading line.
+const onOverlay = /^\/overlay\/[^/]+\/?$/.test(location.pathname)
+if (onOverlay) for (const e of [document.documentElement, document.body]) e.style.background = 'transparent'
+// Once the first screen is up and there is a signal, the rest download while the phone is idle, so a screen opened later with no signal
+// still opens (even before the service worker has cached it). The Overlay and Registration link never leave their one screen; a Scorer
+// phone takes only its console and Post-match pack.
+const later = (f: () => void) => addEventListener('load', () => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 1500)), { once: true })
+const page = location.pathname
+if (navigator.onLine && /^\/score(\/|$)/.test(page)) later(() => void Promise.all([import('./features/console/Console'), import('./features/graphics/Pack')]).catch(() => {}))
+else if (navigator.onLine && !onOverlay && page !== '/register') later(() => loaders.forEach((l) => void l().catch(() => {})))
+const MyTournaments = lazyNamed(() => import('./features/tournaments/MyTournaments'), 'MyTournaments')
+const SeasonsPage = lazyNamed(() => import('./features/home/Seasons'), 'SeasonsPage')
+const NewTournament = lazyNamed(() => import('./features/setup/Setup'), 'NewTournament')
+const SettingsSection = lazyNamed(() => import('./features/setup/Setup'), 'SettingsSection')
+const SetupStep = lazyNamed(() => import('./features/setup/Setup'), 'SetupStep')
+const Home = lazyNamed(() => import('./features/home/Home'), 'Home')
+const MatchDetail = lazyNamed(() => import('./features/home/MatchDetail'), 'MatchDetail')
+const PackPage = lazyNamed(() => import('./features/graphics/Pack'), 'PackPage')
+const ScorerPackPage = lazyNamed(() => import('./features/graphics/Pack'), 'ScorerPackPage')
+const Settings = lazyNamed(() => import('./features/home/Settings'), 'Settings')
+const Activity = lazyNamed(() => import('./features/home/Activity'), 'Activity')
+const CoOrganisers = lazyNamed(() => import('./features/home/CoOrganisers'), 'CoOrganisers')
+const Scorers = lazyNamed(() => import('./features/home/Scorers'), 'Scorers')
+const TemplatePicker = lazyNamed(() => import('./features/graphics/TemplatePicker'), 'TemplatePicker')
+const Invite = lazyNamed(() => import('./features/auth/Invite'), 'Invite')
+const Register = lazyNamed(() => import('./features/register/Register'), 'Register')
+const Score = lazyNamed(() => import('./features/score/Score'), 'Score')
+const OverlayPage = lazyNamed(() => import('./features/overlay/Overlay'), 'OverlayPage')
+const OverlaySettings = lazyNamed(() => import('./features/home/OverlaySettings'), 'OverlaySettings')
+const PayReturn = lazyNamed(() => import('./features/plans/PayReturn'), 'PayReturn')
+const PlanSettings = lazyNamed(() => import('./features/home/PlanSettings'), 'PlanSettings')
+const LayoutEditor = lazyNamed(() => import('./features/layout/LayoutEditor'), 'LayoutEditor')
+const TemplateDesigns = lazyNamed(() => import('./features/templates/TemplateDesigns'), 'TemplateDesigns')
+const TemplateEditor = lazyNamed(() => import('./features/templates/TemplateEditor'), 'TemplateEditor')
+const TakeoverPrompt = lazyNamed(() => import('./features/home/TakeoverPrompt'), 'TakeoverPrompt')
+const Console = lazyNamed(() => import('./features/console/Console'), 'Console')
 
 /** Catches a render error in the screen below, reports it and offers a reload. */
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -74,7 +121,9 @@ function PageSaveStatus() {
 function TournamentShell() {
   return (
     <>
-      <TakeoverPrompt />
+      <Suspense fallback={null}>
+        <TakeoverPrompt />
+      </Suspense>
       <Outlet />
     </>
   )
@@ -90,6 +139,7 @@ export function App() {
       <SessionProvider>
         <PageSaveStatus />
         <ScreenBoundary>
+        <Suspense fallback={onOverlay ? null : <main className="screen"><p className="body" aria-busy="true">Opening…</p></main>}>
         <Routes>
           <Route path="/sign-up" element={<SignUp />} />
           <Route path="/sign-in" element={<SignIn />} />
@@ -135,6 +185,7 @@ export function App() {
           {crashTest && <Route path="/__crash" element={<Crash />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
         </ScreenBoundary>
       </SessionProvider>
     </BrowserRouter>

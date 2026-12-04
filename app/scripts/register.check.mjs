@@ -43,7 +43,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 
 /**
  * A context. mock.team: the granted Team (null: no grant); mock.form: the registration_form row; mock.dead: the link was
- * revoked (redeem and reads say so); mock.down: Supabase unreachable; mock.calls: every rpc body with cmd and sub (the
+ * revoked (redeem and reads say so); mock.down: Supabase unreachable; mock.downFor: unreachable for that user only; mock.calls: every rpc body with cmd and sub (the
  * caller); mock.signups: anonymous sign-in bodies; mock.answers[cmd]: answers to give first. organiser: an Organiser is
  * signed in on this browser too.
  */
@@ -51,7 +51,7 @@ async function fresh({ deadline = OPEN_DAY, status = 'registration', organiser =
   const mock = {
     team: { id: TEAM, name: 'Friends Sporting Wing', code: 'FSW', kit_colour: null, status: 'invited', version: 1 },
     form: { tournament_name: 'Gulmi Cup', season_number: 1, season_status: status, registration_deadline: deadline },
-    dead: false, down: false, calls: [], signups: [], answers: {},
+    dead: false, down: false, downFor: null, calls: [], signups: [], answers: {},
   }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
@@ -73,7 +73,7 @@ async function fresh({ deadline = OPEN_DAY, status = 'registration', organiser =
   await context.route(`${SUPA}/rest/v1/**`, (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
-    if (mock.down) return route.abort('internetdisconnected')
+    if (mock.down || (mock.downFor && subOf(req) === mock.downFor)) return route.abort('internetdisconnected')
     const path = new URL(req.url()).pathname
     const sub = subOf(req)
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
@@ -311,7 +311,9 @@ try {
     await edit(page, 'Team name', 'Queued By Manager')
     await page.getByText(/1 change waiting to send/).first().waitFor()
     const orgPage = await context.newPage()
+    // The Team manager's tab stays offline (its retry timer must not send meanwhile); the Organiser's tab is online.
     mock.down = false
+    mock.downFor = ANON
     await orgPage.goto(base + '/')
     await orgPage.getByRole('heading', { name: 'My tournaments' }).waitFor()
     await orgPage.waitForTimeout(1500)
@@ -319,6 +321,7 @@ try {
     assert.equal(calls(mock, 'edit_team').length, 0, "Organiser's page replayed the Team manager's change")
     assert.deepEqual((await outbox(orgPage)).map((e) => [e.name, e.state, e.actor]), [['edit_team', 'pending', ANON]])
     // Back on the link page the change sends as the Team manager.
+    mock.downFor = null
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
     await until(page, async () => calls(mock, 'edit_team').length === 1, 'queued change not sent')
     assert.equal(calls(mock, 'edit_team')[0].sub, ANON)
