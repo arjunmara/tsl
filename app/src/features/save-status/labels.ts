@@ -67,6 +67,7 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   approve_scorer_device: () => 'Approve a Scorer phone',
   revoke_scorer_device: () => 'Revoke a Scorer phone',
   take_scoring: () => 'Take scoring of a Match',
+  release_scoring: () => 'Let go of scoring of a Match',
   confirm_lineups: () => 'Confirm the line-ups',
   show_on_stream: () => 'Show a Match on the stream',
   start_clock: () => 'Start the Match clock',

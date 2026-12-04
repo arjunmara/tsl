@@ -1333,7 +1333,8 @@ q "update app.eligibility_record set verified_by = '$A', verified_at = now() whe
   || fail "remove_player: record delete not logged by name"
 
 # No document number, file name or scan path ever reaches the Activity log.
-for v in 430010248 430010249 430010250 12-34 PA123 emis-yugal emis-bisho "$U1" "$U2"; do
+# "12-34" is searched quoted, as a whole JSON value: bare, it also turns up inside a random uuid (…a012-34b5…).
+for v in 430010248 430010249 430010250 '"12-34"' PA123 emis-yugal emis-bisho "$U1" "$U2"; do
   [ "$(q "select count(*) from app.activity_log where strpos(coalesce(before::text, '') || coalesce(after::text, ''), '$v') > 0")" = 0 ] \
     || fail "personal value in the Activity log: $v"
 done
@@ -1458,7 +1459,7 @@ obj $A player-photos "$T5/$Q/$Q1/$QV.webp" >/dev/null || fail "paper: Organiser 
 [ "$(tc $A "submit_team('$(cmd 1414)', '$Q')")|$(q "select status from app.team where id='$Q'")" = 'ok|submitted' ] || fail "paper: Organiser sends the Team"
 [ "$(q "select count(*) filter (where actor is distinct from '$A')||'/'||(count(*) > 0) from app.activity_log where command_id between '$(cmd 1400)' and '$(cmd 1414)'")" = 0/true ] \
   || fail "paper: log rows not the Organiser's"
-[ "$(q "select count(*) from app.activity_log where strpos(coalesce(before::text, '') || coalesce(after::text, ''), 'Gita Rana') + strpos(coalesce(before::text, '') || coalesce(after::text, ''), '12-34') > 0")" = 0 ] \
+[ "$(q "select count(*) from app.activity_log where strpos(coalesce(before::text, '') || coalesce(after::text, ''), 'Gita Rana') + strpos(coalesce(before::text, '') || coalesce(after::text, ''), '"12-34"') > 0")" = 0 ] \
   || fail "paper: personal fields logged by value"
 # The Organiser reads every section the form shows (Team, Squad, consent, Staff, Eligibility, photos).
 [ "$(as $A "select concat_ws('|', (select status||kit_colour from app.team where id='$Q'), (select count(*) from app.squad_entry where team_id='$Q'),
@@ -2523,7 +2524,7 @@ for who in $D6 $D7 $G1 $B; do
 done
 [ "$(sc $M1)|$(q "select count(*) from app.match_lineup")|$(q "select count(*) from app.live_state")" = 'none|0|0' ] || fail "prematch: a refused command wrote"
 [ "$(tc $D7 "take_scoring('$(cmd 2804)', '$S17', '$M1')")" = season_setup ] || fail "leak: another Season's phone took scoring through its own Season"
-for f in "console_match('$M1')" "scorer_matches('$S19')" "take_scoring('$(cmd 2805)', '$S19', '$M1')" "confirm_lineups('$(cmd 2805)', '$S19', '$M1', '{}', '{}')" "show_on_stream('$(cmd 2805)', '$S19', '$M1')"; do
+for f in "console_match('$M1')" "scorer_matches('$S19')" "take_scoring('$(cmd 2805)', '$S19', '$M1')" "confirm_lineups('$(cmd 2805)', '$S19', '$M1', '{}', '{}')" "show_on_stream('$(cmd 2805)', '$S19', '$M1')" "release_scoring('$(cmd 2805)', '$S19', '$M1')"; do
   out=$(as anon "select app.$f" 2>&1 || true)
   [[ $out == *"permission denied for function"* ]] || fail "anon: can execute $f: $out"
 done
@@ -2576,6 +2577,16 @@ H=$(lu 1 '1 2' '3' $RED) AW=$(lu 2 '1 2' '' $BLUE)
 [ "$(as $D5 "select (j->>'on_air') from (select app.console_match('$M1') j) x")|$(as $A "select (j->>'on_air') from (select app.console_match('$M3') j) x")" = 'false|true' ] || fail "console_match: on-air flag"
 [ "$(as $A "select count(*) from app.live_state")|$(as $B "select count(*) from app.live_state")|$(as $D5 "select count(*) from app.live_state")|$(as $A "select count(*) from app.match_lineup")|$(as $D5 "select count(*) from app.match_lineup")|$(as $B "select count(*) from app.match_lineup")" = '1|0|0|2|0|0' ] \
   || fail "leak: live_state or match_lineup read"
+# release_scoring (FT-3): only the holder lets go, only of a Match that has not started; a non-holder changes nothing; the version stays.
+rs() { tc "$1" "release_scoring('$(cmd "$2")', '$S19', '$3')"; }
+RV=$(q "select version from app.match where id='$M1'")
+M3H=$(sc $M3)
+[ "$(rs $D8 2850 $M1)|$(rs $A 2851 $M1)|$(sc $M1)|$(rs $D7 2852 $M1)|$(rs $G1 2853 $M1)" = "ok|ok|$D5|not_authorized|not_authorized" ] || fail "release_scoring: a non-holder changed scoring or a stranger was heard"
+[ "$(rs $D5 2854 $M1)|$(sc $M1)|$(rs $D5 2854 $M1)|$(rs $D5 2855 $M1)|$(q "select version from app.match where id='$M1'")|$(q "select coalesce(scoring_prev_device::text, 'none') from app.match where id='$M1'")" = "ok|none|ok|ok|$RV|none" ] || fail "release_scoring: the holder"
+[ "$(ts $D8 2856 $M1)|$(sc $M1)|$(rs $D8 2857 $M1)|$(ts $D5 2858 $M1)|$(sc $M1)" = "ok|$D8|ok|ok|$D5" ] || fail "release_scoring: another phone could not take it after the release"
+[ "$(rs $D5 2859 $M4)|$(rs $D5 2860 $M5)|$(rs $D5 2861 $(cmd 7))" = 'ok|ok|match_missing' ] || fail "release_scoring: unheld, finished or missing Match"
+[ "$(rs $M3H 2862 $M3)|$(sc $M3)" = "ok|$M3H" ] || fail "release_scoring: a live Match was released"
+[ "$(q "select count(*)||':'||bool_and(actor = '$D5') from app.activity_log where command_id='$(cmd 2854)' and table_name = 'match' and op = 'update'")" = '1:true' ] || fail "release_scoring: not logged"
 # Matches for a Scorer phone: the next scheduled and the live ones, with who holds them.
 [ "$(as $D5 "select string_agg(match_id||':'||status||':'||home_code||':'||away_code||':'||held||':'||mine, ' ' order by ord) from app.scorer_matches('$S19')")" \
   = "$M1:scheduled:RTM:RE8:true:true $M3:live:RE8:TTT:true:false" ] || fail "scorer_matches: $(as $D5 "select string_agg(match_id||':'||status||':'||held||':'||mine, ' ' order by ord) from app.scorer_matches('$S19')")"

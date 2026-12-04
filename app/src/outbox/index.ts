@@ -168,6 +168,17 @@ export const dropQueuedClock = (matchId: string) =>
     && ['start_clock', 'pause_clock', 'next_period', 'set_clock', 'end_match', 'undo_period', 'add_time'].includes(e.name)).delete()
 
 /**
+ * Before the console of a Match opens again: a release_scoring of it still in the outbox must not land after the new take. With a signal it is let
+ * land first (an entry being sent is still 'pending', so deleting it would not stop it), up to 5 s; offline, or still there after that, it is dropped.
+ */
+export async function dropQueuedRelease(matchId: string) {
+  await storing
+  const queued = () => db.entries.filter((e) => e.name === 'release_scoring' && e.args.match_id === matchId)
+  for (let i = 0; i < 25 && navigator.onLine && (await queued().count()) > 0; i++) await new Promise((r) => setTimeout(r, 200))
+  await queued().delete()
+}
+
+/**
  * Drops a goal's record_goal and its chained changes still waiting to send. True when the insert was still queued (the goal never reached the
  * server, so there is nothing to delete there).
  */

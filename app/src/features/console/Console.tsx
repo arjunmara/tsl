@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { serverNow } from '../../domain/clock'
-import { dropQueuedClock, dropQueuedGoal, forgetRefused, keepConsole, keptConsole, myQueued, noteVersion, send, useOutbox } from '../../domain/commands'
+import { dropQueuedClock, dropQueuedRelease, dropQueuedGoal, forgetRefused, keepConsole, keptConsole, myQueued, noteVersion, send, useOutbox } from '../../domain/commands'
 import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventMinute, eventText, minuteSaid, goalMinute, handOverScoring, playerNames, goalsOf, readStreamSponsors, type StreamSponsor, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, sceneLabels, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
 import { overlayLink } from '../../domain/overlay'
@@ -164,6 +164,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   useEffect(() => {
     let live = true
     void (async () => {
+      // A release still waiting from leaving this Match earlier would let go of scoring again once this console holds it (FT-3).
+      await dropQueuedRelease(matchId)
       // With no signal the read isn't tried: with an expired token it would wait for a refresh that cannot happen.
       // The scoring state is read first: its stamp is never newer than the console read after it, so a change in between shows on the first poll.
       const base = navigator.onLine ? await readScoringState(matchId) : null
@@ -205,6 +207,31 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       live = false
     }
   }, [matchId, attempt])
+
+  // Leaving a Match that has not started lets go of scoring, so a phone that only looked does not block the Scorer (FT-3). Queued: it also goes later offline.
+  const leaving = useRef<string | null>(null)
+  const toRelease = typeof c === 'object' && c && c.holder && c.match.status === 'scheduled' ? c.match.seasonId : null
+  useEffect(() => {
+    leaving.current = toRelease
+  }, [toRelease])
+  useEffect(() => {
+    // Queued on the Match's own scope, behind its line-ups and clock commands, so it never overtakes a change entered before leaving. Once per visit.
+    let sent = false
+    const release = () => {
+      const season = leaving.current
+      if (season && !sent) void send('release_scoring', { season_id: season, match_id: matchId }, { scope: matchId })
+      sent ||= !!season
+    }
+    // A page the browser froze and restores (back-forward cache) already let go on pagehide: read again, which takes scoring again.
+    const restored = (e: PageTransitionEvent) => e.persisted && (sent = false, setAttempt((n) => n + 1))
+    window.addEventListener('pagehide', release)
+    window.addEventListener('pageshow', restored)
+    return () => {
+      window.removeEventListener('pagehide', release)
+      window.removeEventListener('pageshow', restored)
+      release()
+    }
+  }, [matchId])
 
   // Every console polls the light scoring state every 2 s (one read at a time) and reads the whole console again when something moved: the holder changed,
   // or, on a phone that does not hold scoring, the Match's version or its events changed. That is how a read-only phone follows the clock and the score.

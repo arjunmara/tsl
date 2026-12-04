@@ -928,3 +928,9 @@ Check: on a Scorer phone that scored a Match, finish the Match: "Open the post-m
 Apply after 0068, test first, then live. Paste the file into the SQL Editor as `postgres` and run it; running it again changes nothing. `app.scorer_pack` now also answers for a **live** Match the phone holds or held (before: finished only), with the same keys and no new data, so a Scorer phone's Event log can make a goal Graphic during the Match. Deploy the app after applying: the console's Event log gains "Share goal" on synced goals.
 
 Check: on a Scorer phone scoring a live Match, record a goal, wait for it to sync, tap "Share goal": a goal Graphic with its caption opens, with no Player photo. `check.sh` covers the pack for a live Match's holder (same keys), null for a phone that never held it, for anon, and for a scheduled Match.
+
+## Apply 0070_release_scoring.sql (FT-3)
+
+Apply after 0069, test first, then live. Paste the file into the SQL Editor as `postgres` and run it; running it again changes nothing. It adds the command `app.release_scoring(command_id, season_id, match_id)`: the phone (or Organiser) that holds scoring of a Match that is still `scheduled` lets go of it, so the next phone to open the Match takes scoring without a hand-over. Anyone else gets `ok` and nothing changes; a live or finished Match answers `match_started` and stays with its holder. The Match's version and `scoring_prev` are not touched. Authorized like `take_scoring`. Deploy the app after applying: the console sends it when its holder leaves a Match that has not started.
+
+Check: open a scheduled Match on one phone, go back, then open it on another phone: it takes scoring at once. `check.sh` covers the holder, a non-holder, a stranger and anon refused, the version unchanged, a live Match refused with `match_started`, another phone taking it after the release, and a replay.

@@ -100,6 +100,10 @@ async function ctx(who) {
       mock.holders[a.match_id] = who
       return json(route, { ok: true, code: null, message: 'ok' })
     }
+    if (cmd === 'release_scoring') {
+      if (mock.holders[a.match_id] === who) delete mock.holders[a.match_id]
+      return json(route, { ok: true, code: null, message: 'Scoring released.' })
+    }
     if (cmd === 'confirm_lineups') return (mock.lineups[a.match_id] = [a.home, a.away], json(route, { ok: true, code: null, message: 'ok' }))
     if (cmd === 'live_scene') return json(route, mock.scene)
     if (cmd === 'stream_sponsors') return json(route, [{ id: 'sp-1', caption: 'First Sponsor', logo_path: 'sp/1.png' }, { id: 'sp-2', caption: 'Big Sponsor', logo_path: 'sp/2.png' }])
@@ -329,6 +333,15 @@ try {
   assert.equal(await op.getByLabel('Start RTM Player 4', { exact: true }).isChecked(), true)
   delete mock.holders[mid(2)]
 
+  // FT-3: a live Match keeps scoring when its holder leaves.
+  await op.goto(`${base}/t/${T}/score/${mid(3)}`)
+  await until(op, async () => mock.holders[mid(3)] === 'org', 'scoring of the live Match taken')
+  await button(op, 'Leave console').click()
+  await op.waitForURL(`**/t/${T}`)
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(calls('release_scoring').filter((c) => c.match_id === mid(3)).length, 0, 'a live Match was released')
+  delete mock.holders[mid(3)]
+
   // A Match held by another phone opens read-only.
   mock.holders[mid(2)] = 'other'
   await op.goto(`${base}/t/${T}/score/${mid(2)}`)
@@ -337,6 +350,24 @@ try {
   assert.equal(await op.getByLabel('Start RTM Player 1', { exact: true }).isDisabled(), true)
   assert.equal(await op.locator('.console-air').count(), 0)
   assert.equal(mock.holders[mid(2)], 'other')
+
+  // FT-3: leaving a Match that has not started lets go of scoring once; opening it again takes scoring again.
+  delete mock.holders[mid(2)]
+  await op.goto(`${base}/t/${T}/score/${mid(2)}`)
+  await until(op, async () => mock.holders[mid(2)] === 'org', 'scoring taken before leaving')
+  await button(op, 'Leave console').waitFor()
+  const rel = calls('release_scoring').length
+  const took = calls('take_scoring').length
+  await button(op, 'Leave console').click()
+  await op.waitForURL(`**/t/${T}`)
+  await until(op, async () => calls('release_scoring').length === rel + 1, 'release_scoring sent')
+  assert.deepEqual([calls('release_scoring')[rel].match_id, calls('release_scoring')[rel].season_id], [mid(2), S])
+  assert.equal(mock.holders[mid(2)], undefined)
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(calls('release_scoring').length, rel + 1, 'released more than once')
+  await op.goto(`${base}/t/${T}/score/${mid(2)}`)
+  await until(op, async () => calls('take_scoring').length === took + 1 && mock.holders[mid(2)] === 'org', 'take_scoring again')
+  delete mock.holders[mid(2)]
 
   // --- Scorer phone: lists the live Match and the next scheduled one in place of "No Match on air yet.", no navigation.
   const ph = await ctx('phone')
