@@ -224,7 +224,8 @@ try {
     mock.answers.approve_team = [{ ok: false, code: 'team_withdrawn', message: 'No.' }]
     await openTeam(page)
     await button(review(page), 'Approve team').click()
-    await text(page, 'The organiser withdrew this Team, so it can no longer change.').waitFor()
+    // The in-place alert; the save-status sheet can say it too until the refused entry is dropped.
+    await page.getByRole('alert').getByText('The organiser withdrew this Team, so it can no longer change.', { exact: true }).waitFor()
     await context.close()
   }
 
