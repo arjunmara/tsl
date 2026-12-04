@@ -4888,6 +4888,24 @@ q "alter table app.public_page_key drop constraint boom" >/dev/null
 out=$(as anon "select app.public_live_state('$T15')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0073: anon can execute public_live_state: $out"
 [ "$(q "select count(*) from realtime.sent where payload::text like '%$k72%'")" = 0 ] || fail "0073: the key is in a payload"
 
+# --- 0075 (FT-8): a readable name for the public page link. The page is on (k72). T1 holds a name of its own (taken); renaming frees the old name.
+spn() { tc "$1" "set_public_page_name('$(cmd "$2")', '$T15', $3)"; }
+q "insert into app.public_page_key (tournament_id, name) values ('$T1', 'taken-name')" >/dev/null
+[ "$(spn $B 75001 "'my-cup'")|$(spn $A 75002 "'My-Cup'")|$(spn $A 75003 "'my--cup'")|$(spn $A 75004 "'ab'")|$(spn $A 75005 "'-my-cup'")|$(spn $A 75006 "'a1b2c3d4e5f6'")|$(spn $A 75007 "'my_cup'")" = 'not_authorized|name_invalid|name_invalid|name_invalid|name_invalid|name_invalid|name_invalid' ] || fail "0075: refusals"
+[ "$(spn $A 75008 "'admin'")|$(spn $A 75009 "'sign-in'")|$(spn $A 75010 "'taken-name'")" = 'name_reserved|name_reserved|name_taken' ] || fail "0075: reserved or taken"
+out=$(as anon "select app.set_public_page_name('$(cmd 75011)', '$T15', 'anon-cup')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0075: anon can execute set_public_page_name: $out"
+[ "$(q "select coalesce(name, '-') from app.public_page_key where tournament_id = '$T15'")" = - ] || fail "0075: a refused command wrote"
+[ "$(spn $A 75012 "'my-cup'")|$(spn $A 75012 "'my-cup'")" = 'ok|ok' ] || fail "0075: set the name"
+[ "$(as $A "select app.public_page_link('$T15')->>'name'")|$(ppk)" = "my-cup|$k72" ] || fail "0075: link name"
+[ "$(q "select count(*) from app.activity_log where command_id = '$(cmd 75012)' and reason = 'Public page link name set' and after is null")" = 1 ] || fail "0075: name log"
+[ "$(ppj my-cup | tr -d ' ' | grep -c "\"key\":\"$k72\"")|$(ppj MY-CUP | tr -d ' ' | grep -c "\"key\":\"$k72\"")|$(ppj "$k72" | tr -d ' ' | grep -c "\"key\":\"$k72\"")" = '1|1|1' ] || fail "0075: resolve by name or key"
+[ "$(plj my-cup)" = "$(plj $k72)" ] && [ "$(plj my-cup)" != null ] || fail "0075: live by name"
+[ "$(spn $A 75013 "'my-cup'")|$(spn $A 75014 "'my-cup-2'")|$(ppj my-cup)|$(q "insert into app.public_page_key (tournament_id, name) values ('$T14', 'my-cup') returning name")" = 'ok|ok|null|my-cup' ] || fail "0075: renaming did not free the old name"
+q "delete from app.public_page_key where tournament_id = '$T14'" >/dev/null
+[ "$(spp $A 75015 false)|$(ppj my-cup-2)|$(plj my-cup-2)|$(spp $A 75016 true)" = 'ok|null|null|ok' ] || fail "0075: page off by name"
+[ "$(spn $A 75017 null)|$(ppj my-cup-2)|$(as $A "select app.public_page_link('$T15')->>'name' is null")|$(ppk)" = "ok|null|t|$k72" ] || fail "0075: clear the name"
+q "delete from app.public_page_key where tournament_id = '$T1'" >/dev/null
+
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.
 all_sums() { { legacy_sums; for t in $(psql -c "select tablename from pg_tables where schemaname = 'app' order by 1"); do

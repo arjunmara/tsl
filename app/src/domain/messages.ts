@@ -87,6 +87,8 @@ export const messages = {
   link_dead: 'This link no longer works. Ask the organiser for a new one.',
   link_incomplete: "This link isn't complete. Open it again from the message the organiser sent you.",
   registration_unknown: "Couldn't open this Team's form. Try the link again.",
+  name_reserved: 'That name is kept for the app. Choose another.',
+  name_taken: 'Another tournament already uses that name. Choose another.',
   guardian_required: "Add the parent or guardian's name.",
   consent_name_required: 'Add the name of the person giving consent.',
   given_by_invalid: 'Use 80 characters or fewer for the name.',

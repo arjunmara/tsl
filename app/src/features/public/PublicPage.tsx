@@ -12,7 +12,7 @@ type Team = NonNullable<PublicPage['teams']>[number]
 const TABS = [['matches', 'Matches'], ['table', 'Table'], ['scorers', 'Scorers'], ['teams', 'Teams']] as const
 type Tab = (typeof TABS)[number][0]
 
-/** /f/:key: the public tournament page for fans. No sign-in; English only (fans are the widest audience; the Nepali toggle comes with the live view). */
+/** /f/:key (the key or the link name): the public tournament page for fans. No sign-in; English only (fans are the widest audience; the Nepali toggle comes with the live view). */
 export function PublicPagePage() {
   const { key = '' } = useParams()
   const [state, setState] = useState<Awaited<ReturnType<typeof readPublicPage>> | null>(null)
@@ -36,6 +36,7 @@ export function PublicPagePage() {
   }, [key, attempt])
   // The live state: one read with the page, then the channel only while a Match is live and the page is shown. When the last live Match ends the page is read again for its result.
   const cur = state && 'page' in state ? state.page : null
+  const topic = cur?.key ?? key
   const online = !!state && 'page' in state && !state.kept
   const liveNow = live ? live.matches.length : (cur?.matches ?? []).filter((m) => m.status === 'live').length
   const isLive = liveNow > 0
@@ -55,13 +56,13 @@ export function PublicPagePage() {
   }, [key, online, attempt])
   useEffect(() => {
     if (!online || !shown || !isLive) return
-    return watchPublicLive(key, (l) => {
+    return watchPublicLive(topic, (l) => {
       setLive((prev) => {
         if (prev && prev.matches.length > l.matches.length) setAttempt((n) => n + 1)
         return l
       })
     })
-  }, [key, online, shown, isLive])
+  }, [topic, online, shown, isLive])
   // Opened before kick-off: while shown, with Matches still to play and none live, read the page again every 60 s (2 x the poll) so a Match going live is picked up.
   const waiting = !!cur && (cur.matches ?? []).some((m) => m.status === 'scheduled')
   useEffect(() => {

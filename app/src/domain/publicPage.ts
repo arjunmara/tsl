@@ -2,6 +2,8 @@ import { supabase } from './supabase'
 
 /** What a fan may see (supabase/migrations/0072): names already gated by the database; no date of birth, photo, document, Staff or contact. */
 export type PublicPage = {
+  /** The page's key, for the live channel when the page was opened by its name (0075). */
+  key?: string
   tournament: string
   season: { number: number; status: string; starts_on: string | null; venue: string | null } | null
   teams?: { id: string; name: string; code: string; kit: string | null; withdrawn: boolean }[]
@@ -49,12 +51,12 @@ export async function readPublicPage(key: string): Promise<{ page: PublicPage; k
   }
 }
 
-/** An Organiser's public page: the key (null until first turned on) and whether it is on; 'offline' when it could not be read. */
-export async function publicPageLink(tournamentId: string): Promise<{ key: string | null; enabled: boolean } | 'offline'> {
+/** An Organiser's public page: the key (null until first turned on), its link name (null when none) and whether it is on; 'offline' when it could not be read. */
+export async function publicPageLink(tournamentId: string): Promise<{ key: string | null; enabled: boolean; name: string | null } | 'offline'> {
   try {
     const { data, error } = await supabase.schema('app').rpc('public_page_link', { p_tournament_id: tournamentId })
     if (error || !data || typeof data !== 'object') return 'offline'
-    return data as { key: string | null; enabled: boolean }
+    return data as { key: string | null; enabled: boolean; name: string | null }
   } catch {
     return 'offline'
   }
