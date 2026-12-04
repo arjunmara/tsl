@@ -49,15 +49,17 @@ export type DestructiveButtonProps = {
   actionLabel: string
   /** One more line under the change, e.g. "This is logged." */
   note?: string
+  /** Runs when the sheet opens, e.g. to read what the note says. */
+  onOpen?: () => void
   onConfirm: () => void
 }
 
 // No plain onClick: a destructive action always goes through a Confirm sheet.
-export function DestructiveButton({ label, accessibleLabel, sheetTitle, before, after, actionLabel, note, onConfirm }: DestructiveButtonProps) {
+export function DestructiveButton({ label, accessibleLabel, sheetTitle, before, after, actionLabel, note, onOpen, onConfirm }: DestructiveButtonProps) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" className="ui-button ui-secondary ui-destructive" aria-label={accessibleLabel} onClick={() => setOpen(true)}>
+      <button type="button" className="ui-button ui-secondary ui-destructive" aria-label={accessibleLabel} onClick={() => (onOpen?.(), setOpen(true))}>
         {label}
       </button>
       <ConfirmSheet

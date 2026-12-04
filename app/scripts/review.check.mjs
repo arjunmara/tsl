@@ -42,7 +42,7 @@ async function fresh({ manager = false, status = 'submitted', note = null } = {}
     starts_on: '2033-11-07', ends_on: '2033-11-21', registration_deadline: '2033-11-03', starters: 2, max_bench: 1, staff_roles: ['manager'] }
   const mock = {
     team: { id: TEAM, tournament_id: T, name: 'Paper Sheet FC', code: 'PSF', kit_colour: null, status, return_note: note, version: 1, registration_link: [] },
-    calls: [], answers: {}, entries: [], candidates: [],
+    calls: [], answers: {}, entries: [], candidates: [], matches: [],
   }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 900 } })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
@@ -65,6 +65,8 @@ async function fresh({ manager = false, status = 'submitted', note = null } = {}
       return json(route, [{ tournament_name: 'Gulmi Cup', season_number: 1, season_status: 'registration', registration_deadline: '2033-11-03' }])
     }
     if (path === '/rest/v1/rpc/registration_rules') return json(route, [{ consent_statement: 'Photos may be posted.', starters: 2, max_bench: 1, staff_roles: ['manager'] }])
+    if (path === '/rest/v1/match') return json(route, mock.matches)
+    if (path === '/rest/v1/season') return json(route, [{ fixtures_published_at: null }])
     if (path === '/rest/v1/squad_entry') return json(route, mock.entries)
     if (path === '/rest/v1/rpc/same_person_candidates') return json(route, mock.candidates)
     if (['/rest/v1/staff', '/rest/v1/eligibility_record', '/rest/v1/sponsor', '/rest/v1/rpc/registration_eligibility'].includes(path)) {
@@ -195,9 +197,14 @@ try {
     const { context, mock, page } = await fresh()
     await openTeam(page)
     await page.locator('.team-pane').getByLabel('Team name', { exact: true }).waitFor()
+    // Two unplayed Fixtures and one finished name the Team: the sheet says 2.
+    const fx = (n, status) => ({ id: `77777777-0000-4000-8000-${String(n).padStart(12, '0')}`, stage: 'league', round: 'League', label: null, ord: n,
+      home_team_id: TEAM, away_team_id: null, home_src: null, away_src: 'X', kick_off: null, version: 1, status })
+    mock.matches = [fx(1, 'scheduled'), fx(2, 'scheduled'), fx(3, 'finished')]
     await button(review(page), 'Withdraw team').click()
     const sheet = page.getByRole('dialog', { name: 'Withdraw Paper Sheet FC?' })
     await sheet.waitFor()
+    await text(sheet, 'Paper Sheet FC has 2 Fixtures still to play. They will stay on the schedule until you change them.').waitFor()
     assert.ok(await button(sheet, 'Cancel').evaluate((e) => e === document.activeElement))
     await button(sheet, 'Cancel').click()
     assert.equal(calls(mock, 'withdraw_team').length, 0)

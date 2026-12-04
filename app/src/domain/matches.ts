@@ -80,3 +80,21 @@ export async function matchSeason(matchId: string): Promise<string | null> {
     return null
   }
 }
+
+/** Unfinished Matches that name a Team, as ids. */
+const unfinishedNames = (matches: Match[]) => matches.filter((m) => m.status !== 'finished').flatMap((m) => [m.homeTeamId, m.awayTeamId]).filter((id): id is string => !!id)
+
+/** How many unfinished Fixtures name this Team. */
+export const unplayedFor = (matches: Match[], teamId: string) => unfinishedNames(matches).filter((id) => id === teamId).length
+
+/**
+ * Where the Fixtures no longer match the Teams: `gone` are ids still named by an unfinished Match but not approved; `missing` are approved ids
+ * no Match names (only before the Season starts, when Fixtures exist).
+ */
+export function staleFixtures(matches: Match[], teams: { id: string; status: string }[], started: boolean) {
+  const ok = new Set(teams.filter((t) => t.status === 'approved').map((t) => t.id))
+  const gone = [...new Set(unfinishedNames(matches).filter((id) => !ok.has(id)))]
+  const named = new Set(matches.flatMap((m) => [m.homeTeamId, m.awayTeamId]))
+  const missing = started || !matches.length ? [] : [...ok].filter((id) => !named.has(id))
+  return { gone, missing }
+}

@@ -4,7 +4,7 @@ import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, use
 import { forgetRefused, queuedFor, runCommand, send, useOutbox } from '../../domain/commands'
 import { suggestFixtures } from '../../domain/fixtures'
 import { formatDate, inZone } from '../../domain/format'
-import { matchMeta, overlayMatches, seasonMatches, type Match } from '../../domain/matches'
+import { matchMeta, overlayMatches, seasonMatches, staleFixtures, type Match } from '../../domain/matches'
 import { messageFor, messages } from '../../domain/messages'
 import type { Team } from '../../domain/teams'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
@@ -178,6 +178,12 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
     return `${sideText(s ? s.homeTeamId : m.homeTeamId, m.homeSrc, byId)} v ${sideText(s ? s.awayTeamId : m.awayTeamId, m.awaySrc, byId)}`
   }
   const waiting = pending > 0
+  // Fixtures made before a Team was withdrawn, or approved, no longer match the Teams (FT-2); only said, never changed here.
+  const stale = Array.isArray(teams) ? staleFixtures(matches, teams, started) : { gone: [], missing: [] }
+  const codes = (ids: string[]) => ids.map((id) => byId.get(id)?.code ?? '?').join(', ')
+  const isStale = stale.gone.length > 0 || stale.missing.length > 0
+  // Only when a new suggestion would be accepted: the whole Draw recorded and nothing still waiting to send (a queued approval).
+  const canResuggest = editable && !published && online && matches.length > 0 && ready && !waiting
   const missing = matches.filter((m) => !m.kickOff).length
   const action = !(editable || started) || !h.season.structure.structure ? null : matches.length ? (
     <>
@@ -185,7 +191,7 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
         : <SecondaryButton label="Arrange fixtures" onClick={() => setArranging(true)} />}
       {editable && !published && (!online ? <><p className="meta">Suggesting fixtures needs a signal.</p><p className="meta">Publishing fixtures needs a signal.</p></> : (
         <>
-          <SecondaryButton label="Suggest fixtures again" onClick={() => setConfirm(true)} />
+          {!isStale && <SecondaryButton label="Suggest fixtures again" onClick={() => setConfirm(true)} />}
           {waiting ? <PrimaryButton label="Publish fixtures" disabled disabledReason="Waiting for your changes to send." />
             : missing ? <PrimaryButton label="Publish fixtures" disabled disabledReason={`${missing} ${missing === 1 ? 'Match has' : 'Matches have'} no kick-off time.`} />
             : <PrimaryButton label="Publish fixtures" onClick={() => void publish()} />}
@@ -255,6 +261,15 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
       {!started && published && <StatusPill state="done" label="Published" />}
       {h.season.status === 'finished' && <p className="meta">{messages.season_finished}</p>}
       {!started && action}
+      {isStale && (
+        <div role="status" className="card">
+          {stale.gone.length > 0 && <p className="body">Fixtures name {codes(stale.gone)}, no longer in this Season.</p>}
+          {stale.missing.length > 0 && <p className="body">{codes(stale.missing)} {stale.missing.length === 1 ? 'has' : 'have'} no Fixtures.</p>}
+          {published && !started && <p className="meta">The Fixtures are published, so they can't be suggested again.</p>}
+          {editable && !published && !ready && <p className="meta">Record the whole draw first.</p>}
+          {canResuggest && <SecondaryButton label="Suggest fixtures again" onClick={() => setConfirm(true)} />}
+        </div>
+      )}
       <p role="status" aria-live="polite" className="body-strong">{notice}</p>
       {justPublished && onOpenGraphics && <SecondaryButton label="Open the fixtures Graphics" onClick={onOpenGraphics} />}
       <Problem text={problem} />

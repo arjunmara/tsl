@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { forgetRefused, queuedFor, send } from '../../domain/commands'
 import { serverNow } from '../../domain/clock'
 import { formatDay, inZone } from '../../domain/format'
+import { seasonMatches, unplayedFor } from '../../domain/matches'
 import { candidateLine, lastOpenDay, overlayForm, registrationClosed, reopened, sameQuestions, teamForm, type RegistrationForm, type SameQuestion } from '../../domain/registration'
 import { messageFor, messages } from '../../domain/messages'
 import { newLink } from '../../domain/teamCode'
@@ -119,7 +120,7 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
               )}
               {!canReissue && <p className="meta">New links can't be made once the Season has started.</p>}
             </section>
-            {canReissue && <Review team={team} tournamentId={tournamentId} done={reload} />}
+            {canReissue && <Review team={team} tournamentId={tournamentId} seasonId={h.season.id} done={reload} />}
             <TeamSheet key={team.status} tournamentId={tournamentId} seasonId={h.season.id} teamId={team.id} />
           </>
         )}
@@ -241,7 +242,7 @@ function Editor({ initial, load }: { initial: RegistrationForm; load: () => Prom
  * Approve, return with a note, or withdraw the Team (Story 2.8). Status is the server's (approve_team, return_team,
  * withdraw_team); the Team list lays pending reviews over it. A refusal is said here in words and dropped.
  */
-function Review({ team, tournamentId, done }: { team: Team; tournamentId: string; done: () => void }) {
+function Review({ team, tournamentId, seasonId, done }: { team: Team; tournamentId: string; seasonId: string; done: () => void }) {
   const [writing, setWriting] = useState(false)
   const [note, setNote] = useState('')
   const [noteError, setNoteError] = useState<string | null>(null)
@@ -261,6 +262,16 @@ function Review({ team, tournamentId, done }: { team: Team; tournamentId: string
     }
   }, [team.id, s])
   const open = Array.isArray(questions) ? questions.filter((q) => !answered.includes(q.playerId)) : []
+
+  // Read only when the Withdraw sheet opens; offline it uses the last read kept on the phone.
+  // Kept with the Team it was read for, and cleared on each open, so a late read never shows another Team's or an old number.
+  const [unplayedOf, setUnplayedOf] = useState<{ teamId: string; n: number } | null>(null)
+  const unplayed = unplayedOf?.teamId === team.id ? unplayedOf.n : 0
+  const countUnplayed = () => {
+    const teamId = team.id
+    setUnplayedOf(null)
+    void seasonMatches(seasonId).then((r) => setUnplayedOf({ teamId, n: 'matches' in r ? unplayedFor(r.matches, teamId) : 0 }))
+  }
 
   async function review(name: string, args: Record<string, unknown>, said: string) {
     if (busy) return false
@@ -331,7 +342,8 @@ function Review({ team, tournamentId, done }: { team: Team; tournamentId: string
       ) : <SecondaryButton label="Return with note" onClick={() => setWriting(true)} />)}
       {s !== 'withdrawn' && (
         <DestructiveButton label="Withdraw team" sheetTitle={`Withdraw ${team.name}?`} before={`${team.name} can register and be placed in the Draw`}
-          after={`${team.name} leaves the Draw and its link can only be read. This can't be undone`} actionLabel={`Withdraw ${team.name}`}
+          after={`${team.name} leaves the Draw and its link can only be read. This can't be undone`} actionLabel={`Withdraw ${team.name}`} onOpen={countUnplayed}
+          note={unplayed ? `${team.name} has ${unplayed} ${unplayed === 1 ? 'Fixture' : 'Fixtures'} still to play. They will stay on the schedule until you change them.` : undefined}
           onConfirm={() => void review('withdraw_team', {}, `${team.name} is withdrawn`)} />
       )}
     </section>

@@ -33,7 +33,7 @@ const extra = () => [teamRow(tid(20), 'Sent FC', 'SNT', 'submitted'), teamRow(ti
 const browser = await chromium.launch({ channel: 'chrome' })
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 
-/** mock.slots: draw_slot rows; mock.calls: every command body; mock.answers[cmd]: answers to give first; mock.down: unreachable. */
+/** mock.published: Fixtures published; mock.slots: draw_slot rows; mock.calls: every command body; mock.answers[cmd]: answers to give first; mock.down: unreachable. */
 async function fresh({ structure = 'groups_knockout', status = 'registration', teams = [...approvedTeams(), ...extra()], slots = [], matches = [] } = {}) {
   const season = { id: S, number: 1, status, setup_step: 7, version: 3, description: '', rules: '', photo_consent: 'Photos may be posted.',
     starts_on: '2033-11-07', ends_on: '2033-11-21', registration_deadline: '2033-11-03', structure, group_count: 2, teams_per_group: 4, qualifiers_per_group: 2 }
@@ -55,6 +55,7 @@ async function fresh({ structure = 'groups_knockout', status = 'registration', t
     if (path === '/rest/v1/draw_slot') return json(route, mock.slots)
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
     if (path === '/rest/v1/match') return json(route, mock.matches)
+    if (path === '/rest/v1/season') return json(route, [{ fixtures_published_at: mock.published ? '2026-11-20T00:00:00Z' : null }])
     if (!req.postData()) return json(route, [])
     const a = JSON.parse(req.postData())
     const cmd = path.replace('/rest/v1/rpc/', '')
@@ -172,6 +173,35 @@ try {
     assert.match(await card(page, 'Final').innerText(), /Saturday · Kartik 14, 2083 BS \(31 Oct 2026\) · 15:45/)
     assert.equal(await page.getByRole('button', { name: /^Suggest fixtures/ }).count(), 0)
     assert.equal(await page.locator('.draw').count(), 0)
+    await context.close()
+  }
+  // --- Stale Fixtures (FT-2): a Match naming a withdrawn Team, or an approved Team no Match names, gets a banner; the button only while unpublished.
+  {
+    const mk = (n, h, a) => ({ id: `77777777-0000-4000-8000-${String(n).padStart(12, '0')}`, stage: 'league', round: 'League', label: null, ord: n,
+      home_team_id: tid(h), away_team_id: tid(a), home_src: null, away_src: null, kick_off: null })
+    const six = approvedTeams().slice(0, 3)
+    const gone = teamRow(tid(22), 'Gone FC', 'WDR', 'withdrawn')
+    const matches = [mk(1, 1, 2), mk(2, 1, 22)]
+    for (const published of [false, true]) {
+      const { context, mock, page } = await fresh({ structure: 'league', teams: [...six, gone], matches })
+      mock.published = published
+      await page.reload()
+      await page.getByRole('tab', { name: 'Matches' }).click()
+      await text(page, 'Fixtures name WDR, no longer in this Season.').waitFor()
+      await text(page, 'GFC has no Fixtures.').waitFor()
+      assert.equal(await text(page, "The Fixtures are published, so they can't be suggested again.").count(), published ? 1 : 0)
+      assert.equal(await button(page, 'Suggest fixtures again').count(), published ? 0 : 1)
+      if (!published) {
+        await button(page, 'Suggest fixtures again').click()
+        await button(page, 'Replace the Fixtures').click()
+        await until(page, async () => calls(mock, 'suggest_fixtures').length === 1 && calls(mock, 'suggest_fixtures')[0].replace === true, 're-suggest')
+      }
+      await context.close()
+    }
+    // Nothing stale: no banner.
+    const { context, page } = await fresh({ structure: 'league', teams: six, matches: [mk(1, 1, 2), mk(2, 1, 3), mk(3, 2, 3)] })
+    await card(page, 'League').first().waitFor()
+    assert.equal(await page.locator('[role=status]', { hasText: /no longer in this Season|no Fixtures/ }).count(), 0)
     await context.close()
   }
   console.log('ok')
