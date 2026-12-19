@@ -88,10 +88,10 @@ export async function matchSeason(matchId: string): Promise<string | null> {
 /** Unfinished Matches that name a Team, as ids. */
 const unfinishedNames = (matches: Match[]) => matches.filter((m) => m.status !== 'finished').flatMap((m) => [m.homeTeamId, m.awayTeamId]).filter((id): id is string => !!id)
 
-/** What withdrawing a Team does to the Fixtures that name it: league and group Fixtures still to play are cancelled, knockout ties go to the opponent, and finished league and group Matches become 3–0 forfeits to the opponent. */
+/** What withdrawing a Team does to the Fixtures that name it: league and group Fixtures still to play are cancelled, knockout ties go to the opponent, and finished league and group Matches become 3–0 forfeits to the opponent (not one already forfeited to it by an earlier withdrawal). */
 export function withdrawEffect(matches: Match[], teamId: string) {
   const mine = matches.filter((m) => m.homeTeamId === teamId || m.awayTeamId === teamId)
-  const count = (done: boolean, knockout: boolean) => mine.filter((m) => (m.status === 'finished') === done && (m.stage === 'knockout') === knockout).length
+  const count = (done: boolean, knockout: boolean) => mine.filter((m) => (m.status === 'finished') === done && (m.stage === 'knockout') === knockout && !(done && m.forfeitTo)).length
   return { cancelled: count(false, false), walkovers: count(false, true), played: count(true, false) }
 }
 
