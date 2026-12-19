@@ -4688,15 +4688,15 @@ q "update app.match set status = 'live' where id = '$(fwm 7)'" >/dev/null
 [ "$(faw $A 71006 7 5)" = match_live ] || fail "0071: walkover in a live Match"
 q "update app.match set status = 'scheduled' where id = '$(fwm 7)'" >/dev/null
 # Withdraw W2 after the start: 1 finished (W1 2-0), 2 scheduled (v W3, v W4) and a knockout tie with W6 (known sides).
-[ "$(fwdm $A 71007 2)" = 'Withdrawn. 2 Fixtures cancelled, 1 walkovers.' ] || fail "0071: withdraw message: $(fwdm $A 71007 2)"
+[ "$(fwdm $A 71007 2)" = 'Withdrawn. 2 Fixtures cancelled, 1 results now 3–0 forfeits, 1 walkovers.' ] || fail "0071: withdraw message: $(fwdm $A 71007 2)"
 [ "$(q "select status from app.team where id='$(fwt 2)'")|$(fcount $S71)" = 'withdrawn|10' ] || fail "0071: withdraw W2: $(fcount $S71)"
 [ "$(q "select count(*) from app.match where id in ('$(fwm 2)', '$(fwm 3)', '$(fwm 4)', '$(fwm 5)') ")" = 2 ] || fail "0071: the wrong Fixtures were deleted"
-[ "$(q "select count(*) from app.match where id in ('$(fwm 4)', '$(fwm 5)')")|$(fms 1)" = '0|finished:2-0:false:1' ] || fail "0071: W2's scheduled Fixtures stayed or its finished one changed: $(fms 1)"
+[ "$(q "select count(*) from app.match where id in ('$(fwm 4)', '$(fwm 5)')")|$(fms 1)" = '0|finished:2-0:false:2' ] || fail "0071: W2's scheduled Fixtures stayed or its finished one changed: $(fms 1)"
 # Its tie went to W6 3-0 as a walkover, with three unknown-scorer goals; the result is derived, never typed.
 [ "$(fms 21)|$(tg $(fwm 21) $(fwt 6))|$(tg $(fwm 21) $(fwt 2))" = 'finished:0-3:true:2|3|0' ] || fail "0071: knockout walkover: $(fms 21)"
 [ "$(q "select count(*) from app.activity_log where command_id = '$(cmd 71007)' and table_name = 'match_event' and op = 'insert'")|$(q "select count(*) from app.activity_log where command_id = '$(cmd 71007)' and table_name = 'match' and op = 'delete'")" = '3|2' ] || fail "0071: withdraw not in the log"
-# The table leaves W2 out and W1's win over it no longer counts; K3's second side is now W6.
-[ "$(fst)" = 'W1:0:0 W3:0:0 W4:0:0 W5:0:0 W6:0:0 W7:0:0' ] || fail "0071: table after: $(fst)"
+# The table keeps W2, last, and W1's win over it counts 3-0 (FT-9); K3's second side is now W6.
+[ "$(fst)" = 'W1:3:3 W3:0:0 W4:0:0 W2:0:0 W5:0:0 W6:0:0 W7:0:0' ] || fail "0071: table after: $(fst)"
 [ "$(as $A "select coalesce(r.away_resolved::text, '-') from app.match_sides('$S71') r where r.match_id = '$(fwm 22)'")" = "$(fwt 6)" ] || fail "0071: Winner K2 did not resolve to W6"
 # Again is ok and changes nothing.
 [ "$(fwd $A 71008 2)|$(fcount $S71)|$(fms 21)" = 'ok|10|finished:0-3:true:2' ] || fail "0071: withdrawing again"
@@ -4714,8 +4714,8 @@ q "update app.match set status = 'scheduled' where id = '$(fwm 7)'" >/dev/null
 # An unknown Team is refused by authorize.
 [ "$(tc $A "withdraw_team('$(cmd 71041)', 'ffffffff-0000-4000-8000-0000000000ff')")" = not_authorized ] || fail "0071: unknown Team"
 # Before the start (S72, registration): its Group Fixtures go, its knockout tie is a walkover to the opponent, the table leaves it out.
-[ "$(fwdm $A 71020 8)|$(fcount $S72)|$(q "select status||':'||hg||'-'||ag||':'||walkover from app.match where id='$(fwm 33)'")" = 'Withdrawn. 2 Fixtures cancelled, 1 walkovers.|2|finished:0-3:true' ] || fail "0071: withdraw before the start"
-[ "$(as $A "select string_agg(t.code, ',' order by s.pos) from app.standings('$S72') s join app.team t on t.id = s.team_id")" = 'W10,W9' ] || fail "0071: a withdrawn group member stayed in the table"
+[ "$(fwdm $A 71020 8)|$(fcount $S72)|$(q "select status||':'||hg||'-'||ag||':'||walkover from app.match where id='$(fwm 33)'")" = 'Withdrawn. 2 Fixtures cancelled, 0 results now 3–0 forfeits, 1 walkovers.|2|finished:0-3:true' ] || fail "0071: withdraw before the start"
+[ "$(as $A "select string_agg(t.code, ',' order by s.pos) from app.standings('$S72') s join app.team t on t.id = s.team_id")" = 'W10,W9,W8' ] || fail "0071: a withdrawn group member left the table or did not sort last"
 # A finished Season refuses a withdrawal.
 q "update app.season set status = 'finished' where id = '$S71'" >/dev/null
 [ "$(fwd $A 71021 3)|$(q "select status from app.team where id='$(fwt 3)'")" = 'season_finished|approved' ] || fail "0071: withdrew in a finished Season"
@@ -4746,15 +4746,15 @@ fts() { as $A "select coalesce(string_agg(player_id::text||'='||goals, ',' order
 fsd() { as $A "select coalesce(home_resolved::text, '-')||'|'||coalesce(away_resolved::text, '-') from app.match_sides('$S73') where match_id = '$(fwm "$1")'"; }
 fvoid() { q "select string_agg(code||':'||results_void, ',' order by code) from app.team where id in ('$(fwt 13)', '$(fwt 15)', '$(fwt 18)')"; }
 [ "$(fst3)|$(fts)" = "W13:3 W11:3 W12:0 W14:6 W15:3 W16:0 W17:0 W18:0|$(fpl 11)=1,$(fpl 13)=2" ] || fail "0071: group start: $(fst3) $(fts)"
-# Mid-group withdrawal (W13, Group A not complete): its results are void, its other Fixture goes, Group A is now complete and its goals leave the top scorers.
-[ "$(fwdm $A 73001 13)|$(fst3)|$(fts)|$(fvoid)" = "Withdrawn. 1 Fixtures cancelled, 0 walkovers.|W11:3 W12:0 W14:6 W15:3 W16:0 W17:0 W18:0|$(fpl 11)=1|W13:true,W15:false,W18:false" ] || fail "0071: mid-group withdrawal: $(fst3) $(fts) $(fvoid)"
+# Mid-group withdrawal (W13, Group A not complete): its 0-2 loss to W12 is a 3-0 forfeit, its other Fixture goes, Group A is now complete, W13 sorts last and its goals stay on the top scorers.
+[ "$(fwdm $A 73001 13)|$(fst3)|$(fts)|$(fvoid)" = "Withdrawn. 1 Fixtures cancelled, 1 results now 3–0 forfeits, 0 walkovers.|W11:3 W12:3 W13:0 W14:6 W15:3 W16:0 W17:0 W18:0|$(fpl 11)=1,$(fpl 13)=2|W13:false,W15:false,W18:false" ] || fail "0071: mid-group withdrawal: $(fst3) $(fts) $(fvoid)"
 [ "$(fsd 50)|$(fsd 51)" = "$(fwt 11)|$(fwt 15)|$(fwt 14)|$(fwt 12)" ] || fail "0071: A1/A2 after a mid-group withdrawal: $(fsd 50) $(fsd 51)"
 # Group C has one Team left after W18 withdraws: its second position is missing, so the tie C2 v A1 is a walkover to A1 (W11). The Fixture on air goes, and the Overlay goes back to Auto.
 q "insert into app.live_state (tournament_id, on_air_match_id, scene_override, scene_stamp) values ('$T15', '$(fwm 46)', 'break', 'x')
    on conflict (tournament_id) do update set on_air_match_id = excluded.on_air_match_id, scene_override = 'break', scene_stamp = 'x'" >/dev/null
-[ "$(fwdm $A 73002 18)|$(fms 52)|$(q "select coalesce(on_air_match_id::text, '-')||':'||coalesce(scene_override, '-') from app.live_state where tournament_id = '$T15'")" = 'Withdrawn. 1 Fixtures cancelled, 1 walkovers.|finished:0-3:true:2|-:-' ] || fail "0071: missing position: $(fms 52)"
-# Withdrawing after its group is complete keeps W15's place and results; its tie A1 v B2 goes to W11.
-[ "$(fwdm $A 73003 15)|$(fst3)|$(fms 50)|$(fvoid)" = "Withdrawn. 0 Fixtures cancelled, 1 walkovers.|W11:3 W12:0 W14:6 W15:3 W16:0 W17:0|finished:3-0:true:2|W13:true,W15:false,W18:true" ] || fail "0071: post-group withdrawal: $(fst3) $(fms 50)"
+[ "$(fwdm $A 73002 18)|$(fms 52)|$(q "select coalesce(on_air_match_id::text, '-')||':'||coalesce(scene_override, '-') from app.live_state where tournament_id = '$T15'")" = 'Withdrawn. 1 Fixtures cancelled, 0 results now 3–0 forfeits, 1 walkovers.|finished:0-3:true:2|-:-' ] || fail "0071: missing position: $(fms 52)"
+# Withdrawing after its group is complete: its two results become 3-0 forfeits (to W14 and W16), W16 takes B2 and SF1 is A1 v B2 = W11 v W16, not a walkover.
+[ "$(fwdm $A 73003 15)|$(fst3)|$(fms 50)|$(fsd 50)" = "Withdrawn. 0 Fixtures cancelled, 2 results now 3–0 forfeits, 0 walkovers.|W11:3 W12:3 W13:0 W14:6 W16:3 W15:0 W17:0 W18:0|scheduled:---:false:1|$(fwt 11)|$(fwt 16)" ] || fail "0071: post-group withdrawal: $(fst3) $(fms 50) $(fsd 50)"
 # A walkover can't go to a withdrawn Team.
 q "insert into app.match (id, tournament_id, season_id, stage, round, label, ord, home_team_id, away_team_id) values ('$(fwm 60)', '$T15', '$S73', 'knockout', 'F', 'F1', 60, '$(fwt 14)', '$(fwt 13)')" >/dev/null
 [ "$(tc $A "award_walkover('$(cmd 73004)', '$S73', '$(fwm 60)', '$(fwt 13)', 1)")|$(fms 60)" = 'team_invalid|scheduled:---:false:1' ] || fail "0071: walkover to a withdrawn Team"
@@ -4822,11 +4822,11 @@ q "update app.photo_consent set consent_given = true, given_by = 'Photo Gita' wh
 # A walkover shows its flag; Fixtures not yet published show no Matches; the page off answers null again; the key stays.
 q "update app.match set walkover = true where id = '$PM'" >/dev/null
 [ "$(ppj "$k72" | tr -d ' ' | grep -c '"walkover":true')" = 1 ] || fail "0072: walkover flag"
-# A withdrawn Team whose results are void: its group or league Matches show void, with no score, shootout, goals or cards.
-q "update app.team set status = 'withdrawn', results_void = true where id = '$PB'" >/dev/null
+# A withdrawn Team's forfeited Match keeps its score and goals and says forfeit_to (FT-9); nothing is void any more.
+q "update app.team set status = 'withdrawn' where id = '$PB'; update app.match set forfeit_to = '$PA' where id = '$PM'" >/dev/null
 v72=$(ppj "$k72")
-[ "$(q "select (m->>'void')||':'||(m->>'void_team')||':'||coalesce(m->>'hg', '-')||':'||(m->>'walkover')||':'||jsonb_array_length('$v72'::jsonb->'events') from jsonb_array_elements('$v72'::jsonb->'matches') m")" = "true:$PB:-:false:0" ] || fail "0072: void Match: $v72"
-q "update app.team set status = 'approved', results_void = false where id = '$PB'" >/dev/null
+[ "$(q "select (m->>'forfeit_to')||':'||(m->>'hg')||':'||jsonb_array_length('$v72'::jsonb->'events') from jsonb_array_elements('$v72'::jsonb->'matches') m")" = "$PA:2:3" ] && [[ $v72 != *'"void"'* ]] || fail "0072: forfeit Match: $v72"
+q "update app.team set status = 'approved' where id = '$PB'; update app.match set forfeit_to = null where id = '$PM'" >/dev/null
 q "update app.season set fixtures_published_at = null where id = '$S74'" >/dev/null
 [ "$(q "select jsonb_array_length('$(ppj "$k72")'::jsonb->'matches')||'|'||jsonb_array_length('$(ppj "$k72")'::jsonb->'events')")" = '0|0' ] || fail "0072: unpublished Fixtures shown"
 [ "$(spp $A 72020 false)|$(ppj "$k72")|$(ppk)|$(spp $A 72021 true)|$(ppk)" = "ok|null|$k72|ok|$k72" ] || fail "0072: turn off and on"
@@ -4905,6 +4905,63 @@ q "delete from app.public_page_key where tournament_id = '$T14'" >/dev/null
 [ "$(spp $A 75015 false)|$(ppj my-cup-2)|$(plj my-cup-2)|$(spp $A 75016 true)" = 'ok|null|null|ok' ] || fail "0075: page off by name"
 [ "$(spn $A 75017 null)|$(ppj my-cup-2)|$(as $A "select app.public_page_link('$T15')->>'name' is null")|$(ppk)" = "ok|null|t|$k72" ] || fail "0075: clear the name"
 q "delete from app.public_page_key where tournament_id = '$T1'" >/dev/null
+
+# --- 0076 (FT-9): a withdrawn Team stays in the table, last, and its played Matches are 3-0 forfeits. Helpers fwt/fwm/fpl/fms/tg as in 0071.
+# S76 (T15, started): one group F1..F4 (F1 v F2 finished 1-3 with goals, F1 v F3 and F1 v F4 scheduled, F2 v F3 2-0, F2 v F4 1-0, F3 v F4 1-0) and a knockout A1 v A2.
+S76=21111111-0000-4000-8000-000000007601 S77=21111111-0000-4000-8000-000000007602 S78=21111111-0000-4000-8000-000000007603
+q "insert into app.season (id, tournament_id, number, status, starters, max_bench, periods, period_minutes, extra_time, structure, group_count, teams_per_group, qualifiers_per_group)
+   values ('$S76', '$T15', 76, 'started', 2, 2, 2, 20, false, 'groups_knockout', 2, 4, 2), ('$S78', '$T15', 78, 'started', 2, 2, 2, 20, false, 'groups_knockout', 2, 3, 2);
+   insert into app.season (id, tournament_id, number, status, starters, max_bench, periods, period_minutes, extra_time, structure)
+   values ('$S77', '$T15', 77, 'started', 2, 2, 2, 20, false, 'league')" >/dev/null
+for i in 101 102 103 104 111 112 113; do
+  s=$S76; [ $i -gt 110 ] && s=$S77
+  q "insert into app.team (id, tournament_id, season_id, name, code, status) values ('$(fwt $i)', '$T15', '$s', 'Forfeit team $i', 'F$i', 'approved');
+     insert into app.player (id, tournament_id, name, date_of_birth) values ('$(fpl $i)', '$T15', 'Forfeit player $i', '2000-01-01');
+     insert into app.squad_entry (tournament_id, team_id, player_id, shirt_number) values ('$T15', '$(fwt $i)', '$(fpl $i)', 1)" >/dev/null
+done
+for i in 121 122 123; do
+  q "insert into app.team (id, tournament_id, season_id, name, code, status) values ('$(fwt $i)', '$T15', '$S78', 'Forfeit team $i', 'F$i', 'approved')" >/dev/null
+done
+for i in 101 102 103 104; do q "insert into app.draw_slot (id, tournament_id, season_id, grp, pos, team_id) values (gen_random_uuid(), '$T15', '$S76', 1, $((i - 100)), '$(fwt $i)')" >/dev/null; done
+for i in 121 122 123; do q "insert into app.draw_slot (id, tournament_id, season_id, grp, pos, team_id) values (gen_random_uuid(), '$T15', '$S78', 1, $((i - 120)), '$(fwt $i)')" >/dev/null; done
+fm4() { q "insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id, status, hg, ag) values ('$(fwm "$1")', '$T15', '$2', '$3', 'Group', $1, '$(fwt "$4")', '$(fwt "$5")', '${6:-scheduled}', ${7:-null}, ${8:-null})" >/dev/null; }
+fm4 101 $S76 group 101 102 finished 1 3; fm4 102 $S76 group 101 103; fm4 103 $S76 group 101 104; fm4 104 $S76 group 102 103 finished 2 0; fm4 105 $S76 group 102 104 finished 1 0; fm4 106 $S76 group 103 104 finished 1 0
+fm4 111 $S77 league 111 112 finished 0 2; fm4 112 $S77 league 111 113; fm4 113 $S77 league 112 113
+q "select set_config('app.actor', '$A', false);
+   insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, player_id) values
+   (gen_random_uuid(), '$T15', '$S76', '$(fwm 101)', 'goal', 1, 5, now(), '$(fwt 101)', '$(fpl 101)'),
+   (gen_random_uuid(), '$T15', '$S76', '$(fwm 101)', 'goal', 1, 6, now(), '$(fwt 102)', '$(fpl 102)'), (gen_random_uuid(), '$T15', '$S76', '$(fwm 101)', 'goal', 1, 7, now(), '$(fwt 102)', '$(fpl 102)'),
+   (gen_random_uuid(), '$T15', '$S76', '$(fwm 101)', 'goal', 1, 8, now(), '$(fwt 102)', '$(fpl 102)')" >/dev/null
+ft76() { as $A "select coalesce(string_agg(t.code||':'||s.pts||':'||s.gf||':'||s.ga||':'||(t.status = 'withdrawn'), ' ' order by s.pos), '-') from app.standings('$1') s join app.team t on t.id = s.team_id"; }
+fts76() { as $A "select coalesce(string_agg(s.player_id::text||'='||s.goals||'='||(t.status = 'withdrawn'), ',' order by s.player_id), '-') from app.season_top_scorers('$1') s join app.team t on t.id = s.team_id"; }
+ffo() { q "select coalesce((select code from app.team where id = forfeit_to), '-')||':'||hg||'-'||ag from app.match where id = '$(fwm "$1")'"; }
+[ "$(ft76 $S76)" = 'F102:9:6:1:false F103:3:1:2:false F101:0:1:3:false F104:0:0:2:false' ] || fail "0076: table before: $(ft76 $S76)"
+# Fences: anon can't call the new reads; a client can't write forfeit_to.
+out=$(as anon "select app.season_top_scorers('$S76')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0076: anon can execute season_top_scorers: $out"
+out=$(as $A "update app.match set forfeit_to = '$(fwt 102)' where id = '$(fwm 101)'" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "0076: a client writes forfeit_to: $out"
+# Withdraw F101 mid-group: its 2 scheduled Fixtures go, its 1-3 loss is a 3-0 forfeit to F102, the goals and the score stay, it is last and not a qualifier.
+[ "$(fwdm $A 76001 101)" = 'Withdrawn. 2 Fixtures cancelled, 1 results now 3–0 forfeits, 0 walkovers.' ] || fail "0076: message: $(fwdm $A 76001 101)"
+[ "$(fcount $S76)|$(ffo 101)|$(q "select count(*) from app.match_event where match_id = '$(fwm 101)' and kind = 'goal'")|$(q "select version from app.match where id = '$(fwm 101)'")" = '4|F102:1-3|4|2' ] || fail "0076: forfeit state: $(ffo 101)"
+[ "$(ft76 $S76)" = 'F102:9:6:0:false F103:3:1:2:false F104:0:0:2:false F101:0:0:3:true' ] || fail "0076: table after: $(ft76 $S76)"
+[ "$(fts76 $S76)" = "$(fpl 101)=1=true,$(fpl 102)=3=false" ] || fail "0076: top scorers: $(fts76 $S76)"
+# A scheduled knockout A1 v A2 resolves to the next Teams, never to the withdrawn one.
+q "insert into app.match (id, tournament_id, season_id, stage, round, label, ord, home_src, away_src) values ('$(fwm 110)', '$T15', '$S76', 'knockout', 'F', 'FF', 110, 'A1', 'A4')" >/dev/null
+[ "$(as $A "select coalesce(home_resolved::text, '-')||'|'||coalesce(away_resolved::text, '-') from app.match_sides('$S76') where match_id = '$(fwm 110)'")" = "$(fwt 102)|-" ] || fail "0076: a withdrawn Team filled a position"
+# F102 withdraws too: against F101 (also withdrawn) the real 1-3 stands; against F103 (2-0) it is a forfeit to F103; the knockout A1 v A4 loses its A4 and goes to A1 as a walkover.
+[ "$(fwdm $A 76002 102)|$(ffo 101)|$(ffo 104)|$(ffo 105)" = 'Withdrawn. 0 Fixtures cancelled, 2 results now 3–0 forfeits, 1 walkovers.|-:1-3|F103:2-0|F104:1-0' ] || fail "0076: two withdrawn: $(fwdm $A 76002 102) $(ffo 101) $(ffo 104) $(ffo 105)"
+# A League behaves the same: F112 beat F111 2-0 away... F111 v F112 finished 0-2; F112 withdraws: F111 gets 3-0; the Fixture F112 v F113 goes.
+[ "$(fwdm $A 76003 112)|$(ffo 111)|$(ft76 $S77)" = 'Withdrawn. 1 Fixtures cancelled, 1 results now 3–0 forfeits, 0 walkovers.|F111:0-2|F111:3:3:0:false F113:0:0:0:false F112:0:0:3:true' ] || fail "0076: League: $(fwdm $A 76003 112) $(ffo 111) $(ft76 $S77)"
+# downstream_started: group A of S78 is done (F121 beat F122 and F123, F122 beat F123); a live Match froze A2 = F122. F121 withdrawing would make F123 A2: refused, nothing changes.
+fm4 121 $S78 group 121 122 finished 1 0; fm4 122 $S78 group 121 123 finished 1 0; fm4 123 $S78 group 122 123 finished 1 0
+q "insert into app.team (id, tournament_id, season_id, name, code, status) values ('$(fwt 124)', '$T15', '$S78', 'Forfeit team 124', 'F124', 'approved');
+   insert into app.match (id, tournament_id, season_id, stage, round, label, ord, home_src, away_team_id) values ('$(fwm 130)', '$T15', '$S78', 'knockout', 'SF', 'SF9', 130, 'A2', '$(fwt 124)');
+   update app.match set status = 'live' where id = '$(fwm 130)'" >/dev/null
+[ "$(fwd $A 76004 121)|$(q "select status from app.team where id = '$(fwt 121)'")|$(ffo 121)|$(q "select version from app.match where id = '$(fwm 121)'")" = 'downstream_started|approved|-:1-0|1' ] || fail "0076: downstream_started: $(fwd $A 76004 121) $(ffo 121)"
+# Backfill: a Team left void by 0071 gets its forfeits when 0076 runs again; the flag is cleared.
+q "update app.team set status = 'withdrawn', results_void = true where id = '$(fwt 113)'" >/dev/null
+q "insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id, status, hg, ag) values ('$(fwm 114)', '$T15', '$S77', 'league', 'Group', 114, '$(fwt 111)', '$(fwt 113)', 'finished', 4, 1)" >/dev/null
+psql < "$dir/0076_withdrawn_forfeits.sql" >/dev/null || fail "0076: re-run failed"
+[ "$(ffo 114)|$(q "select results_void from app.team where id = '$(fwt 113)'")|$(ffo 111)" = 'F111:4-1|f|F111:0-2' ] || fail "0076: backfill: $(ffo 114)"
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

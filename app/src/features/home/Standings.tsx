@@ -85,8 +85,8 @@ export function Standings({ seasonId, rows, matches, sides, byId, canRecord, rel
               </thead>
               <tbody>
                 {table.map((r) => (
-                  <tr key={r.teamId}>
-                    <th scope="row">{code(r.teamId)}{r.provisional && <abbr title="Provisional until a shootout is recorded"> *</abbr>}</th>
+                  <tr key={r.teamId} className={byId.get(r.teamId)?.status === 'withdrawn' ? 'is-withdrawn' : undefined}>
+                    <th scope="row">{code(r.teamId)}{byId.get(r.teamId)?.status === 'withdrawn' && <span className="meta"> Withdrawn</span>}{r.provisional && <abbr title="Provisional until a shootout is recorded"> *</abbr>}</th>
                     {[r.p, r.w, r.d, r.l, r.gf, r.ga, r.gd, r.pts].map((v, i) => <td key={i}>{v}</td>)}
                   </tr>
                 ))}

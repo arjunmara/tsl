@@ -170,15 +170,16 @@ function Matches({ page, teams, live, open, onOpen }: { page: PublicPage; teams:
     const played = m.status !== 'scheduled'
     const mine = events.filter((e) => e.match_id === m.id)
     return (
-      <li key={m.id} className="card">
+      <li key={m.id} className={m.forfeit_to ? 'card is-withdrawn' : 'card'}>
         <p className="meta">{m.label ? `${m.round} · ${m.label}` : m.round}{m.status === 'live' && ' · Live now'}</p>
         <span className="match-sides">
           <span className="match-side">{side(teams, m.home, m.home_src)}</span>
-          {played && !m.void ? <span className="match-side" aria-label="score">{m.hg ?? 0}–{m.ag ?? 0}</span> : <span className="meta" aria-label="versus"> v </span>}
+          {played ? <span className="match-side" aria-label="score">{m.forfeit_to ? `${m.forfeit_to === m.home ? '3–0' : '0–3'} forfeit` : `${m.hg ?? 0}–${m.ag ?? 0}`}</span> : <span className="meta" aria-label="versus"> v </span>}
           <span className="match-side">{side(teams, m.away, m.away_src)}</span>
         </span>
         {m.home_pens !== null && m.away_pens !== null && <p className="meta">Shootout {m.home_pens}–{m.away_pens}</p>}
-        {m.void ? <p className="meta">Result void: {teams.get(m.void_team ?? '')?.name ?? 'A team'} withdrew</p> : m.walkover ? <p className="meta">Awarded 3–0 as a walkover</p> : mine.length > 0 && (
+        {m.forfeit_to && <p className="meta">Played {m.hg ?? 0}–{m.ag ?? 0}</p>}
+        {m.walkover ? <p className="meta">Awarded 3–0 as a walkover</p> : mine.length > 0 && (
           <ul className="meta">
             {mine.map((e, i) => <li key={i}>{eventLine(e, teams)}</li>)}
           </ul>
@@ -224,8 +225,8 @@ function Table({ page, teams }: { page: PublicPage; teams: Map<string, Team> }) 
             </thead>
             <tbody>
               {rows.filter((r) => r.grp === g).map((r) => (
-                <tr key={r.team}>
-                  <th scope="row">{code(teams, r.team)}{r.provisional && <abbr title="Provisional until a shootout is recorded"> *</abbr>}</th>
+                <tr key={r.team} className={r.withdrawn ? 'is-withdrawn' : undefined}>
+                  <th scope="row">{code(teams, r.team)}{r.withdrawn && <span className="meta"> Withdrawn</span>}{r.provisional && <abbr title="Provisional until a shootout is recorded"> *</abbr>}</th>
                   {[r.p, r.w, r.d, r.l, r.gf, r.ga, r.gd, r.pts].map((v, i) => <td key={i}>{v}</td>)}
                 </tr>
               ))}
@@ -264,7 +265,7 @@ function Scorers({ page, teams }: { page: PublicPage; teams: Map<string, Team> }
   return (
     <ol className="cards">
       {list.map((s, i) => (
-        <li key={i} className="card"><span className="body-strong">{s.name ?? 'Unknown'}</span> <span className="meta">{code(teams, s.team)} · {s.goals} {s.goals === 1 ? 'goal' : 'goals'}</span></li>
+        <li key={i} className={s.withdrawn ? 'card is-withdrawn' : 'card'}><span className="body-strong">{s.name ?? 'Unknown'}</span> <span className="meta">{code(teams, s.team)}{s.withdrawn && ' · Withdrawn'} · {s.goals} {s.goals === 1 ? 'goal' : 'goals'}</span></li>
       ))}
     </ol>
   )

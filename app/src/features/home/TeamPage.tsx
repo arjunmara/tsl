@@ -120,7 +120,8 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
               )}
               {!canReissue && <p className="meta">New links can't be made once the Season has started.</p>}
             </section>
-            {(canReissue || h.season.status === 'started') && <Review team={team} tournamentId={tournamentId} seasonId={h.season.id} started={h.season.status === 'started'} done={reload} />}
+            {(canReissue || h.season.status === 'started') && <Review team={team} tournamentId={tournamentId} seasonId={h.season.id} started={h.season.status === 'started'} done={reload}
+              rearrange={() => navigate(`/t/${tournamentId}${seasonQs(h)}`, { state: { tab: 'matches' } })} />}
             <TeamSheet key={team.status} tournamentId={tournamentId} seasonId={h.season.id} teamId={team.id} />
           </>
         )}
@@ -242,7 +243,7 @@ function Editor({ initial, load }: { initial: RegistrationForm; load: () => Prom
  * Approve, return with a note, or withdraw the Team (Story 2.8). Status is the server's (approve_team, return_team,
  * withdraw_team); the Team list lays pending reviews over it. A refusal is said here in words and dropped.
  */
-function Review({ team, tournamentId, seasonId, started, done }: { team: Team; tournamentId: string; seasonId: string; started: boolean; done: () => void }) {
+function Review({ team, tournamentId, seasonId, started, done, rearrange }: { team: Team; tournamentId: string; seasonId: string; started: boolean; done: () => void; rearrange: () => void }) {
   const [writing, setWriting] = useState(false)
   const [note, setNote] = useState('')
   const [noteError, setNoteError] = useState<string | null>(null)
@@ -269,8 +270,8 @@ function Review({ team, tournamentId, seasonId, started, done }: { team: Team; t
   const effect = effectOf?.teamId === team.id ? effectOf : null
   const withdrawNote = effect && [
     effect.cancelled > 0 && `${effect.cancelled} unplayed ${effect.cancelled === 1 ? 'Fixture' : 'Fixtures'} will be cancelled.`,
+    effect.played > 0 && `Its ${effect.played} played ${effect.played === 1 ? 'result becomes a 3–0 win' : 'results become 3–0 wins'} for the opponent.`,
     effect.walkovers > 0 && `Its knockout ${effect.walkovers === 1 ? 'tie goes' : 'ties go'} to the opponent as a walkover.`,
-    effect.played > 0 && 'Its group or league results so far may no longer count.',
   ].filter(Boolean).join(' ')
   const countUnplayed = () => {
     const teamId = team.id
@@ -291,7 +292,7 @@ function Review({ team, tournamentId, seasonId, started, done }: { team: Team; t
     } else {
       setWriting(false)
       setNote('')
-      setNotice(r.code === 'queued' ? `${messages.offline} ${said} once it's sent.` : said)
+      setNotice(r.code === 'queued' ? `${messages.offline} ${said} once it's sent.` : name === 'withdraw_team' && r.message ? `${said}. ${r.message}` : said)
     }
     done()
     return r.ok || r.code === 'queued'
@@ -321,6 +322,7 @@ function Review({ team, tournamentId, seasonId, started, done }: { team: Team; t
               : 'The Team manager hasn\'t sent this Team for review yet.'}</p>
       <p role="status" className="body">{notice}</p>
       <Problem text={problem} />
+      {started && s === 'withdrawn' && <SecondaryButton label="Rearrange the remaining Matches" onClick={rearrange} />}
       {!started && open.map((q) => (
         <div key={q.playerId} role="group" aria-label={`Same person question for ${q.name}`}>
           <p className="body">{q.candidate ? candidateLine(q.candidate) : `Same person as an earlier ${q.name}?`}</p>

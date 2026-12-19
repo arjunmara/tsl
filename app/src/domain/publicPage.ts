@@ -9,9 +9,9 @@ export type PublicPage = {
   teams?: { id: string; name: string; code: string; kit: string | null; withdrawn: boolean }[]
   matches?: { id: string; ord: number; stage: 'group' | 'knockout' | 'league'; round: string; label: string | null; home: string | null; away: string | null
     home_src: string | null; away_src: string | null; kick_off: string | null; status: string; hg: number | null; ag: number | null
-    home_pens: number | null; away_pens: number | null; walkover: boolean; void?: boolean; void_team?: string | null }[]
-  standings?: { grp: number; pos: number; team: string; p: number; w: number; d: number; l: number; gf: number; ga: number; gd: number; pts: number; provisional: boolean }[]
-  scorers?: { name: string | null; team: string; goals: number }[]
+    home_pens: number | null; away_pens: number | null; walkover: boolean; forfeit_to: string | null }[]
+  standings?: { grp: number; pos: number; team: string; p: number; w: number; d: number; l: number; gf: number; ga: number; gd: number; pts: number; provisional: boolean; withdrawn: boolean }[]
+  scorers?: { name: string | null; team: string; goals: number; withdrawn: boolean }[]
   events?: { match_id: string; kind: 'goal' | 'card'; card: 'yellow' | 'red' | null; own_goal: boolean; minute: number; team: string | null; name: string | null }[]
 }
 

@@ -168,6 +168,17 @@ try {
     assert.equal(await rowsOf(page, 'League table').count(), 4)
     await context.close()
   }
+  // --- FT-9: a withdrawn Team's row stays, greyed and labelled.
+  {
+    teams[0].status = 'withdrawn'
+    const { context, page } = await fresh()
+    const row = rowsOf(page, 'Group A').filter({ hasText: CODES[0] })
+    await row.waitFor()
+    assert.equal(await row.getAttribute('class'), 'is-withdrawn')
+    assert.match(await row.locator('th').innerText(), /Withdrawn/)
+    assert.equal(await page.locator('tr.is-withdrawn').count(), 1)
+    await context.close()
+  }
   console.log('ok')
 } finally {
   await browser.close()

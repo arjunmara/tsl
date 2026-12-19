@@ -107,7 +107,8 @@ export function dayData(kind: 'fixtures' | 'results', b: Brand, matches: Match[]
       const rows = all.slice(i * PER_CARD, (i + 1) * PER_CARD).map(({ m, time }): MatchRow => {
         const s = sides.get(m.id)
         return { time, home: sideOf(s ? s.homeTeamId : m.homeTeamId, m.homeSrc, byId), away: sideOf(s ? s.awayTeamId : m.awayTeamId, m.awaySrc, byId), round: matchMeta(m),
-          score: done ? `${m.hg ?? 0}–${m.ag ?? 0}` : null, pens: done && m.homePens != null && m.awayPens != null ? `${m.homePens}–${m.awayPens} pens` : null }
+          score: done ? (m.forfeitTo ? (m.forfeitTo === (s ? s.homeTeamId : m.homeTeamId) ? '3–0' : '0–3') : `${m.hg ?? 0}–${m.ag ?? 0}`) : null,
+          pens: m.forfeitTo ? 'forfeit' : done && m.homePens != null && m.awayPens != null ? `${m.homePens}–${m.awayPens} pens` : null }
       })
       const day = formatDate(date)
       const part = parts > 1 ? ` · Part ${i + 1} of ${parts}` : ''
@@ -128,12 +129,13 @@ export function dayData(kind: 'fixtures' | 'results', b: Brand, matches: Match[]
 export function tableData(b: Brand, structure: Structure, rows: StandingRow[], matches: Match[], byId: Map<string, Team>): ListData[] {
   if (structure.structure !== 'groups_knockout' && structure.structure !== 'league') return []
   const labels = new Map(TIEBREAKS)
-  const footnote = `Level on points: ${structure.tiebreaks.map((k) => labels.get(k) ?? k).join(', ')}`
+  const gone = rows.filter((r) => byId.get(r.teamId)?.status === 'withdrawn').map((r) => byId.get(r.teamId)!.code)
+  const footnote = `Level on points: ${structure.tiebreaks.map((k) => labels.get(k) ?? k).join(', ')}${gone.length ? `. Withdrawn: ${gone.join(', ')}` : ''}`
   return [...new Set(rows.map((r) => r.grp))].sort((x, y) => x - y).flatMap((grp) => {
     const n = new Set(matches.filter((m) => m.status === 'finished' && m.kickOff && (grp === 0 ? m.stage === 'league' : m.stage === 'group' && m.round === group(grp))).map((m) => inZone(m.kickOff!).date)).size
     const list = rows.filter((r) => r.grp === grp).map((r) => {
       const t = byId.get(r.teamId)
-      return { pos: r.pos, code: t?.code ?? '?', name: t?.name ?? '?', kit: t?.kitColour ?? null, p: r.p, w: r.w, d: r.d, l: r.l, gd: `${r.gd > 0 ? '+' : ''}${r.gd}`, pts: r.pts }
+      return { pos: r.pos, code: t?.code ?? '?', name: `${t?.name ?? '?'}${t?.status === 'withdrawn' ? ' (withdrawn)' : ''}`, kit: t?.kitColour ?? null, p: r.p, w: r.w, d: r.d, l: r.l, gd: `${r.gd > 0 ? '+' : ''}${r.gd}`, pts: r.pts }
     })
     const name = group(grp)
     const parts = Math.ceil(list.length / PER_LIST)
@@ -155,7 +157,7 @@ export function scorersData(b: Brand, seasonNumber: number, scorers: Scorer[], n
   if (sorted.length === 0) return null
   const rows = sorted.slice(0, 10).map((s) => {
     const t = byId.get(s.teamId)
-    return { rank: sorted.findIndex((x) => x.goals === s.goals) + 1, code: t?.code ?? '?', kit: t?.kitColour ?? null, name: s.name, goals: s.goals }
+    return { rank: sorted.findIndex((x) => x.goals === s.goals) + 1, code: t?.code ?? '?', kit: t?.kitColour ?? null, name: t?.status === 'withdrawn' ? `${s.name} (withdrawn)` : s.name, goals: s.goals }
   })
   return {
     ...b, body: { kind: 'scorers', rows }, title: 'Top scorers', sub: `Season ${seasonNumber}`, foot: [], label: 'Top scorers Graphic', file: 'top-scorers.png',

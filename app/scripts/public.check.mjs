@@ -37,7 +37,7 @@ const PAGE = {
   matches: [
     { id: 'm1', ord: 1, stage: 'league', round: 'Round 1', label: null, home: PA, away: PB, home_src: null, away_src: null, kick_off: '2026-11-01T04:15:00Z', status: 'finished', hg: 2, ag: 1, home_pens: null, away_pens: null, walkover: false },
     { id: 'm2', ord: 2, stage: 'league', round: 'Round 2', label: null, home: PB, away: PA, home_src: null, away_src: null, kick_off: '2026-11-08T04:15:00Z', status: 'scheduled', hg: null, ag: null, home_pens: null, away_pens: null, walkover: false },
-    { id: 'm4', ord: 4, stage: 'league', round: 'Round 3', label: null, home: PA, away: PB, home_src: null, away_src: null, kick_off: '2026-11-15T04:15:00Z', status: 'finished', hg: null, ag: null, home_pens: null, away_pens: null, walkover: false, void: true, void_team: PB },
+    { id: 'm4', ord: 4, stage: 'league', round: 'Round 3', label: null, home: PA, away: PB, home_src: null, away_src: null, kick_off: '2026-11-15T04:15:00Z', status: 'finished', hg: null, ag: null, home_pens: null, away_pens: null, walkover: false, forfeit_to: PA },
     { id: 'm3', ord: 3, stage: 'knockout', round: 'Final', label: 'F1', home: null, away: null, home_src: 'Winner SF1', away_src: 'Winner SF2', kick_off: null, status: 'scheduled', hg: null, ag: null, home_pens: null, away_pens: null, walkover: false },
   ],
   standings: [{ grp: 0, pos: 1, team: PA, p: 1, w: 1, d: 0, l: 0, gf: 2, ga: 1, gd: 1, pts: 3, provisional: false }, { grp: 0, pos: 2, team: PB, p: 1, w: 0, d: 0, l: 1, gf: 1, ga: 2, gd: -1, pts: 0, provisional: false }],
@@ -135,8 +135,9 @@ try {
     await page.getByText('5′ Goal · Adult Aarav (PA)').waitFor()
     await page.getByText('9′ Goal · #10 PB (PB)').waitFor()
     await page.getByText('12′ Yellow card · A PA Player (PA)').waitFor()
-    await page.getByText('Result void: Pub Beta withdrew', { exact: true }).waitFor()
-    assert.equal(await page.getByText('Result void', { exact: false }).count(), 1)
+    await page.getByText('3–0 forfeit', { exact: true }).waitFor()
+    await page.getByText('Played 0–0', { exact: true }).waitFor()
+    assert.equal(await page.locator('li.is-withdrawn').count(), 1)
     await tab(page, 'Table').click()
     await page.getByRole('table').waitFor()
     await page.getByText('Knockout bracket').waitFor()

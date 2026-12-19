@@ -50,8 +50,11 @@ export function useMatches(tournamentId: string, seasonId: string) {
 export const sideText = (teamId: string | null, src: string | null, byId: Map<string, Team>) =>
   teamId ? byId.get(teamId)?.code ?? '?' : src ?? '?'
 
-/** "4–2", "4–4 · pens 5–3" after a shootout, or "3–0 (walkover)". */
-export const resultText = (m: Match) => m.hg == null || m.ag == null ? '' : `${m.hg ?? 0}–${m.ag ?? 0}${m.homePens != null ? ` · pens ${m.homePens}–${m.awayPens}` : ''}${m.walkover ? ' (walkover)' : ''}`
+/** "4–2", "4–4 · pens 5–3" after a shootout, "3–0 (walkover)", or "3–0 forfeit" (FT-9: the played score is in `playedText`). */
+export const resultText = (m: Match) => m.hg == null || m.ag == null ? '' : m.forfeitTo ? `${m.forfeitTo === m.homeTeamId ? '3–0' : '0–3'} forfeit` : `${m.hg ?? 0}–${m.ag ?? 0}${m.homePens != null ? ` · pens ${m.homePens}–${m.awayPens}` : ''}${m.walkover ? ' (walkover)' : ''}`
+
+/** "Played 1–3": what a forfeited Match was really played as; empty for any other Match. */
+export const playedText = (m: Match) => (m.forfeitTo && m.hg != null && m.ag != null ? `Played ${m.hg}–${m.ag}` : '')
 
 /** "Kick-off not set", or the BS and AD day with the time. */
 export function kickOffText(kickOff: string | null) {
@@ -227,7 +230,7 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
           <span className="match-side">{away}</span>
         </span>
         {m.status === 'finished'
-          ? <span className="match-result"><StatusPill state="done" label="FT" /><span className="body-strong">{resultText(m)}</span></span>
+          ? <span className="match-result"><StatusPill state="done" label="FT" /><span className="body-strong">{resultText(m)}</span>{m.forfeitTo && <span className="meta">{playedText(m)}</span>}</span>
           : m.status === 'live'
             ? <span className="match-result"><StatusPill state="live" label="Live" /><span className="body-strong">{resultText(m) || '0–0'}</span></span>
             : <span className="meta">{kickOffText(m.kickOff)}</span>}
@@ -239,7 +242,7 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
     const { home, away, body } = bodyOf(m)
     if (!arranging) return (
       <li key={m.id}>
-        <button type="button" className="card match-card" onClick={() => navigate(`/t/${tournamentId}/m/${m.id}${seasonQs(h)}`)}>
+        <button type="button" className={`card match-card${m.forfeitTo ? ' is-withdrawn' : ''}`} onClick={() => navigate(`/t/${tournamentId}/m/${m.id}${seasonQs(h)}`)}>
           {body}
           <svg className="match-chevron" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2"
             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>

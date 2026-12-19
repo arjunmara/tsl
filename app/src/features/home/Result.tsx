@@ -12,7 +12,7 @@ import { EventEditors, type Ask } from '../console/EventEditors'
 import { EventLog } from '../console/EventLog'
 import { Picker } from '../console/Picker'
 import { startDraft } from '../console/PreMatch'
-import { resultText } from './Fixtures'
+import { playedText, resultText } from './Fixtures'
 
 const NO_ONE = 'nobody'
 
@@ -103,7 +103,8 @@ export function Result({ seasonId, match, onChanged, gone = [] }: { seasonId: st
     <>
       {finished && (
         <section className="card" aria-labelledby="result-head">
-          <h2 id="result-head" className="body-strong"><StatusPill state="done" label="FT" /> {score(c.events).join('–')}{c.match.homePens != null ? ` · pens ${c.match.homePens}–${c.match.awayPens}` : ''}{walkover ? ' (walkover)' : ''}</h2>
+          <h2 id="result-head" className="body-strong"><StatusPill state="done" label="FT" /> {match.forfeitTo ? resultText(match) : score(c.events).join('–')}{c.match.homePens != null ? ` · pens ${c.match.homePens}–${c.match.awayPens}` : ''}{walkover ? ' (walkover)' : ''}</h2>
+          {match.forfeitTo && <p className="meta">{playedText(match)}. The other Team withdrew, so the opponent wins 3–0.</p>}
           {walkover ? <p className="body">Awarded as a walkover to the side that turned up.</p> : (<>
           <p className="body">Man of the Match: {name(c.match.momId)}</p>
           <p className="body">Fair Player: {name(c.match.fairId)}</p>

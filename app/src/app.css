@@ -886,6 +886,15 @@
   min-height: var(--spacing-touch-min, 3rem);
 }
 
+/* A withdrawn Team's row or Match (FT-9): the muted ink token, never opacity, which would fail contrast. */
+.is-withdrawn,
+.is-withdrawn th,
+.is-withdrawn td,
+.is-withdrawn .body-strong,
+.is-withdrawn .match-side {
+  color: var(--ink-muted);
+}
+
 /* Group tables and the knockout bracket (Story 3.4). */
 .standings {
   display: flex;
