@@ -4,7 +4,7 @@ import { forgetRefused, queuedFor, send } from '../../domain/commands'
 import { serverNow } from '../../domain/clock'
 import { formatDay, inZone } from '../../domain/format'
 import { seasonMatches, withdrawEffect } from '../../domain/matches'
-import { candidateLine, lastOpenDay, overlayForm, registrationClosed, reopened, sameQuestions, teamForm, type RegistrationForm, type SameQuestion } from '../../domain/registration'
+import { candidateLine, lastOpenDay, overlayForm, registrationClosed, reopened, sameQuestions, signSignature, teamForm, type RegistrationForm, type SameQuestion } from '../../domain/registration'
 import { messageFor, messages } from '../../domain/messages'
 import { newLink } from '../../domain/teamCode'
 import { linkToken, registrationUrl, rememberLink, type Team } from '../../domain/teams'
@@ -153,10 +153,41 @@ function TeamSheet({ tournamentId, seasonId, teamId }: { tournamentId: string; s
   // After start an Organiser still fixes the Squad, each change confirmed first (Story 3.6); a withdrawn Team stays text.
   return (form.seasonStatus === 'setup' || form.seasonStatus === 'registration' || form.seasonStatus === 'started') && form.team.status !== 'withdrawn' ? (
     <>
+      <SignedTerms form={form} />
       {form.seasonStatus !== 'started' && <Reopen form={form} tournamentId={tournamentId} done={() => setAttempt((n) => n + 1)} />}
       <Editor key={attempt} initial={form} load={async () => { const f = await load(seasonId, teamId); return typeof f === 'string' ? null : f }} />
     </>
-  ) : <ClosedTeam form={form} />
+  ) : <><SignedTerms form={form} /><ClosedTeam form={form} /></>
+}
+
+/** The Team's latest signed agreement to the rules (FT-10): who, when (BS and AD), the signature and the rules they signed. */
+function SignedTerms({ form }: { form: RegistrationForm }) {
+  const a = form.acceptance
+  const [url, setUrl] = useState<string | null>(null)
+  const path = a?.signaturePath
+  useEffect(() => {
+    let live = true
+    if (path) void signSignature(path).then((u) => live && setUrl(u))
+    return () => {
+      live = false
+    }
+  }, [path])
+  return (
+    <section className="card">
+      <h2 className="body-strong">Signed terms</h2>
+      {a ? (
+        <>
+          <p className="body">Signed by {a.signerName} · {formatDay(inZone(a.signedAt).date)}</p>
+          {a.terms !== form.rules.terms && <p className="meta">The rules have changed since. This Team signs again before it can be sent.</p>}
+          {url && <img src={url} width={300} height={120} alt={`Signature of ${a.signerName}`} />}
+          <details>
+            <summary className="body">Show the rules they signed</summary>
+            <div className="body terms-text" tabIndex={0} role="region" aria-label="Rules they signed">{a.terms}</div>
+          </details>
+        </>
+      ) : <p className="body">No signed terms: keep the paper copy.</p>}
+    </section>
+  )
 }
 
 /**

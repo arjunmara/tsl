@@ -49,7 +49,7 @@ async function fresh({ deadline = OPEN_DAY, players = [], staff = [], roles = ['
     team: { id: TEAM, name: 'Friends Sporting Wing', code: 'FSW', kit_colour: null, status: 'invited', version: 1 },
     form: { tournament_name: 'Gulmi Cup', season_number: 1, season_status: 'registration', registration_deadline: deadline },
     rules: { consent_statement: "Photos can be used on the Gulmi Cup's posts and stream.", starters: 2, max_bench: 1, staff_roles: roles },
-    players, staff, down: false, calls: [], answers: {}, candidates: [], history: [], historyFails: 0,
+    players, staff, terms: '', uploads: [], down: false, calls: [], answers: {}, candidates: [], history: [], historyFails: 0,
   }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
@@ -62,6 +62,13 @@ async function fresh({ deadline = OPEN_DAY, players = [], staff = [], roles = ['
     if (mock.down) return route.abort('internetdisconnected')
     return json(route, session(ANON))
   })
+  await context.route(`${SUPA}/storage/v1/**`, (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    const path = decodeURIComponent(new URL(req.url()).pathname.replace('/storage/v1/object/', ''))
+    mock.uploads.push({ path, type: req.headers()['content-type'], bytes: req.postDataBuffer() })
+    return json(route, { Key: path, Id: crypto.randomUUID() })
+  })
   const ok = (extra = {}) => ({ ok: true, code: null, message: 'Done.', ...extra })
   const no = (code, message = 'No.') => ({ ok: false, code, message })
   await context.route(`${SUPA}/rest/v1/**`, (route) => {
@@ -73,6 +80,7 @@ async function fresh({ deadline = OPEN_DAY, players = [], staff = [], roles = ['
     if (path === '/rest/v1/team') return json(route, [mock.team])
     if (path === '/rest/v1/rpc/registration_form') return json(route, [mock.form])
     if (path === '/rest/v1/rpc/registration_rules') return json(route, [mock.rules])
+    if (path === '/rest/v1/rpc/registration_terms') return json(route, mock.terms ? [{ rules: mock.terms }] : [])
     if (path === '/rest/v1/squad_entry') {
       return json(route, mock.players.map((p) => ({ team_id: TEAM, shirt_number: p.shirt, player: { id: p.id, name: p.name, date_of_birth: p.dob, version: p.version,
         photo_consent: [{ consent_given: p.consent, given_by: p.givenBy, name_public: !!p.namePublic, name_given_by: p.nameGivenBy ?? null }] } })))
@@ -360,6 +368,47 @@ try {
     await text(page, 'Sent for review. You can still change the Squad until the deadline.').waitFor()
     assert.equal(calls(mock, 'submit_team').length, 1, 'too few Players sent anyway')
     assert.equal(await button(page, 'Send this Team for review').count(), 0)
+    await context.close()
+  }
+
+  // --- FT-10: with rules, the Team signs first. The rules show, Send stays disabled until agreed, named and signed, then the
+  // PNG uploads to registration-signatures, accept_terms runs, then submit_team. Without rules nothing is asked.
+  {
+    const { context, mock, page } = await fresh({ players: [player('91111111-0000-4000-8000-000000000001', 'Sita KC', 7, ADULT), player('91111111-0000-4000-8000-000000000002', 'Anup Karki', 8, KID)] })
+    assert.equal(await page.getByRole('region', { name: 'Tournament rules' }).count(), 0, 'rules shown without any')
+    mock.terms = '1. Play fair.\n2. If a Player is found not to belong to the Team, the Team is knocked out.'
+    await page.reload()
+    await page.getByRole('region', { name: 'Tournament rules' }).waitFor()
+    assert.ok((await page.getByRole('region', { name: 'Tournament rules' }).innerText()).includes('knocked out'))
+    const send = button(page, 'Send this Team for review')
+    assert.equal(await send.isDisabled(), true, 'Send enabled before signing')
+    await page.getByLabel('I have read the rules and agree to them on behalf of Friends Sporting Wing.').check()
+    assert.equal(await send.isDisabled(), true, 'Send enabled without a name')
+    await page.getByLabel('Your full name', { exact: true }).fill('Ram Sharma')
+    assert.equal(await send.isDisabled(), true, 'Send enabled without a signature')
+    const pad = page.getByLabel('Signature box: draw your signature with a finger')
+    const box = await pad.boundingBox()
+    await page.mouse.move(box.x + 20, box.y + 60)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 120, box.y + 30, { steps: 5 })
+    await page.mouse.move(box.x + 220, box.y + 90, { steps: 5 })
+    await page.mouse.up()
+    await until(page, async () => !(await send.isDisabled()), 'Send stays disabled after signing')
+    await button(page, 'Clear the signature').click()
+    assert.equal(await send.isDisabled(), true, 'Send enabled after clearing')
+    await page.mouse.move(box.x + 20, box.y + 60)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 200, box.y + 40, { steps: 5 })
+    await page.mouse.up()
+    await send.click()
+    await text(page, 'Submitted').waitFor({ timeout: 5000 }).catch(async () => assert.fail(`not submitted: ${JSON.stringify(mock.calls.map((c) => c.cmd))} ${mock.uploads.length} ${(await page.locator('main').innerText()).slice(-400)}`))
+    assert.deepEqual(mock.calls.map((c) => c.cmd).filter((c) => c === 'accept_terms' || c === 'submit_team'), ['accept_terms', 'submit_team'])
+    const a = calls(mock, 'accept_terms')[0]
+    assert.equal(a.signer_name, 'Ram Sharma')
+    assert.ok(/^[^/]+\/[^/]+\/[0-9a-f-]{36}\.png$/.test(a.signature_path) && a.signature_path.includes(TEAM), a.signature_path)
+    assert.equal(mock.uploads.length, 1)
+    assert.ok(mock.uploads[0].path.startsWith('registration-signatures/'), mock.uploads[0].path)
+    assert.ok(mock.uploads[0].bytes.includes(Buffer.from('PNG')), 'not a PNG')
     await context.close()
   }
 

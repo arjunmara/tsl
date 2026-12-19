@@ -636,6 +636,19 @@
 .deadline-banner p {
   margin: 0;
 }
+.terms-text {
+  max-height: 14rem;
+  overflow: auto;
+  padding: var(--spacing-3);
+  white-space: pre-wrap;
+  border: 2px solid var(--line);
+  border-radius: var(--rounded-md);
+}
+.sign-pad {
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-md);
+  touch-action: none;
+}
 .register-kit {
   display: flex;
   align-items: center;

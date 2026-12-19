@@ -88,6 +88,7 @@ async function fresh({ deadline = OPEN_DAY, records = {} } = {}) {
     if (path === '/rest/v1/team') return json(route, [mock.team])
     if (path === '/rest/v1/rpc/registration_form') return json(route, [mock.form])
     if (path === '/rest/v1/rpc/registration_rules') return json(route, [mock.rules])
+    if (path === '/rest/v1/rpc/registration_terms' || path === '/rest/v1/terms_acceptance') return json(route, [])
     if (path === '/rest/v1/squad_entry') {
       return json(route, mock.players.map((p) => ({ team_id: TEAM, shirt_number: p.shirt, player: { id: p.id, name: p.name, date_of_birth: p.dob,
         version: p.version, photo_consent: [{ consent_given: p.consent, given_by: p.givenBy }] } })))

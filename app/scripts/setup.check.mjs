@@ -536,6 +536,7 @@ try {
     await button(page, 'Next').click()
     await page.getByRole('heading', { name: 'Step 2 of 7 · Description & rules' }).waitFor()
     assert.match(await page.getByLabel('Photo-consent statement').inputValue(), /^Teams agree that photos of their Players and Staff/, 'no consent default')
+    assert.match(await page.getByLabel('Rules').inputValue(), /knocked out of the tournament.*fined Rs 10,000 and banned from the tournament for 2 years/s, 'no rules default')
     await page.getByLabel('Photo-consent statement').fill('')
     await button(page, 'Next').click()
     await page.getByText('Add the photo-consent statement Teams agree to.', { exact: true }).waitFor()
@@ -624,9 +625,9 @@ try {
     await context.setOffline(false)
     await status(page).getByText('Saved', { exact: true }).waitFor({ timeout: 15000 })
     const order = [...new Map(mock.calls.map((c) => [c.command_id, c])).values()].map((c) => [c.cmd, c.expected_version ?? c.step ?? null])
-    assert.deepEqual(order, [['create_tournament', null], ['set_setup_step', 1], ['set_season_rules', 1], ['set_setup_step', 2], ['set_season_dates', 2]])
+    assert.deepEqual(order, [['create_tournament', null], ['set_setup_step', 1], ['set_season_rules', 1], ['set_season_rules', 2], ['set_setup_step', 2], ['set_season_dates', 3]])
     const s = mock.rows.get(id).season[0]
-    assert.deepEqual([s.photo_consent, s.starts_on, s.version, s.setup_step], ['Photos may be posted.', '2026-10-31', 3, 2])
+    assert.deepEqual([s.photo_consent, s.starts_on, s.version, s.setup_step], ['Photos may be posted.', '2026-10-31', 4, 2])
     await context.close()
   }
 

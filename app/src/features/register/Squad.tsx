@@ -6,7 +6,7 @@ import { downloadAsPng, encodeImage, resizeImage, toCanvas } from '../../domain/
 import { messageFor, messages } from '../../domain/messages'
 import { t } from '../../lang'
 import {
-  DOCUMENT_TYPES, candidateLine, documentLabel, isMinor, noteNew, sameCandidates, type Candidate, photoBucket, scanBucket, signScan, type Eligibility, type Photo, type RegistrationForm, type SquadPlayer, type StaffMember,
+  DOCUMENT_TYPES, candidateLine, documentLabel, isMinor, noteNew, sameCandidates, type Candidate, photoBucket, scanBucket, signatureBucket, signScan, type Eligibility, type Photo, type RegistrationForm, type SquadPlayer, type StaffMember,
 } from '../../domain/registration'
 import { serverNow } from '../../domain/clock'
 import { STAFF_ROLES } from '../../domain/tournaments'
@@ -85,7 +85,7 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
     // A conflict waits in the hand-back sheet (Keep theirs / Send mine); any other refusal is said here and dropped.
     if (r.ok || r.code === 'queued' || r.code === 'version_conflict') return null
     if (r.commandId) void forgetRefused(r.commandId)
-    if (r.uploadFailed) return t(upload?.bucket === photoBucket ? messages.photo_upload_failed : messages.scan_upload_failed)
+    if (r.uploadFailed) return t(upload?.bucket === photoBucket ? messages.photo_upload_failed : upload?.bucket === signatureBucket ? messages.signature_upload_failed : messages.scan_upload_failed)
     return r.code === 'lineup_violation' && r.message ? r.message : messageFor(r.code)
   }
   const { starters, maxBench } = form.rules
@@ -730,15 +730,35 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
   const [busy, setBusy] = useState(false)
   const status = form.team.status
   const { starters } = form.rules
+  // A Registration link's Team agrees to the Season's rules and signs first; an Organiser entering a paper sheet is not asked.
+  const signing = !form.organiser && form.rules.terms.trim() !== '' && form.acceptance?.terms !== form.rules.terms
+  const [agreed, setAgreed] = useState(false)
+  const [signer, setSigner] = useState('')
+  // The signature box once something is drawn in it; null while it is empty.
+  const [inked, setInked] = useState<HTMLCanvasElement | null>(null)
+  const signerId = useId()
   async function submit() {
     // The one rule this phone can check offline; the server checks them all.
     if (starters !== null && form.players.length < starters) {
       return setProblem(starters === 1 ? t('Squad needs at least 1 Player. You have {n}.', { n: form.players.length }) : t('Squad needs at least {starters} Players. You have {n}.', { starters, n: form.players.length }))
     }
     setBusy(true)
-    setProblem(await run('submit_team', {}))
+    let refused: string | null = null
+    if (signing) {
+      const blob = await new Promise<Blob | null>((done) => (inked ? inked.toBlob(done, 'image/png') : done(null)))
+      if (!blob) {
+        setBusy(false)
+        return setProblem(t(messages.signature_upload_failed))
+      }
+      const path = `${form.team.tournamentId}/${form.team.id}/${crypto.randomUUID()}.png`
+      refused = await run('accept_terms', { signer_name: signer.trim(), signature_path: path }, undefined,
+        { bucket: signatureBucket, path, blob, contentType: 'image/png', upsert: false })
+    }
+    setProblem(refused ?? await run('submit_team', {}))
     setBusy(false)
   }
+  const missing = !signing ? false : !agreed ? t('Tick that you agree to the rules first.') : signer.trim().length < 2 ? t('Type your full name first.')
+    : !inked ? t('Draw your signature first.') : false
   return (
     <section className="card">
       <h2 className="body-strong">{t('Review')}</h2>
@@ -750,12 +770,83 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
         </>
       ) : (
         <>
+          {signing && (
+            <>
+              <h3 className="body-strong">{t('Tournament rules')}</h3>
+              <div className="body terms-text" tabIndex={0} role="region" aria-label={t('Tournament rules')}>{form.rules.terms}</div>
+              <label className="choice body">
+                <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                {t('I have read the rules and agree to them on behalf of {team}.', { team: form.team.name })}
+              </label>
+              <label className="meta" htmlFor={signerId}>{t('Your full name')}</label>
+              <input id={signerId} className="ui-input" value={signer} autoComplete="name" onChange={(e) => setSigner(e.target.value)} />
+              <SignaturePad onInk={setInked} />
+            </>
+          )}
+          {!form.organiser && form.acceptance && !signing && (
+            <p className="meta">{t('Signed by {name} on {date}', { name: form.acceptance.signerName, date: formatDay(inZone(form.acceptance.signedAt).date) })}</p>
+          )}
           <p className="body">{t('When the Squad and Staff are complete, send them to the organiser.')}</p>
-          <PrimaryButton label={t('Send this Team for review')} onClick={() => void submit()} {...blocked(busy && t('Sending the Team…'))} />
+          <PrimaryButton label={t('Send this Team for review')} onClick={() => void submit()} {...blocked(busy ? t('Sending the Team…') : missing)} />
         </>
       )}
       <Problem text={problem} />
     </section>
+  )
+}
+
+/** A small box to sign in with a finger or mouse: plain canvas and pointer events, exported as a PNG on white. */
+function SignaturePad({ onInk }: { onInk: (inked: HTMLCanvasElement | null) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const drawing = useRef(false)
+  const W = 300
+  const H = 120
+  const paint = () => {
+    const c = canvas.current
+    const g = c?.getContext('2d')
+    if (!c || !g) return
+    const ratio = window.devicePixelRatio || 1
+    c.width = W * ratio
+    c.height = H * ratio
+    g.scale(ratio, ratio)
+    g.fillStyle = 'white'
+    g.fillRect(0, 0, W, H)
+    g.strokeStyle = 'black'
+    g.lineWidth = 2
+    g.lineCap = 'round'
+    g.lineJoin = 'round'
+  }
+  useEffect(paint, [])
+  const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const b = e.currentTarget.getBoundingClientRect()
+    return [e.clientX - b.left, e.clientY - b.top] as const
+  }
+  return (
+    <>
+      <canvas ref={canvas} className="sign-pad" style={{ width: W, height: H }} aria-label={t('Signature box: draw your signature with a finger')}
+        onPointerDown={(e) => {
+          const g = e.currentTarget.getContext('2d')
+          if (!g) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drawing.current = true
+          const [x, y] = at(e)
+          g.beginPath()
+          g.moveTo(x, y)
+          g.lineTo(x + 0.1, y)
+          g.stroke()
+          onInk(e.currentTarget)
+        }}
+        onPointerMove={(e) => {
+          if (!drawing.current) return
+          const g = e.currentTarget.getContext('2d')
+          const [x, y] = at(e)
+          g?.lineTo(x, y)
+          g?.stroke()
+        }}
+        onPointerUp={() => { drawing.current = false }}
+        onPointerCancel={() => { drawing.current = false }} />
+      <SecondaryButton label={t('Clear the signature')} onClick={() => (paint(), onInk(null))} />
+    </>
   )
 }
 

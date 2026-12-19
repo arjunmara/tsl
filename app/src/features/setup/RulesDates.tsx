@@ -64,6 +64,15 @@ const atMost = (n: number, message: string) => (v: string) => ([...v].length <= 
 const RULES = ['description', 'rules', 'photo_consent'] as const
 const CONSENT_DEFAULT = "Teams agree that photos of their Players and Staff may be taken at Matches and used on this Tournament's Graphics and stream. A Player under 18 needs a parent's or guardian's consent, recorded at registration. Ask the Organiser to remove any photo."
 
+/** The standard rules offered when the Rules field is empty; the Organiser edits them (and may write them in Nepali). */
+const RULES_DEFAULT = `1. Eligibility: every Player must belong to the Team and live in, or be from, the area the Tournament names. The Organiser may ask for proof of age or residence at any time.
+2. Line-up: a Team plays only the numbers of Players and Staff this Season allows. Every Player must be in the Squad sent for review.
+3. Fair play: respect the referee, the opponents and the crowd. The referee's decisions on the pitch are final.
+4. Cards and suspensions: a red card means the Player misses the next Match. More serious conduct can mean a longer suspension, decided by the Organiser.
+5. Kick-off: a Team must be ready at the kick-off time. A Team that is late or does not turn up loses the Match as a walkover.
+6. Disputes: the Organiser decides every dispute, and the decision is final.
+7. If a Player is found not to belong to the Team, the Team is knocked out of the tournament (its Matches are awarded to the opponents as walkovers), fined Rs 10,000 and banned from the tournament for 2 years.`
+
 /** Step 2, Description & rules. The photo-consent statement is needed before Next. */
 export function StepTwo(props: Props) {
   // Once the Season has started only the description changes (it saves on leaving the field, no sheet); the rest is text.
@@ -71,13 +80,13 @@ export function StepTwo(props: Props) {
   // The default is offered only in the create flow, where Next saves it; a Settings section shows what is saved.
   const settings = useContext(SettingsMode)
   const offer = !started && !settings
-  const { ref, saved, next, back, field } = useSeasonStep(props, 2, 'set_season_rules', started === 'started' ? ['description'] : RULES, offer ? { photo_consent: CONSENT_DEFAULT } : {})
+  const { ref, saved, next, back, field } = useSeasonStep(props, 2, 'set_season_rules', started === 'started' ? ['description'] : RULES, offer ? { photo_consent: CONSENT_DEFAULT, rules: RULES_DEFAULT } : {})
   return (
     <Frame step={2} onBack={back} onNext={next}>
       <form ref={ref} noValidate className="wizard-fields wizard-single" onSubmit={(e) => (e.preventDefault(), next())}>
         <Field label="Description" multiline {...field('description')} validate={atMost(1000, messages.description_long)} />
         <fieldset disabled={!!started} className="wizard-fields">
-          <Field label="Rules" multiline {...field('rules')} validate={atMost(10000, messages.rules_long)} />
+          <Field label="Rules" multiline {...field('rules')} value={saved.rules || (offer ? RULES_DEFAULT : '')} validate={atMost(10000, messages.rules_long)} />
           <Field label="Photo-consent statement" multiline required requiredMessage={messages.consent_required}
             {...field('photo_consent')} value={saved.photo_consent || (offer ? CONSENT_DEFAULT : '')} validate={atMost(2000, messages.consent_long)} />
         </fieldset>

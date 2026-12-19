@@ -63,7 +63,7 @@ async function fresh({ status = 'registration', width = 390 } = {}) {
       return json(route, mock.teams.filter((t) => !id || t.id === id).map((t) => ({ ...t, tournament: { name: 'Gulmi Cup' }, season })))
     }
     if (path === '/rest/v1/squad_entry') {
-      if (mock.formFail) return (mock.formFail--, json(route, { message: 'boom' }, 500))
+      if (mock.formFail && url.searchParams.has('order')) return (mock.formFail--, json(route, { message: 'boom' }, 500))
       // Only the open Team's Squad is asked for; OTHER has none.
       if (url.searchParams.get('team_id') !== `eq.${TEAM}`) return json(route, [])
       return json(route, mock.players.map((p) => ({ team_id: TEAM, shirt_number: p.shirt, player: { id: p.id, name: p.name, date_of_birth: p.dob,

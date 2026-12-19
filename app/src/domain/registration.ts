@@ -46,10 +46,16 @@ export type SquadPlayer = {
 }
 export type StaffMember = { id: string; name: string; role: string; version: number; photo: Photo | null }
 /** The Season's photo-consent statement and Line-up rules (null: not set). */
-export type SquadRules = { consentStatement: string; starters: number | null; maxBench: number | null; staffRoles: string[] }
+export type SquadRules = { consentStatement: string; starters: number | null; maxBench: number | null; staffRoles: string[]; terms: string }
+/** The private bucket for signature PNGs: the Team manager may add one and read their own Team's; Organisers read all (FT-10). */
+export const signatureBucket = 'registration-signatures'
+/** The Team's latest signed agreement to the Season's rules: who, when, the rules they signed and the signature PNG's path. */
+export type Acceptance = { signerName: string; signedAt: string; terms: string; signaturePath: string }
 export type RegistrationForm = {
   team: RegistrationTeam; tournamentName: string; seasonNumber: number; seasonStatus: SeasonStatus; deadline: string | null
   rules: SquadRules; players: SquadPlayer[]; staff: StaffMember[]
+  /** null: never signed (a paper Team, or not yet). */
+  acceptance?: Acceptance | null
   /** Read by an Organiser of the Tournament (teamForm): the scan viewer and "Mark verified" show. */
   organiser?: boolean
 }
@@ -80,16 +86,18 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
   }
   try {
     const app = supabase.schema('app')
-    const [t, f, ru, sq, st, el] = await Promise.all([
+    const [t, f, ru, tm, sq, st, el, ac] = await Promise.all([
       app.from('team').select('id, tournament_id, name, code, kit_colour, status, return_note, reopened_until, reopen_reason, version').limit(2),
       app.rpc('registration_form'),
       app.rpc('registration_rules'),
+      app.rpc('registration_terms'),
       app.from('squad_entry').select('team_id, shirt_number, player(id, name, date_of_birth, version, photo_path, is_cutout, same_as, photo_consent(consent_given, given_by, name_public, name_given_by))')
         .order('shirt_number'),
       app.from('staff').select('team_id, id, name, role, version, photo_path, is_cutout').order('created_at').order('id'),
       app.rpc('registration_eligibility'),
+      app.from('terms_acceptance').select(ACCEPTANCE_COLUMNS).order('signed_at', { ascending: false }).limit(1),
     ])
-    const all = [t, f, ru, sq, st, el]
+    const all = [t, f, ru, tm, sq, st, el, ac]
     if (all.some((x) => x.error)) return all.some((x) => x.error && x.status === 0) || !navigator.onLine ? kept() : { code: 'unknown' }
     const row = (t.data ?? [])[0] as {
       id: string; tournament_id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; return_note: string | null
@@ -105,7 +113,7 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
         reopenedUntil: row.reopened_until, reopenReason: row.reopen_reason, version: row.version },
       tournamentName: s.tournament_name, seasonNumber: s.season_number, seasonStatus: s.season_status, deadline: s.registration_deadline,
       // RLS already limits the grant to its Team; the filter keeps any other Team's rows out of this form regardless.
-      rules: rulesFrom(ru.data), players: withEligibility(((sq.data ?? []) as unknown as EntryRow[]).filter((e) => e.team_id === row.id)
+      rules: rulesFrom([{ ...((ru.data ?? []) as object[])[0], ...((tm.data ?? []) as object[])[0] }]), acceptance: acceptanceFrom(ac.data), players: withEligibility(((sq.data ?? []) as unknown as EntryRow[]).filter((e) => e.team_id === row.id)
         .flatMap(playerFrom), el.data),
       staff: ((st.data ?? []) as StaffRow[]).filter((x) => x.team_id === row.id)
         .map(({ id, name, role, version, photo_path, is_cutout }) => ({ id, name, role, version, photo: photoFrom(photo_path, is_cutout) })),
@@ -137,21 +145,22 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
 export async function teamForm(seasonId: string, teamId: string): Promise<{ form: RegistrationForm } | { code: 'missing' | 'offline' | 'unknown' }> {
   try {
     const app = supabase.schema('app')
-    const [t, sq, st, el] = await Promise.all([
+    const [t, sq, st, el, ac] = await Promise.all([
       app.from('team').select('id, tournament_id, name, code, kit_colour, status, return_note, reopened_until, reopen_reason, version, tournament(name), '
-        + 'season(number, status, registration_deadline, photo_consent, starters, max_bench, staff_roles)').eq('season_id', seasonId).eq('id', teamId),
+        + 'season(number, status, registration_deadline, photo_consent, rules, starters, max_bench, staff_roles)').eq('season_id', seasonId).eq('id', teamId),
       app.from('squad_entry').select('team_id, shirt_number, player(id, name, date_of_birth, version, photo_path, is_cutout, same_as, photo_consent(season_id, consent_given, given_by, name_public, name_given_by))')
         .eq('team_id', teamId).order('shirt_number'),
       app.from('staff').select('team_id, id, name, role, version, photo_path, is_cutout').eq('team_id', teamId).order('created_at').order('id'),
       app.from('eligibility_record').select('id, player_id, document_type, document_number, scan_name, scan_path, scan_uploaded_at, verified_at, version').eq('season_id', seasonId),
+      app.from('terms_acceptance').select(ACCEPTANCE_COLUMNS).eq('team_id', teamId).order('signed_at', { ascending: false }).limit(1),
     ])
-    const all = [t, sq, st, el]
+    const all = [t, sq, st, el, ac]
     if (all.some((x) => x.error)) return { code: all.some((x) => x.error && x.status === 0) || !navigator.onLine ? 'offline' : 'unknown' }
     type TeamRow = {
       id: string; tournament_id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; return_note: string | null
       reopened_until: string | null; reopen_reason: string | null; version: number
       tournament: { name: string } | null
-      season: { number: number; status: SeasonStatus; registration_deadline: string | null; photo_consent: string | null; starters: number | null
+      season: { number: number; status: SeasonStatus; registration_deadline: string | null; photo_consent: string | null; rules: string | null; starters: number | null
         max_bench: number | null; staff_roles: string[] | null } | null
     }
     const row = (Array.isArray(t.data) ? t.data as unknown as TeamRow[] : []).find((x) => x.id === teamId)
@@ -166,7 +175,8 @@ export async function teamForm(seasonId: string, teamId: string): Promise<{ form
       team: { id: row.id, tournamentId: row.tournament_id, name: row.name, code: row.code, kitColour: row.kit_colour, status: row.status, returnNote: row.return_note,
         reopenedUntil: row.reopened_until, reopenReason: row.reopen_reason, version: row.version },
       tournamentName: row.tournament?.name ?? '', seasonNumber: s.number, seasonStatus: s.status, deadline: s.registration_deadline,
-      rules: rulesFrom([{ consent_statement: s.photo_consent, starters: s.starters, max_bench: s.max_bench, staff_roles: s.staff_roles }]),
+      rules: rulesFrom([{ consent_statement: s.photo_consent, starters: s.starters, max_bench: s.max_bench, staff_roles: s.staff_roles, rules: s.rules }]),
+      acceptance: acceptanceFrom(ac.data),
       players: withEligibility(entries.flatMap(playerFrom), records),
       staff: (Array.isArray(st.data) ? st.data as StaffRow[] : []).filter((x) => x.team_id === teamId)
         .map(({ id, name, role, version, photo_path, is_cutout }) => ({ id, name, role, version, photo: photoFrom(photo_path, is_cutout) })),
@@ -256,10 +266,25 @@ function withEligibility(players: SquadPlayer[], data: unknown): SquadPlayer[] {
       ...('scan_path' in r ? { scanPath: r.scan_path ?? null, uploadedAt: r.scan_uploaded_at ?? null } : {}) } } : p
   })
 }
-const NO_RULES: SquadRules = { consentStatement: '', starters: null, maxBench: null, staffRoles: [] }
+const NO_RULES: SquadRules = { consentStatement: '', starters: null, maxBench: null, staffRoles: [], terms: '' }
 function rulesFrom(data: unknown): SquadRules {
-  const r = ((data ?? []) as { consent_statement: string | null; starters: number | null; max_bench: number | null; staff_roles: string[] | null }[])[0]
-  return { consentStatement: r?.consent_statement ?? '', starters: r?.starters ?? null, maxBench: r?.max_bench ?? null, staffRoles: r?.staff_roles ?? [] }
+  const r = ((data ?? []) as { consent_statement: string | null; starters: number | null; max_bench: number | null; staff_roles: string[] | null; rules?: string | null }[])[0]
+  return { consentStatement: r?.consent_statement ?? '', starters: r?.starters ?? null, maxBench: r?.max_bench ?? null, staffRoles: r?.staff_roles ?? [], terms: r?.rules ?? '' }
+}
+const ACCEPTANCE_COLUMNS = 'signer_name, signed_at, terms, signature_path'
+function acceptanceFrom(data: unknown): Acceptance | null {
+  const r = ((Array.isArray(data) ? data : []) as { signer_name: string; signed_at: string; terms: string; signature_path: string }[])[0]
+  return r ? { signerName: r.signer_name, signedAt: r.signed_at, terms: r.terms, signaturePath: r.signature_path } : null
+}
+
+/** A short-lived URL (five minutes) for a signature PNG, or null when it can't be signed. */
+export async function signSignature(path: string): Promise<string | null> {
+  try {
+    const { data } = await supabase.storage.from(signatureBucket).createSignedUrl(path, 300)
+    return data?.signedUrl ?? null
+  } catch {
+    return null
+  }
 }
 
 /**

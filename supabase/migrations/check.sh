@@ -126,7 +126,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,can_upload_scan,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -239,7 +239,7 @@ undeclared=$(psql <<<"$decl_sql")
 [ -z "$undeclared" ] || fail "tenant tables without a personal-field declaration: $undeclared"
 [ "$(q "select string_agg(c.relname || '=' || (string_to_array(encode(t.tgargs, 'escape'), '\\000'))[2], ' ' order by c.relname) from pg_trigger t join pg_class c on c.oid = t.tgrelid
          where t.tgfoid = 'app.log_change'::regproc and (string_to_array(encode(t.tgargs, 'escape'), '\\000'))[2] <> '{}'")" \
-  = 'eligibility_record={document_number,scan_path,scan_name} organiser_invite={email,token} photo_consent={given_by,name_given_by} player={date_of_birth,photo_path} staff={photo_path}' ] || fail "personal-field declarations changed"
+  = 'eligibility_record={document_number,scan_path,scan_name} organiser_invite={email,token} photo_consent={given_by,name_given_by} player={date_of_birth,photo_path} staff={photo_path} terms_acceptance={signer_name,signature_path}' ] || fail "personal-field declarations changed"
 q "create table app.probe_a (id uuid primary key, tournament_id uuid, x text);
    create trigger log_change after insert on app.probe_a for each row execute function app.log_change('tournament_id');
    create table app.probe_b (id uuid primary key, tournament_id uuid, x text);
@@ -947,7 +947,7 @@ others=$(q "select string_agg(format('%s(%s)', p.proname, (select string_agg(for
     when a.t in ('text[]'::regtype, 'uuid[]'::regtype, 'int[]'::regtype, 'jsonb'::regtype) then '''{}''' else '''x''' end), ', ' order by a.o)
     from unnest(p.proargnames, p.proargtypes::oid[]::regtype[]) with ordinality a(n, t, o))), E'\n' order by p.proname)
   from pg_proc p where p.pronamespace = 'app'::regnamespace and p.prorettype = 'jsonb'::regtype
-    and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person,set_name_public}'::name[])")
+    and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,accept_terms,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person,set_name_public}'::name[])")
 [ "$(wc -l <<<"$others")" -ge 20 ] || fail "grant: too few commands listed: $others"
 refused_all() {
   while IFS= read -r f; do
@@ -1201,6 +1201,52 @@ tv=$(ver $X)
 q "update app.team set status = 'approved' where id = '$Y'" >/dev/null
 [ "$(tc $A "submit_team('$(cmd 688)', '$Y')")" = team_approved ] || fail "submit_team: approved"
 q "update app.team set status = 'invited' where id = '$Y'" >/dev/null
+# --- Registration terms (FT-10): X is submitted here; its grant G1, Y's grant G5, Organiser A, other Tournament's Organiser B.
+SG1=d3111111-0000-4000-8000-000000000001 SG2=d3111111-0000-4000-8000-000000000002 SG3=d3111111-0000-4000-8000-000000000003
+sgp() { echo "$T5/$X/$1.png"; }
+at() { tc $1 "accept_terms('$(cmd "$2")', '$X', '$3', '$4')"; }
+q "update app.team set status = 'invited' where id = '$X'" >/dev/null
+# No rules: nothing to sign, so sending is not blocked; accept_terms says why.
+obj $G1 registration-signatures "$(sgp $SG1)" >/dev/null || fail "terms: grant cannot upload its signature"
+[ "$(at $G1 8100 'Ram Sharma' "$(sgp $SG1)")" = terms_missing ] || fail "terms: no rules"
+q "update app.season set rules = 'Rule one.' where id = '$S5'" >/dev/null
+[ "$(tc $G1 "submit_team('$(cmd 8101)', '$X')")|$(at $G1 8102 'R' "$(sgp $SG1)")|$(at $G1 8103 'Ram Sharma' "$(sgp $SG2)")|$(at $G1 8104 'Ram Sharma' "$T5/$Y/$SG1.png")" \
+  = 'terms_unsigned|signer_invalid|signature_missing|signature_missing' ] || fail "terms: refusals"
+# Storage fences: own Team's folder only, PNG path under the Tournament, no grant/other Tournament/anon.
+for p in "$T5/$Y/$SG2.png" "$T2/$X/$SG2.png" "$T5/$SG2.png"; do
+  ! obj $G1 registration-signatures "$p" >/dev/null 2>&1 || fail "terms: grant uploaded to $p"
+done
+! obj $G5 registration-signatures "$(sgp $SG2)" >/dev/null 2>&1 || fail "terms: Y's grant uploaded into X's folder"
+! obj $B registration-signatures "$(sgp $SG2)" >/dev/null 2>&1 || fail "terms: other Organiser uploaded"
+! obj $G4 registration-signatures "$(sgp $SG2)" >/dev/null 2>&1 || fail "terms: grant-less user uploaded"
+! obj anon registration-signatures "$(sgp $SG2)" >/dev/null 2>&1 || fail "terms: anon uploaded"
+[ "$(at $G5 8105 'Ram Sharma' "$(sgp $SG1)")|$(at $G4 8106 'Ram Sharma' "$(sgp $SG1)")" = 'not_authorized|not_authorized' ] || fail "terms: other grant accepted"
+# Happy path: the server snapshots the rules itself; then sending works.
+[ "$(at $G1 8107 'Ram Sharma' "$(sgp $SG1)")|$(q "select signer_name||'|'||terms||'|'||(signed_by = '$G1')::text from app.terms_acceptance")|$(tc $G1 "submit_team('$(cmd 8108)', '$X')")|$(q "select status from app.team where id='$X'")" \
+  = 'ok|Ram Sharma|Rule one.|true|ok|submitted' ] || fail "terms: happy path"
+# Rules change after signing: a new signature is needed; the first row stays.
+q "update app.season set rules = 'Rule one. Rule two.' where id = '$S5'; update app.team set status = 'returned' where id = '$X'" >/dev/null
+obj $G1 registration-signatures "$(sgp $SG2)" >/dev/null || fail "terms: second upload"
+[ "$(tc $G1 "submit_team('$(cmd 8109)', '$X')")|$(at $G1 8110 'Ram Sharma' "$(sgp $SG2)")|$(tc $G1 "submit_team('$(cmd 8111)', '$X')")|$(q "select count(*) from app.terms_acceptance")" \
+  = 'terms_unsigned|ok|ok|2' ] || fail "terms: re-sign after change"
+# An Organiser sends a paper Team without a signature.
+q "update app.season set rules = 'Rule three.' where id = '$S5'; update app.team set status = 'invited' where id = '$X'" >/dev/null
+[ "$(tc $A "submit_team('$(cmd 8112)', '$X')")" = ok ] || fail "terms: Organiser sending asked to sign"
+# Reads and no client writes.
+cnt() { as "$1" "select count(*) from app.terms_acceptance"; }
+sg() { as "$1" "select count(*) from storage.objects where bucket_id = 'registration-signatures'"; }
+[ "$(cnt $G1)|$(cnt $A)|$(cnt $G5)|$(cnt $B)|$(cnt $G4)" = '2|2|0|0|0' ] || fail "terms: acceptance reads"
+[ "$(sg $G1)|$(sg $A)|$(sg $G5)|$(sg $B)|$(sg $G4)|$(sg anon)" = '2|2|0|0|0|0' ] || fail "terms: signature reads"
+! as anon "select count(*) from app.terms_acceptance" >/dev/null 2>&1 || fail "terms: anon reads acceptances"
+for who in $G1 $A; do
+  [ "$(as $who "with u as (update storage.objects set name = name where bucket_id = 'registration-signatures' returning 1) select count(*) from u")|$(as $who "with d as (delete from storage.objects where bucket_id = 'registration-signatures' returning 1) select count(*) from d")" = '0|0' ] \
+    || fail "terms: $who changed a signature"
+  ! as $who "delete from app.terms_acceptance" >/dev/null 2>&1 || fail "terms: $who deleted an acceptance"
+  ! as $who "update app.terms_acceptance set terms = 'x'" >/dev/null 2>&1 || fail "terms: $who edited an acceptance"
+done
+[ "$(as $G1 "select rules from app.registration_terms()")|$(as $G4 "select count(*) from app.registration_terms()")" = 'Rule three.|0' ] || fail "terms: registration_terms"
+# Put things back for the sections below.
+q "delete from app.terms_acceptance; delete from storage.objects where bucket_id = 'registration-signatures'; update app.season set rules = '' where id = '$S5'; update app.team set status = 'submitted' where id = '$X'" >/dev/null
 # Started Season: no Squad changes; revoked link: no reads or changes.
 [ "$(ap $G3 690 $Z $P6 "name => 'Late', shirt_number => 1, date_of_birth => '$grown', consent => false")|$(tc $G3 "submit_team('$(cmd 691)', '$Z')")" = 'season_started|season_started' ] \
   || fail "squad: started Season"
@@ -1208,7 +1254,7 @@ q "update app.team set status = 'invited' where id = '$Y'" >/dev/null
   = 'ok|0/0/0/0|not_authorized|not_authorized' ] || fail "squad: revoked link"
 for f in "add_player('$(cmd 695)', '$X', '$P6', 'x', 1, '2000-01-01', false)" "edit_player('$(cmd 696)', '$X', '$P1', 1)" "remove_player('$(cmd 697)', '$X', '$P1', 1)" \
     "add_staff('$(cmd 698)', '$X', '$SF3', 'x', 'coach')" "edit_staff('$(cmd 699)', '$X', '$SF1', 1)" "remove_staff('$(cmd 700)', '$X', '$SF1', 1)" \
-    "submit_team('$(cmd 701)', '$X')" "registration_rules()"; do
+    "submit_team('$(cmd 701)', '$X')" "registration_rules()" "registration_terms()" "accept_terms('$(cmd 702)', '$X', 'Ram Sharma', 'x')"; do
   out=$(as anon "select app.$f" 2>&1 || true)
   [[ $out == *"permission denied for function"* ]] || fail "anon: can execute $f: $out"
 done
