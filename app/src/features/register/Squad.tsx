@@ -751,7 +751,7 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
         return setProblem(t(messages.signature_upload_failed))
       }
       const path = `${form.team.tournamentId}/${form.team.id}/${crypto.randomUUID()}.png`
-      refused = await run('accept_terms', { signer_name: signer.trim(), signature_path: path }, undefined,
+      refused = await run('accept_terms', { signer_name: signer.trim(), signature_path: path, terms: form.rules.terms }, undefined,
         { bucket: signatureBucket, path, blob, contentType: 'image/png', upsert: false })
     }
     setProblem(refused ?? await run('submit_team', {}))
@@ -780,7 +780,7 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
               </label>
               <label className="meta" htmlFor={signerId}>{t('Your full name')}</label>
               <input id={signerId} className="ui-input" value={signer} autoComplete="name" onChange={(e) => setSigner(e.target.value)} />
-              <SignaturePad onInk={setInked} />
+              <SignaturePad onInk={setInked} name={signer.trim()} />
             </>
           )}
           {!form.organiser && form.acceptance && !signing && (
@@ -796,7 +796,7 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
 }
 
 /** A small box to sign in with a finger or mouse: plain canvas and pointer events, exported as a PNG on white. */
-function SignaturePad({ onInk }: { onInk: (inked: HTMLCanvasElement | null) => void }) {
+function SignaturePad({ onInk, name }: { onInk: (inked: HTMLCanvasElement | null) => void; name: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const drawing = useRef(false)
   const W = 300
@@ -846,6 +846,17 @@ function SignaturePad({ onInk }: { onInk: (inked: HTMLCanvasElement | null) => v
         onPointerUp={() => { drawing.current = false }}
         onPointerCancel={() => { drawing.current = false }} />
       <SecondaryButton label={t('Clear the signature')} onClick={() => (paint(), onInk(null))} />
+      {/* For anyone who can't draw (keyboard, screen reader): the typed name, written into the box. */}
+      {name.length >= 2 && <SecondaryButton label={t('Use my typed name as the signature')} onClick={() => {
+        const c = canvas.current
+        const g = c?.getContext('2d')
+        if (!c || !g) return
+        paint()
+        g.fillStyle = 'black'
+        g.font = 'italic 28px serif'
+        g.fillText(name, 12, 72, W - 24)
+        onInk(c)
+      }} />}
     </>
   )
 }

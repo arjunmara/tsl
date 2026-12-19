@@ -132,6 +132,7 @@ export const messages = {
   scan_invalid: "Document didn't upload. Try again.",
   terms_unsigned: 'Agree to the terms and sign before sending the Team.',
   terms_missing: "The organiser hasn't written the rules yet. Ask the organiser.",
+  terms_changed: 'The rules changed while you were reading. Reload the page and read them again.',
   signer_invalid: 'Type your full name, 2 to 100 characters.',
   signature_missing: "The signature didn't upload. Sign again, then send the Team.",
   signature_upload_failed: "The signature didn't upload. Sign again, then send the Team.",

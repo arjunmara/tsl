@@ -43,7 +43,7 @@ create or replace function app.can_upload_signature(object_name text) returns bo
 language sql stable security definer set search_path = '' as $$
   select coalesce((
     select case
-      when coalesce(array_length(f, 1), 0) <> 2 or exists (select 1 from unnest(f) p
+      when coalesce(array_length(f, 1), 0) <> 2 or object_name !~ '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$' or exists (select 1 from unnest(f) p
         where p !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') then false
       when app.is_member(f[1]::uuid) then true
       else exists (select 1 from app.registration_grant g
@@ -80,7 +80,7 @@ grant execute on function app.registration_terms() to authenticated;
 -- Records that the signer agreed to the Season's rules for the Team. The server takes the terms text from the Season,
 -- never from the client. The PNG must already be in the bucket under the Team's own folder. Refused: terms_missing (the
 -- Season has no rules), signer_invalid (2 to 100 characters), signature_missing.
-create or replace function app.accept_terms(command_id uuid, team_id uuid, signer_name text, signature_path text)
+create or replace function app.accept_terms(command_id uuid, team_id uuid, signer_name text, signature_path text, terms text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare
@@ -102,6 +102,9 @@ begin
   select s.rules into txt from app.season s where s.id = x.season_id;
   if coalesce(btrim(txt), '') = '' then
     r := jsonb_build_object('ok', false, 'code', 'terms_missing', 'message', 'This Season has no rules to agree to yet.');
+  elsif terms is distinct from txt then
+    -- The signer agrees to the rules they read: refuse when the Organiser changed them since the page loaded.
+    r := jsonb_build_object('ok', false, 'code', 'terms_changed', 'message', 'The rules changed while you were reading. Reload the page and read them again.');
   elsif n is null or char_length(n) not between 2 and 100 or n ~ '[\u0001-\u001f\u007f-\u009f\u2028\u2029]' then
     r := jsonb_build_object('ok', false, 'code', 'signer_invalid', 'message', 'Type your full name, 2 to 100 characters.');
   elsif signature_path is null or signature_path !~ ('^' || x.tournament_id || '/' || x.id || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$')
@@ -115,8 +118,8 @@ begin
   perform app.finish_command(actor, command_id, r);
   return r;
 end $$;
-revoke all on function app.accept_terms(uuid, uuid, text, text) from public, anon, authenticated;
-grant execute on function app.accept_terms(uuid, uuid, text, text) to authenticated;
+revoke all on function app.accept_terms(uuid, uuid, text, text, text) from public, anon, authenticated;
+grant execute on function app.accept_terms(uuid, uuid, text, text, text) to authenticated;
 
 -- As 0013, plus: a Registration link's Team with a Season that has rules needs its latest acceptance to equal them
 -- (terms_unsigned). An Organiser sending a Team from paper is not asked.

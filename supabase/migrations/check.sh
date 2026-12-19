@@ -1204,7 +1204,7 @@ q "update app.team set status = 'invited' where id = '$Y'" >/dev/null
 # --- Registration terms (FT-10): X is submitted here; its grant G1, Y's grant G5, Organiser A, other Tournament's Organiser B.
 SG1=d3111111-0000-4000-8000-000000000001 SG2=d3111111-0000-4000-8000-000000000002 SG3=d3111111-0000-4000-8000-000000000003
 sgp() { echo "$T5/$X/$1.png"; }
-at() { tc $1 "accept_terms('$(cmd "$2")', '$X', '$3', '$4')"; }
+at() { tc $1 "accept_terms('$(cmd "$2")', '$X', '$3', '$4', ${5:-(select rules from app.registration_terms())})"; }
 q "update app.team set status = 'invited' where id = '$X'" >/dev/null
 # No rules: nothing to sign, so sending is not blocked; accept_terms says why.
 obj $G1 registration-signatures "$(sgp $SG1)" >/dev/null || fail "terms: grant cannot upload its signature"
@@ -1221,6 +1221,8 @@ done
 ! obj $G4 registration-signatures "$(sgp $SG2)" >/dev/null 2>&1 || fail "terms: grant-less user uploaded"
 ! obj anon registration-signatures "$(sgp $SG2)" >/dev/null 2>&1 || fail "terms: anon uploaded"
 [ "$(at $G5 8105 'Ram Sharma' "$(sgp $SG1)")|$(at $G4 8106 'Ram Sharma' "$(sgp $SG1)")" = 'not_authorized|not_authorized' ] || fail "terms: other grant accepted"
+# Rules changed since the page loaded: refused, nothing stored.
+[ "$(at $G1 8113 'Ram Sharma' "$(sgp $SG1)" "'Old rules.'")|$(q "select count(*) from app.terms_acceptance")" = 'terms_changed|0' ] || fail "terms: changed while reading"
 # Happy path: the server snapshots the rules itself; then sending works.
 [ "$(at $G1 8107 'Ram Sharma' "$(sgp $SG1)")|$(q "select signer_name||'|'||terms||'|'||(signed_by = '$G1')::text from app.terms_acceptance")|$(tc $G1 "submit_team('$(cmd 8108)', '$X')")|$(q "select status from app.team where id='$X'")" \
   = 'ok|Ram Sharma|Rule one.|true|ok|submitted' ] || fail "terms: happy path"
@@ -1254,7 +1256,7 @@ q "delete from app.terms_acceptance; delete from storage.objects where bucket_id
   = 'ok|0/0/0/0|not_authorized|not_authorized' ] || fail "squad: revoked link"
 for f in "add_player('$(cmd 695)', '$X', '$P6', 'x', 1, '2000-01-01', false)" "edit_player('$(cmd 696)', '$X', '$P1', 1)" "remove_player('$(cmd 697)', '$X', '$P1', 1)" \
     "add_staff('$(cmd 698)', '$X', '$SF3', 'x', 'coach')" "edit_staff('$(cmd 699)', '$X', '$SF1', 1)" "remove_staff('$(cmd 700)', '$X', '$SF1', 1)" \
-    "submit_team('$(cmd 701)', '$X')" "registration_rules()" "registration_terms()" "accept_terms('$(cmd 702)', '$X', 'Ram Sharma', 'x')"; do
+    "submit_team('$(cmd 701)', '$X')" "registration_rules()" "registration_terms()" "accept_terms('$(cmd 702)', '$X', 'Ram Sharma', 'x', 'x')"; do
   out=$(as anon "select app.$f" 2>&1 || true)
   [[ $out == *"permission denied for function"* ]] || fail "anon: can execute $f: $out"
 done

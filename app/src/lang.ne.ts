@@ -590,6 +590,8 @@ export const ne: Record<string, string> = {
   'Signed by {name} on {date}': '{name} ले {date} मा हस्ताक्षर गर्नुभयो',
   'Signature box: draw your signature with a finger': 'हस्ताक्षर बाकस: औंलाले आफ्नो हस्ताक्षर गर्नुहोस्',
   'Clear the signature': 'हस्ताक्षर मेटाउनुहोस्',
+  'Use my typed name as the signature': 'लेखेको नामलाई हस्ताक्षरको रूपमा प्रयोग गर्नुहोस्',
+  'The rules changed while you were reading. Reload the page and read them again.': 'तपाईं पढ्दै गर्दा नियमहरू परिवर्तन भए। पेज रिलोड गरी फेरि पढ्नुहोस्।',
   'Agree to the terms and sign before sending the Team.': 'टिम पठाउनु अघि सर्तहरूमा सहमत भई हस्ताक्षर गर्नुहोस्।',
   "The organiser hasn't written the rules yet. Ask the organiser.": 'आयोजकले अहिलेसम्म नियमहरू लेखेका छैनन्। आयोजकलाई सोध्नुहोस्।',
   'Type your full name, 2 to 100 characters.': 'आफ्नो पूरा नाम २ देखि १०० अक्षरमा लेख्नुहोस्।',
