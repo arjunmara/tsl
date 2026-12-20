@@ -982,3 +982,9 @@ Check: open a Registration link in a private tab, fill the Squad, tick the box, 
 Apply after 0077 on **tsl-test** (live waits until the new app goes live). Paste the file into the SQL Editor as `postgres` and run it; running it again changes nothing. It adds `app.delete_team(command_id, team_id)`: an Organiser deletes a Team while the Season is in setup or registration, together with its Registration links and the grants made from them. Only an empty Team can go: a Player or Staff entry, a Draw slot, a Match, a later Season's returning Team or a signed acceptance refuses with `team_not_empty`, and nothing is deleted. A withdrawn empty Team can be deleted too. A resent delete gets its stored answer.
 
 Check: add a Team (or email an invite), open it, tap "Delete team" and confirm; it leaves the Teams list and its code can be used again. `check.sh` covers the delete with its link and grant, the log rows, a repeat, a Team in use, a started Season, another Tournament, a withdrawn Team and anon.
+
+## Apply 0079_positions_documents.sql (FT-11)
+
+Apply after 0078 on **tsl-test**. Paste it into the SQL Editor as `postgres` and run it; running it again changes nothing. It adds `squad_entry.positions` (any of `GK`, `DF`, `MF`, `FW`, default none) and `app.set_positions(command_id, team_id, player_id, positions, confirmed)`, which stores them in that order without repeats and refuses anything else with `positions_invalid`. It also changes `app.submit_team`: a Team manager can't send the Team for review until every Player has a document with its type, number and scan (`documents_missing`); an Organiser entering a paper sheet needs the type and number but no scan.
+
+Check: on a Registration link, add a player from the "Add a player" sheet with two positions and a document; the row shows "#7 Name · Goalkeeper, Forward". `check.sh` covers the positions, the refusals and both forms of the document rule.

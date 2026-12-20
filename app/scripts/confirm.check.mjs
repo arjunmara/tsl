@@ -198,6 +198,9 @@ try {
     await page.getByLabel("Player's name", { exact: true }).last().fill('Hari Rana')
     await page.getByLabel('Shirt number', { exact: true }).last().fill('11')
     await page.getByLabel('Date of birth', { exact: true }).last().fill('2001-02-03')
+    // FT-11: the document goes with the Player; an Organiser needs no scan.
+    await page.getByLabel('Document type', { exact: true }).last().selectOption('emis')
+    await page.getByLabel('Document number', { exact: true }).last().fill('430010249')
     await button(page, 'Add this Player').click()
     await sheet(page).getByRole('heading', { name: 'Add Hari Rana to RTM?' }).waitFor()
     await button(sheet(page), 'Cancel').click()

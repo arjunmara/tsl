@@ -710,6 +710,53 @@
 .squad-add h3 {
   margin: 0;
 }
+/* FT-11: the add-player sheet. Positions in two columns of tick boxes; the document grouped in a box; shirt and date side by side when there's room. */
+.ui-sheet .squad-add {
+  border-top: 0;
+  padding-top: var(--spacing-3);
+}
+.squad-add-inline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.squad-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--spacing-3);
+}
+.positions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--spacing-3);
+}
+.positions legend {
+  margin-bottom: var(--spacing-1);
+}
+.squad-document {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3);
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-md);
+}
+.squad-document legend {
+  padding: 0 var(--spacing-1);
+}
+.squad-flags {
+  display: block;
+}
+.squad-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  padding: var(--spacing-2) 0 var(--spacing-4);
+}
+.ui-sheet .squad-add + .ui-button {
+  width: 100%;
+  margin-top: var(--spacing-2);
+}
 .squad-list {
   margin: 0;
   padding-left: var(--spacing-4);
@@ -720,6 +767,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacing-3);
+}
+.squad-card-body .eligibility {
+  padding: var(--spacing-3);
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-md);
 }
 .eligibility h3,
 .eligibility-file {

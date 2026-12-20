@@ -38,9 +38,15 @@ export const photoBucket = 'player-photos'
 /** A stored photo: cutout false = kept with its background. url: signed for an hour (null offline or still queued). */
 export type Photo = { path: string; cutout: boolean; url: string | null }
 /** A Player in this Team's Squad with their Photo consent and Eligibility proof for its Season. version: the Player card's (edit_player). */
+/** A Player's positions (FT-11), in the order they are shown; a Player may have several. */
+export const POSITIONS = [['GK', 'Goalkeeper'], ['DF', 'Defender'], ['MF', 'Midfielder'], ['FW', 'Forward']] as const
+export type Position = (typeof POSITIONS)[number][0]
+
 export type SquadPlayer = {
   id: string; name: string; shirtNumber: number | null; dateOfBirth: string; consent: boolean; givenBy: string | null; namePublic: boolean; version: number
   eligibility: Eligibility | null; photo: Photo | null
+  /** The positions the Player plays for this Team (FT-11), in POSITIONS order; [] when none are set. */
+  positions: Position[]
   /** A pending "same person as an earlier Player" suggestion (the earlier Player's id); the Organiser answers it at review (Story 6.3). */
   sameAs?: string | null
 }
@@ -91,7 +97,7 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
       app.rpc('registration_form'),
       app.rpc('registration_rules'),
       app.rpc('registration_terms'),
-      app.from('squad_entry').select('team_id, shirt_number, player(id, name, date_of_birth, version, photo_path, is_cutout, same_as, photo_consent(consent_given, given_by, name_public, name_given_by))')
+      app.from('squad_entry').select('team_id, shirt_number, positions, player(id, name, date_of_birth, version, photo_path, is_cutout, same_as, photo_consent(consent_given, given_by, name_public, name_given_by))')
         .order('shirt_number'),
       app.from('staff').select('team_id, id, name, role, version, photo_path, is_cutout').order('created_at').order('id'),
       app.rpc('registration_eligibility'),
@@ -148,7 +154,7 @@ export async function teamForm(seasonId: string, teamId: string): Promise<{ form
     const [t, sq, st, el, ac] = await Promise.all([
       app.from('team').select('id, tournament_id, name, code, kit_colour, status, return_note, reopened_until, reopen_reason, version, tournament(name), '
         + 'season(number, status, registration_deadline, photo_consent, rules, starters, max_bench, staff_roles)').eq('season_id', seasonId).eq('id', teamId),
-      app.from('squad_entry').select('team_id, shirt_number, player(id, name, date_of_birth, version, photo_path, is_cutout, same_as, photo_consent(season_id, consent_given, given_by, name_public, name_given_by))')
+      app.from('squad_entry').select('team_id, shirt_number, positions, player(id, name, date_of_birth, version, photo_path, is_cutout, same_as, photo_consent(season_id, consent_given, given_by, name_public, name_given_by))')
         .eq('team_id', teamId).order('shirt_number'),
       app.from('staff').select('team_id, id, name, role, version, photo_path, is_cutout').eq('team_id', teamId).order('created_at').order('id'),
       app.from('eligibility_record').select('id, player_id, document_type, document_number, scan_name, scan_path, scan_uploaded_at, verified_at, version').eq('season_id', seasonId),
@@ -246,14 +252,14 @@ async function signPhotos(people: { photo: Photo | null }[]) {
     // Unreachable: no pictures this time.
   }
 }
-type EntryRow = { team_id: string; shirt_number: number | null; player: { id: string; name: string; date_of_birth: string | null; version: number
+type EntryRow = { team_id: string; shirt_number: number | null; positions?: Position[] | null; player: { id: string; name: string; date_of_birth: string | null; version: number
   photo_path: string | null; is_cutout: boolean | null; same_as?: string | null
   photo_consent: { consent_given: boolean; given_by: string | null; name_public?: boolean; name_given_by?: string | null }[] } | null }
 const playerFrom = (e: EntryRow): SquadPlayer[] => e.player ? [{
   id: e.player.id, name: e.player.name, shirtNumber: e.shirt_number, dateOfBirth: e.player.date_of_birth ?? '', version: e.player.version,
   consent: e.player.photo_consent[0]?.consent_given ?? false, givenBy: e.player.photo_consent[0]?.given_by ?? null,
   namePublic: !!e.player.photo_consent[0]?.name_public && !!e.player.photo_consent[0]?.name_given_by, eligibility: null,
-  photo: photoFrom(e.player.photo_path, e.player.is_cutout), sameAs: e.player.same_as ?? null,
+  photo: photoFrom(e.player.photo_path, e.player.is_cutout), sameAs: e.player.same_as ?? null, positions: e.positions ?? [],
 }] : []
 type EligibilityRow = { id: string; player_id: string; document_type: DocumentType | null; document_number: string | null
   scan_name: string | null; verified: boolean; version: number; scan_path?: string | null; scan_uploaded_at?: string | null }
@@ -319,7 +325,10 @@ export function overlaySquad(form: RegistrationForm, queued: OutboxEntry[]): Reg
     if (a.team_id !== team.id) continue
     if (name === 'add_player' && !players.some((p) => p.id === a.player_id)) {
       players.push({ id: String(a.player_id), name: String(a.name), shirtNumber: Number(a.shirt_number), dateOfBirth: String(a.date_of_birth),
-        consent: a.consent === true, givenBy: a.consent === true ? String(a.given_by ?? '') : null, namePublic: false, version: 1, eligibility: null, photo: null })
+        consent: a.consent === true, givenBy: a.consent === true ? String(a.given_by ?? '') : null, namePublic: false, version: 1, eligibility: null, photo: null, positions: [] })
+    } else if (name === 'set_positions') {
+      const p = players.find((x) => x.id === a.player_id)
+      if (p && Array.isArray(a.positions)) p.positions = POSITIONS.map(([k]) => k).filter((k) => (a.positions as string[]).includes(k))
     } else if (name === 'suggest_same_person') {
       const p = players.find((x) => x.id === a.player_id)
       if (p) p.sameAs = typeof a.candidate_id === 'string' ? a.candidate_id : null

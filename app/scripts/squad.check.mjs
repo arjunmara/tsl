@@ -82,7 +82,7 @@ async function fresh({ deadline = OPEN_DAY, players = [], staff = [], roles = ['
     if (path === '/rest/v1/rpc/registration_rules') return json(route, [mock.rules])
     if (path === '/rest/v1/rpc/registration_terms') return json(route, mock.terms ? [{ rules: mock.terms }] : [])
     if (path === '/rest/v1/squad_entry') {
-      return json(route, mock.players.map((p) => ({ team_id: TEAM, shirt_number: p.shirt, player: { id: p.id, name: p.name, date_of_birth: p.dob, version: p.version,
+      return json(route, mock.players.map((p) => ({ team_id: TEAM, shirt_number: p.shirt, positions: p.positions ?? [], player: { id: p.id, name: p.name, date_of_birth: p.dob, version: p.version,
         photo_consent: [{ consent_given: p.consent, given_by: p.givenBy, name_public: !!p.namePublic, name_given_by: p.nameGivenBy ?? null }] } })))
     }
     if (path === '/rest/v1/staff') return json(route, mock.staff.map((x) => ({ ...x, team_id: TEAM })))
@@ -106,6 +106,11 @@ async function fresh({ deadline = OPEN_DAY, players = [], staff = [], roles = ['
         return json(route, no('lineup_violation', `Squad can have at most ${max} Players. You have ${mock.players.length + 1}.`))
       }
       mock.players.push(player(a.player_id, a.name, a.shirt_number, a.date_of_birth, a.consent, a.consent ? a.given_by : null))
+      return json(route, ok())
+    }
+    if (cmd === 'set_positions') {
+      if (!p) return json(route, no('player_missing'))
+      p.positions = a.positions
       return json(route, ok())
     }
     if (cmd === 'edit_player') {
@@ -163,7 +168,31 @@ const calls = (mock, name) => mock.calls.filter((c) => c.cmd === name)
 const until = async (page, fn, what, ms = 8000) => {
   for (const t = Date.now(); !(await fn()); await page.waitForTimeout(50)) if (Date.now() - t > ms) assert.fail(`timed out: ${what}`)
 }
-const addForm = (page) => page.locator('form.squad-add', { hasText: 'Add player' })
+// FT-11: the add form lives in the "Add a player" sheet, which stays open between Players; the page behind it is inert.
+const addForm = (page) => page.locator('form.squad-add').filter({ has: page.locator('input[name="player-name"]') })
+const openAdd = async (page) => {
+  if (!(await page.locator('dialog[open] input[name="player-name"]').count())) await page.getByRole('button', { name: 'Add a player', exact: true }).click()
+  await addForm(page).getByLabel("Player's name", { exact: true }).waitFor()
+}
+const closeAdd = async (page) => {
+  if (await page.locator('dialog[open] input[name="player-name"]').count()) await page.getByRole('button', { name: 'Finish adding players', exact: true }).click()
+}
+const scanImage = async (page) => Buffer.from(await page.evaluate(() => {
+  const c = document.createElement('canvas')
+  c.width = 400
+  c.height = 300
+  c.getContext('2d').fillRect(0, 0, 400, 300)
+  return c.toDataURL('image/png').split(',')[1]
+}), 'base64')
+/** The required document: type, number and (unless told not to) a scan, then waits for the scan to be read. */
+const addDoc = async (page, f, { scan = true } = {}) => {
+  await f.getByLabel('Document type').selectOption('emis')
+  await fill(f, 'Document number', '430010249')
+  if (scan) {
+    await f.locator('input[type=file]').setInputFiles({ name: 'emis.png', mimeType: 'image/png', buffer: await scanImage(page) })
+    await f.getByText('emis.png', { exact: true }).waitFor()
+  }
+}
 const staffForm = (page) => page.locator('form.squad-add', { hasText: 'Add staff' })
 const card = (page, name) => page.locator('details.squad-card', { hasText: name })
 const fill = async (scope, label, value) => {
@@ -185,6 +214,7 @@ try {
     const { context, mock, page } = await fresh()
     await text(page, 'Players · 0').waitFor()
     await text(page, 'From 2 to 3 Players: 2 starters and up to 1 on the bench.').waitFor()
+    await openAdd(page)
     const f = addForm(page)
     await button(f, 'Add this Player').click()
     await text(f, "Add the Player's name.").waitFor()
@@ -202,6 +232,15 @@ try {
     await text(f, 'Add the name of the person giving consent.').waitFor()
     assert.equal(calls(mock, 'add_player').length, 0)
     await fill(f, 'Name of the person giving consent', 'Sita KC')
+    // FT-11: no document, no add; the type, the scan, then it goes.
+    await button(f, 'Add this Player').click()
+    await text(f, 'Choose the document type.').waitFor()
+    await f.getByLabel('Document type').selectOption('emis')
+    await fill(f, 'Document number', '430010249')
+    await button(f, 'Add this Player').click()
+    await text(f, 'Add a photo of the document. Only the organiser sees it.').waitFor()
+    assert.equal(calls(mock, 'add_player').length, 0)
+    await addDoc(page, f)
     await button(f, 'Add this Player').click()
     await until(page, async () => calls(mock, 'add_player').length === 1, 'add_player not sent')
     const [a] = calls(mock, 'add_player')
@@ -225,8 +264,10 @@ try {
     await text(f, "Add the parent or guardian's name.").waitFor()
     assert.equal(calls(mock, 'add_player').length, 1)
     await fill(f, "Parent or guardian's name", 'Mina Basnet')
+    await addDoc(page, f)
     await button(f, 'Add this Player').click()
     await card(page, 'Bisho Basnet').getByText('photo consent: Mina Basnet').waitFor()
+    await closeAdd(page)
     assert.equal(calls(mock, 'add_player')[1].given_by, 'Mina Basnet')
 
     // Edit: each field saves on leaving it, versioned by the Player.
@@ -269,18 +310,22 @@ try {
     await sita.locator('summary').click()
 
     // Squad full: the server's reasons in words; nothing waits.
+    await openAdd(page)
     await fill(f, "Player's name", 'Yugal KC')
     await fill(f, 'Shirt number', '11')
     await fill(f, 'Date of birth', KID)
+    await addDoc(page, f)
     await button(f, 'Add this Player').click()
-    await card(page, 'Yugal KC').waitFor()
+    await text(f, 'Yugal KC added.').waitFor()
     await fill(f, "Player's name", 'Extra')
     await fill(f, 'Shirt number', '12')
     await fill(f, 'Date of birth', KID)
+    await addDoc(page, f)
     await button(f, 'Add this Player').click()
     await text(f, 'Squad can have at most 3 Players. You have 4.').waitFor()
     await until(page, async () => (await outbox(page)).length === 0, 'refused add kept')
     assert.equal(await card(page, 'Extra').count(), 0)
+    await closeAdd(page)
 
     // Remove through a Confirm sheet naming the Player.
     await card(page, 'Yugal KC').locator('summary').click()
@@ -296,6 +341,7 @@ try {
   // --- Name on the public page (FT-6): asked for a minor only; one set_name_public after add_player with the guardian's name; the card changes it later.
   {
     const { context, mock, page } = await fresh()
+    await openAdd(page)
     const f = addForm(page)
     const consentBox = (scope) => scope.getByLabel(/name on the public tournament page/)
     await fill(f, 'Date of birth', ADULT)
@@ -309,12 +355,14 @@ try {
     await text(f, "Add the parent or guardian's name.").waitFor()
     assert.equal(calls(mock, 'add_player').length, 0)
     await fill(f, 'Parent or guardian who agrees to the name', 'Mina Basnet')
+    await addDoc(page, f)
     await button(f, 'Add this Player').click()
     await until(page, async () => calls(mock, 'set_name_public').length === 1, 'set_name_public not sent')
     const [add] = calls(mock, 'add_player')
     const [pub] = calls(mock, 'set_name_public')
     assert.deepEqual([add.consent, pub.player_id, pub.name_public, pub.given_by, pub.team_id], [false, add.player_id, true, 'Mina Basnet', TEAM])
     assert.deepEqual(mock.calls.map((c) => c.cmd).filter((c) => c === 'add_player' || c === 'set_name_public'), ['add_player', 'set_name_public'])
+    await closeAdd(page)
     const c = card(page, 'Bisho Basnet')
     await c.locator('summary').click()
     const own = c.getByLabel("Show Bisho Basnet's name on the public tournament page")
@@ -417,24 +465,29 @@ try {
   {
     const { context, mock, page } = await fresh({ players: [player('91111111-0000-4000-8000-000000000001', 'Sita KC', 7, ADULT)] })
     mock.down = true
+    await openAdd(page)
     const f = addForm(page)
     await fill(f, "Player's name", 'Offline Player')
     await fill(f, 'Shirt number', '5')
     await fill(f, 'Date of birth', KID)
+    await addDoc(page, f)
     await button(f, 'Add this Player').click()
     await card(page, 'Offline Player').waitFor()
-    await page.getByText(/1 change waiting to send/).first().waitFor()
+    await page.getByText(/2 changes waiting to send/).first().waitFor() // the Player and their document
     await page.reload()
     await card(page, 'Offline Player').waitFor()
     mock.down = false
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
     await until(page, async () => mock.players.some((p) => p.name === 'Offline Player'), 'queued add not sent')
     mock.down = true
+    await openAdd(page)
     await fill(f, "Player's name", 'Too Many')
     await fill(f, 'Shirt number', '6')
     await fill(f, 'Date of birth', KID)
+    await addDoc(page, f)
     await button(f, 'Add this Player').click()
     await card(page, 'Too Many').waitFor()
+    await closeAdd(page)
     mock.rules.max_bench = 0
     mock.down = false
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
@@ -479,6 +532,7 @@ try {
   for (const answer of ['Yes, same person', 'No, a different person', null]) {
     const { context, mock, page } = await fresh()
     mock.candidates = [{ player_id: '61111111-0000-4000-8000-000000000002', name: 'Ramesh Chudara', team_code: 'FSW', season_number: 7 }]
+    await openAdd(page)
     const f = addForm(page)
     await fill(f, "Player's name", ' ramesh chudara ')
     await text(f, 'Same person as Ramesh Chudara (FSW, Season 7)?').waitFor()
@@ -487,6 +541,7 @@ try {
     if (answer) await button(f, answer).click()
     await fill(f, 'Shirt number', '4')
     await fill(f, 'Date of birth', ADULT)
+    await addDoc(page, f)
     await button(f, 'Add this Player').click()
     await until(page, async () => calls(mock, 'add_player').length === 1, 'add_player not sent')
     if (answer === 'Yes, same person') {
@@ -503,6 +558,7 @@ try {
   }
   {
     const { context, mock, page } = await fresh()
+    await openAdd(page)
     await fill(addForm(page), "Player's name", 'Nobody Known')
     await until(page, async () => calls(mock, 'same_person_candidates').length === 1, 'lookup not called')
     assert.equal(await page.getByText(/^Same person as/).count(), 0)
@@ -569,12 +625,43 @@ try {
     await context.close()
   }
 
+  // --- FT-11: positions (several per Player) go after add_player, in a fixed order, and change from the card; the row lists them.
+  {
+    const { context, mock, page } = await fresh()
+    await openAdd(page)
+    const f = addForm(page)
+    await fill(f, "Player's name", 'Ram Thapa')
+    await fill(f, 'Shirt number', '1')
+    await fill(f, 'Date of birth', ADULT)
+    await f.getByLabel('Forward', { exact: true }).check()
+    await f.getByLabel('Goalkeeper', { exact: true }).check()
+    await addDoc(page, f)
+    await button(f, 'Add this Player').click()
+    await until(page, async () => calls(mock, 'add_eligibility').length === 1, 'document not sent')
+    const [add] = calls(mock, 'add_player')
+    const [pos] = calls(mock, 'set_positions')
+    const [doc] = calls(mock, 'add_eligibility')
+    assert.deepEqual([pos.player_id, pos.positions], [add.player_id, ['GK', 'FW']])
+    assert.deepEqual([doc.player_id, doc.document_type, doc.document_number, doc.scan_name], [add.player_id, 'emis', '430010249', 'emis.png'])
+    assert.deepEqual(mock.calls.map((c) => c.cmd).filter((c) => ['add_player', 'set_positions', 'add_eligibility'].includes(c)), ['add_player', 'set_positions', 'add_eligibility'])
+    await text(f, 'Ram Thapa added.').waitFor()
+    assert.equal(await f.getByLabel('Goalkeeper', { exact: true }).isChecked(), false, 'sheet not emptied for the next Player')
+    await closeAdd(page)
+    await card(page, 'Ram Thapa').getByText('· Goalkeeper, Forward').waitFor()
+    const c = card(page, 'Ram Thapa')
+    await c.locator('summary').click()
+    await c.getByLabel('Defender', { exact: true }).check()
+    await until(page, async () => calls(mock, 'set_positions').length === 2, 'card change not sent')
+    assert.deepEqual(calls(mock, 'set_positions')[1].positions, ['GK', 'DF', 'FW'])
+    await context.close()
+  }
+
   // --- Story 6.5: a copied Player has no shirt number; the Squad shows the name alone (no "#", no "null") and the number field is empty.
   {
     const { context, mock, page } = await fresh({ players: [player('p-copy', 'Dilson Sunar', null, ADULT), player('p-num', 'Sita KC', 7, ADULT)] })
     await text(page, 'Players · 2').waitFor()
     const body = await page.locator('main').innerText()
-    assert.ok(body.includes('Dilson Sunar') && body.includes('Sita KC · #7'), 'both Players are listed')
+    assert.ok(body.includes('Dilson Sunar') && body.includes('#7 Sita KC'), 'both Players are listed')
     assert.ok(!/Dilson Sunar\s*·\s*#/.test(body) && !body.includes('null') && !body.includes('NaN'), `a null shirt number is shown: ${body}`)
     await card(page, 'Dilson Sunar').locator('summary').click()
     assert.equal(await card(page, 'Dilson Sunar').getByLabel('Shirt number', { exact: true }).inputValue(), '')

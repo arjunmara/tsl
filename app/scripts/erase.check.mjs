@@ -136,7 +136,7 @@ try {
   assert.equal(await c.getByLabel('Date of birth').inputValue(), '', 'date of birth still shown')
   assert.equal(await c.getByText('Mina Basnet').count() + Number(await has('Mina Basnet')), 0, 'guardian still shown')
   assert.equal(await hasNumber(), false, 'document number still shown')
-  await c.getByText('Bisho Basnet · #4').waitFor()
+  await c.getByText('#4 Bisho Basnet').waitFor()
 
   // Nothing personal: no button.
   const g = page.locator('details.squad-card', { hasText: 'Gita Rana' })

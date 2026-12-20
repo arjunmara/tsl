@@ -974,7 +974,7 @@ others=$(q "select string_agg(format('%s(%s)', p.proname, (select string_agg(for
     when a.t in ('text[]'::regtype, 'uuid[]'::regtype, 'int[]'::regtype, 'jsonb'::regtype) then '''{}''' else '''x''' end), ', ' order by a.o)
     from unnest(p.proargnames, p.proargtypes::oid[]::regtype[]) with ordinality a(n, t, o))), E'\n' order by p.proname)
   from pg_proc p where p.pronamespace = 'app'::regnamespace and p.prorettype = 'jsonb'::regtype
-    and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,accept_terms,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person,set_name_public}'::name[])")
+    and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,accept_terms,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person,set_name_public,set_positions}'::name[])")
 [ "$(wc -l <<<"$others")" -ge 20 ] || fail "grant: too few commands listed: $others"
 refused_all() {
   while IFS= read -r f; do
@@ -1221,6 +1221,17 @@ q "update app.season set staff_roles = '{manager,coach}' where id = '$S5'" >/dev
 [ "$(tc $G1 "remove_player('$(cmd 689)', '$X', '$P3', $(pv $P3))")" = ok ] || fail "remove P3"
 [ "$(msg $G1 "submit_team('$(cmd 684)', '$X')")" = "Squad needs at least 2 Players. You have 1." ] || fail "submit_team: too few"
 [ "$(ap $G1 685 $X $P5 "name => 'Yugal', shirt_number => 11, date_of_birth => '$grown', consent => false")" = ok ] || fail "squad: 2nd player"
+# Documents (FT-11): a manager can't send until every Player has a type, a number and a scan; set_positions keeps GK, DF, MF, FW
+# order and drops duplicates, refuses anything else and a Player not in the Team.
+[ "$(tc $G1 "submit_team('$(cmd 8201)', '$X')")|$(q "select status from app.team where id='$X'")" = 'documents_missing|invited' ] || fail "documents: sent with none"
+q "insert into app.eligibility_record (id, tournament_id, player_id, season_id, document_type, document_number)
+   select gen_random_uuid(), '$T5', e.player_id, '$S5', 'emis', '12345' from app.squad_entry e where e.team_id = '$X'" >/dev/null
+[ "$(tc $G1 "submit_team('$(cmd 8202)', '$X')")" = documents_missing ] || fail "documents: a manager sent without scans"
+q "update app.eligibility_record d set scan_path = 'x/'||d.id||'.webp', scan_name = 'doc.webp' from app.squad_entry e where e.team_id = '$X' and d.player_id = e.player_id" >/dev/null
+sp() { tc "$1" "set_positions('$(cmd "$2")', '$3', '$4', $5)"; }
+[ "$(sp $G1 8203 $X $P5 "'{FW,GK,FW}'")|$(q "select array_to_string(positions, ',') from app.squad_entry where player_id='$P5'")|$(sp $G1 8204 $X $P5 "'{ST}'")|$(sp $G1 8205 $X $P3 "'{GK}'")|$(sp $B 8206 $X $P5 "'{GK}'")" \
+  = 'ok|GK,FW|positions_invalid|player_missing|not_authorized' ] || fail "set_positions"
+[ "$(q "select string_agg(table_name||':'||op, ',') from app.activity_log where command_id='$(cmd 8203)'")" = squad_entry:update ] || fail "set_positions: not logged"
 tv=$(ver $X)
 [ "$(tc $G1 "submit_team('$(cmd 686)', '$X')")|$(q "select status from app.team where id='$X'")|$(ver $X)|$(tc $G1 "submit_team('$(cmd 687)', '$X')")" = "ok|submitted|$tv|ok" ] \
   || fail "submit_team"
@@ -1291,6 +1302,9 @@ for f in "conflict('$T5', 'player', '$P1', 1, '{}')"; do
   out=$(as $A "select app.$f" 2>&1 || true)
   [[ $out == *"permission denied for function"* ]] || fail "client can execute $f: $out"
 done
+
+# The documents added for the FT-11 submit check go, so this section starts with none.
+q "delete from app.eligibility_record d using app.squad_entry e where e.team_id = '$X' and d.player_id = e.player_id" >/dev/null
 
 # --- Eligibility proof (Story 2.4). A organises T5 (S5 in registration, S6 started); B organises T2. X's link was revoked
 # above: A reissues it (LX4) and G1 redeems it again. X's Squad: P1 (minor) and P5; G5 holds Y's grant (Y has no Players),
@@ -1537,7 +1551,11 @@ q "insert into auth.users (id, is_anonymous) values ('$G6', true)" >/dev/null
 obj $A player-photos "$T5/$Q/$Q1/$QV.webp" >/dev/null || fail "paper: Organiser cannot upload a photo"
 [ "$(ae $A 1412 $Q $Q1 $QR "'birth_certificate', '12-34'")|$(sp_ $A 1413 $Q $Q1 "$(pv $Q1), '$T5/$Q/$Q1/$QV.webp', true")" = 'ok|ok' ] \
   || fail "paper: Organiser adds Eligibility and a photo"
+# FT-11: Rita has no document yet, so sending is refused; an Organiser's paper record needs no scan.
+[ "$(tc $A "submit_team('$(cmd 8210)', '$Q')")|$(ae $A 8211 $Q $Q2 b1111111-0000-4000-8000-000000000012 "'emis', '55'")" = 'documents_missing|ok' ] \
+  || fail "paper: sent with a Player missing a document"
 [ "$(tc $A "submit_team('$(cmd 1414)', '$Q')")|$(q "select status from app.team where id='$Q'")" = 'ok|submitted' ] || fail "paper: Organiser sends the Team"
+q "delete from app.eligibility_record where id = 'b1111111-0000-4000-8000-000000000012'" >/dev/null # the verify section adds Rita's own
 [ "$(q "select count(*) filter (where actor is distinct from '$A')||'/'||(count(*) > 0) from app.activity_log where command_id between '$(cmd 1400)' and '$(cmd 1414)'")" = 0/true ] \
   || fail "paper: log rows not the Organiser's"
 [ "$(q "select count(*) from app.activity_log where strpos(coalesce(before::text, '') || coalesce(after::text, ''), 'Gita Rana') + strpos(coalesce(before::text, '') || coalesce(after::text, ''), '"12-34"') > 0")" = 0 ] \
@@ -1708,6 +1726,13 @@ qv=$(ver $Q)
 [ "$(ret $A 1620 $Q "'  Add the coach''s name.  '")|$(qst)" = "ok|returned/Add the coach's name./$qv" ] || fail "return: $(qst)"
 [ "$(as $G6 "select status||'/'||return_note from app.team")|$(as $B "select count(*) from app.team where id='$Q'")|$(draw $A)" \
   = "returned/Add the coach's name.|0|none" ] || fail "return: reads"
+# FT-11: a manager sending needs a scan (or a verified record) for every Player.
+q "insert into app.eligibility_record (id, tournament_id, player_id, season_id, document_type, document_number, scan_path, scan_name)
+   select gen_random_uuid(), '$T5', e.player_id, '$S5', 'emis', '1', 'x/'||e.player_id||'.webp', 'doc.webp' from app.squad_entry e where e.team_id = '$Q'
+   on conflict (player_id, season_id) do update set document_type = coalesce(app.eligibility_record.document_type, 'emis'),
+     document_number = coalesce(app.eligibility_record.document_number, '1'),
+     scan_path = coalesce(app.eligibility_record.scan_path, excluded.scan_path), scan_name = coalesce(app.eligibility_record.scan_name, excluded.scan_name)
+   where app.eligibility_record.verified_at is null" >/dev/null
 [ "$(apt $A 1621 $Q)|$(ep $G6 1622 $Q $Q1 "$(pv $Q1), name => 'Sita K. Rana'")|$(tc $G6 "submit_team('$(cmd 1623)', '$Q')")|$(q "select status from app.team where id='$Q'")" \
   = 'team_not_submitted|ok|ok|submitted' ] || fail "return: manager edits and sends again"
 

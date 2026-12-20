@@ -116,7 +116,12 @@ const calls = (mock, name) => mock.calls.filter((c) => c.cmd === name)
 const until = async (page, fn, what, ms = 8000) => {
   for (const t = Date.now(); !(await fn()); await page.waitForTimeout(50)) if (Date.now() - t > ms) assert.fail(`timed out: ${what}`)
 }
-const addForm = (page) => page.locator('form.squad-add', { hasText: 'Add player' })
+// FT-11: the add form is in the "Add a player" sheet; an Organiser entering a paper sheet gives the document's type and number, no scan.
+const addForm = (page) => page.locator('form.squad-add').filter({ has: page.locator('input[name="player-name"]') })
+const addDoc = async (f) => {
+  await f.getByLabel('Document type', { exact: true }).selectOption('emis')
+  await f.getByLabel('Document number', { exact: true }).fill('430010249')
+}
 const staffForm = (page) => page.locator('form.squad-add', { hasText: 'Add staff' })
 const card = (page, name) => page.locator('details.squad-card', { hasText: name })
 const fill = async (scope, label, value) => {
@@ -148,6 +153,7 @@ try {
     await until(page, async () => calls(mock, 'edit_team').length === 1, 'edit_team not sent')
     assert.deepEqual([calls(mock, 'edit_team')[0].team_id, calls(mock, 'edit_team')[0].name, calls(mock, 'edit_team')[0].expected_version], [TEAM, 'Paper Sheet United', 1])
     // A minor's consent needs a guardian's name: nothing sent without it.
+    await button(page, 'Add a player').click()
     const f = addForm(page)
     await fill(f, "Player's name", 'Sita Rana')
     await fill(f, 'Shirt number', '4')
@@ -157,19 +163,24 @@ try {
     await text(f, "Add the parent or guardian's name.").waitFor()
     assert.equal(calls(mock, 'add_player').length, 0)
     await fill(f, "Parent or guardian's name", 'Gita Rana')
+    await addDoc(f)
     await button(f, 'Add this Player').click()
     await card(page, 'Sita Rana').getByText('photo consent: Gita Rana').waitFor()
+    await button(page, 'Finish adding players').click()
     // Send for review with too few Players: the Line-up rules in words.
     await button(page, 'Send this Team for review').click()
     await page.getByRole('alert').filter({ hasText: 'Squad needs at least 2 Players. You have 1.' }).waitFor()
+    await button(page, 'Add a player').click()
     for (const [name, shirt] of [['Rita Rana', '5'], ['Mina Rana', '6'], ['Too Many', '7']]) {
       await fill(f, "Player's name", name)
       await fill(f, 'Shirt number', shirt)
       await fill(f, 'Date of birth', '1990-01-01')
+      await addDoc(f)
       await button(f, 'Add this Player').click()
-      if (name !== 'Too Many') await card(page, name).waitFor()
+      if (name !== 'Too Many') await text(f, `${name} added.`).waitFor() // the sheet empties itself for the next Player
     }
     await page.getByRole('alert').filter({ hasText: 'Squad can have at most 3 Players. You have 4.' }).waitFor()
+    await button(page, 'Finish adding players').click()
     // Staff, then Submitted.
     const sf = staffForm(page)
     await fill(sf, "Staff member's name", 'Hari Rana')

@@ -48,6 +48,7 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   remove_staff: () => t('Remove a Staff member'),
   submit_team: () => t('Send the Team for review'),
   add_eligibility: () => t("Add a Player's document"),
+  set_positions: () => t("Change a Player's positions"),
   edit_eligibility: (a) => (a.scan_path != null ? t("Upload a Player's document scan")
     : a.document_type != null ? t("Change a Player's document type") : t("Change a Player's document number")),
   verify_eligibility: () => "Mark a Player's document verified",
