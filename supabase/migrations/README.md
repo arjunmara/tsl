@@ -58,10 +58,15 @@ and **live** (the existing TSL project).
    that deletes objects after 30 days, and create an API token with Object Read & Write on that
    bucket only.
 6. GitHub → repo Settings → Secrets and variables → Actions, add:
-   - `LIVE_DB_URL`: live project → Connect → **Session pooler** connection string, with the
-     database password filled in (GitHub runners have no IPv6, so not the direct one).
+   - `APP_DB_URL`: the project the app runs on (tsl-test during the 7th 14 Star Cup) → Connect →
+     **Session pooler** connection string, with the database password filled in (GitHub runners
+     have no IPv6, so not the direct one).
    - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.
-7. Actions → **App backup** → Run workflow. Check that `app-<date>.sql.gz` appears in the bucket.
+   - Same project → Project Settings → Storage → **S3 Connection**: `SB_S3_ENDPOINT` (the
+     endpoint URL), `SB_S3_REGION`; then New access key → `SB_S3_ACCESS_KEY_ID`,
+     `SB_S3_SECRET_ACCESS_KEY`.
+7. Actions → **App backup** → Run workflow. Check that `app-<stamp>.sql.gz` and
+   `storage-<stamp>.tar.gz` appear in the bucket.
 
 ## Apply 0002_command_skeleton.sql (Story 1.6)
 
@@ -200,11 +205,11 @@ private window ("This link no longer works").
 
 ## Nightly backup
 
-**Paused (2026-11-08):** the schedule is commented out in `app-backup.yml` until the R2 bucket and secrets exist. Turn it on before the first real Organiser data lands (Story 2.x at the latest); steps 5–7 above are deferred until then.
-
 `.github/workflows/app-backup.yml` runs at 19:00 UTC (00:45 in Nepal). It dumps schema `app`
-from live with `pg_dump --schema=app --strict-names --no-owner`, checks the dump contains the schema, uploads it and confirms the object is in the bucket, gzips it and uploads
-`app-YYYY-MM-DDTHHMMZ.sql.gz` to R2 (reruns never overwrite). A failed run fails the workflow, and GitHub emails the owner.
+from `APP_DB_URL` with `pg_dump --schema=app --strict-names --no-owner`, checks the dump contains the schema, uploads it and confirms the object is in the bucket, gzips it and uploads
+`app-YYYY-MM-DDTHHMMZ.sql.gz` to R2 (reruns never overwrite), with `storage-<same stamp>.tar.gz`:
+every file in the four Storage buckets (logos, player photos, eligibility scans, signatures). Sign-in
+accounts (`auth.users`) are not in the dump: restore onto the same project, where they still exist. A failed run fails the workflow, and GitHub emails the owner.
 Dumps never go to git or to Actions artifacts, because the repo is public and the app holds
 minors' details.
 
