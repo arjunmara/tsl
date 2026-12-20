@@ -73,6 +73,9 @@ async function fresh({ season = {}, teams = [], share = 'none', prev = null } = 
   await context.route(`${SUPA}/functions/v1/**`, (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    // The real function allows only these request headers (its CORS): anything more is blocked in a browser.
+    const extra = Object.keys(req.headers()).filter((h) => /^x-/.test(h))
+    assert.deepEqual(extra, [], `invite-team call sends headers its CORS refuses: ${extra}`)
     mock.invites.push({ path: new URL(req.url()).pathname, auth: req.headers().authorization, ...JSON.parse(req.postData()) })
     return mock.inviteOk ? json(route, { ok: true }) : route.fulfill({ status: 502, headers: cors, contentType: 'application/json', body: '{"ok":false,"code":"provider_refused"}' })
   })

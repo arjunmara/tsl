@@ -1,6 +1,7 @@
 import { appUrl } from './appUrl'
 import { forgetRefused, send, type OutboxEntry } from './commands'
 import { newLink } from './teamCode'
+import { supabasePublishableKey, supabaseUrl } from './env'
 import { supabase } from './supabase'
 
 export type TeamStatus = 'invited' | 'submitted' | 'approved' | 'returned' | 'withdrawn'
@@ -116,11 +117,20 @@ export async function addReturning(tournamentId: string, seasonId: string, fromT
   return r
 }
 
-/** Asks the invite-team function to email a Team's Registration link (FT-11); false when it can't (not set up, offline, refused). */
+/**
+ * Asks the invite-team function to email a Team's Registration link (FT-11); false when it can't (not set up, offline, refused).
+ * A plain fetch, as for the payment functions: functions.invoke adds an x-client-info header the function's CORS doesn't allow.
+ */
 export async function emailInvite(token: string, email: string): Promise<boolean> {
   try {
-    const { data, error } = await supabase.functions.invoke('invite-team/send', { body: { token, email }, timeout: 15000 })
-    return !error && (data as { ok?: boolean } | null)?.ok === true
+    const { data: { session } } = await supabase.auth.getSession()
+    const res = await fetch(`${supabaseUrl}/functions/v1/invite-team/send`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${session?.access_token ?? ''}`, apikey: supabasePublishableKey },
+      body: JSON.stringify({ token, email }),
+      signal: AbortSignal.timeout(15000),
+    })
+    return res.ok && ((await res.json().catch(() => null)) as { ok?: boolean } | null)?.ok === true
   } catch {
     return false
   }
