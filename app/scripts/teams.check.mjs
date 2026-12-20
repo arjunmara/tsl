@@ -330,7 +330,7 @@ try {
     await button(page, 'Add this Team').click()
     await page.getByRole('alert').getByText('That Team code is already used in this Season. Choose another code.', { exact: true }).waitFor()
     await until(page, async () => (await outbox(page)).length === 0, 'refused add left in the outbox')
-    assert.equal(await page.locator('.team-row').count(), 1)
+    await until(page, async () => (await page.locator('.team-row').count()) === 1, 'refused Team still listed')
     await button(page, 'Share link for Friends Sporting Wing').click()
     await page.getByText(/^Link and message copied\./).waitFor()
     const clip = await page.evaluate(() => navigator.clipboard.readText())
