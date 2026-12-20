@@ -54,14 +54,15 @@ and **live** (the existing TSL project).
 3. In both projects: Project Settings → Data API → Exposed schemas, add `app`.
 4. On live, check the legacy TSL pages still load, and that the maker and match console still
    save a goal on test season 99.
-5. Cloudflare R2: create a private bucket (for example `tsl-app-backups`), add a lifecycle rule
-   that deletes objects after 30 days, and create an API token with Object Read & Write on that
-   bucket only.
+5. Backblaze B2: create a **private** bucket (for example `tsl-app-backups`). Lifecycle Settings →
+   custom rule, empty prefix: hide files 30 days after upload, delete them 1 day after hiding.
+   Application Keys → Add a New Application Key: access to that bucket only, Read and Write.
 6. GitHub → repo Settings → Secrets and variables → Actions, add:
    - `APP_DB_URL`: the project the app runs on (tsl-test during the 7th 14 Star Cup) → Connect →
      **Session pooler** connection string, with the database password filled in (GitHub runners
      have no IPv6, so not the direct one).
-   - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.
+   - `B2_ENDPOINT` (the bucket's S3 endpoint, like `s3.us-west-004.backblazeb2.com`), `B2_KEY_ID`
+     (keyID), `B2_APP_KEY` (applicationKey, shown once), `B2_BUCKET`.
    - Same project → Project Settings → Storage → **S3 Connection**: `SB_S3_ENDPOINT` (the
      endpoint URL), `SB_S3_REGION`; then New access key → `SB_S3_ACCESS_KEY_ID`,
      `SB_S3_SECRET_ACCESS_KEY`.
@@ -207,7 +208,7 @@ private window ("This link no longer works").
 
 `.github/workflows/app-backup.yml` runs at 19:00 UTC (00:45 in Nepal). It dumps schema `app`
 from `APP_DB_URL` with `pg_dump --schema=app --strict-names --no-owner`, checks the dump contains the schema, uploads it and confirms the object is in the bucket, gzips it and uploads
-`app-YYYY-MM-DDTHHMMZ.sql.gz` to R2 (reruns never overwrite), with `storage-<same stamp>.tar.gz`:
+`app-YYYY-MM-DDTHHMMZ.sql.gz` to B2 (reruns never overwrite), with `storage-<same stamp>.tar.gz`:
 every file in the four Storage buckets (logos, player photos, eligibility scans, signatures). Sign-in
 accounts (`auth.users`) are not in the dump: restore onto the same project, where they still exist. A failed run fails the workflow, and GitHub emails the owner.
 Dumps never go to git or to Actions artifacts, because the repo is public and the app holds
@@ -223,7 +224,7 @@ Try it on test first.
 
 1. Before restoring onto live, run Actions → App backup once so a fresh copy of the current
    state exists.
-2. Download the file from the R2 bucket and unzip it: `gunzip app-<stamp>.sql.gz`.
+2. Download the file from the B2 bucket and unzip it: `gunzip app-<stamp>.sql.gz`.
 3. Empty the target with `drop schema app restrict;` in the SQL Editor. If it refuses because
    objects exist, drop them inside `app` first. Use `drop schema app cascade;` only after checking
    what it lists: cascade also drops objects in `public` that depend on `app`.
