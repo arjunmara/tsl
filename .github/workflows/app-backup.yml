@@ -42,7 +42,7 @@ jobs:
             sh -c 'pg_dump "$APP_DB_URL" --schema=app --strict-names --no-owner' \
             | gzip > "$RUNNER_TEMP/app-$stamp.sql.gz"
           gunzip -t "$RUNNER_TEMP/app-$stamp.sql.gz"
-          gunzip -c "$RUNNER_TEMP/app-$stamp.sql.gz" | grep -q '^CREATE SCHEMA app;' \
+          gunzip -c "$RUNNER_TEMP/app-$stamp.sql.gz" | grep '^CREATE SCHEMA app;' >/dev/null \
             || { echo "::error::Dump has no CREATE SCHEMA app"; exit 1; }
           # Photos, eligibility scans, signatures and logos, from Supabase's S3 endpoint.
           mkdir -p "$RUNNER_TEMP/storage"
