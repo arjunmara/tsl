@@ -121,7 +121,7 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
               {!canReissue && <p className="meta">New links can't be made once the Season has started.</p>}
             </section>
             {(canReissue || h.season.status === 'started') && <Review team={team} tournamentId={tournamentId} seasonId={h.season.id} started={h.season.status === 'started'} done={reload}
-              rearrange={() => navigate(`/t/${tournamentId}${seasonQs(h)}`, { state: { tab: 'matches' } })} />}
+              rearrange={() => navigate(`/t/${tournamentId}${seasonQs(h)}`, { state: { tab: 'matches' } })} deleted={back} />}
             <TeamSheet key={team.status} tournamentId={tournamentId} seasonId={h.season.id} teamId={team.id} />
           </>
         )}
@@ -274,7 +274,7 @@ function Editor({ initial, load }: { initial: RegistrationForm; load: () => Prom
  * Approve, return with a note, or withdraw the Team (Story 2.8). Status is the server's (approve_team, return_team,
  * withdraw_team); the Team list lays pending reviews over it. A refusal is said here in words and dropped.
  */
-function Review({ team, tournamentId, seasonId, started, done, rearrange }: { team: Team; tournamentId: string; seasonId: string; started: boolean; done: () => void; rearrange: () => void }) {
+function Review({ team, tournamentId, seasonId, started, done, rearrange, deleted }: { team: Team; tournamentId: string; seasonId: string; started: boolean; done: () => void; rearrange: () => void; deleted: () => void }) {
   const [writing, setWriting] = useState(false)
   const [note, setNote] = useState('')
   const [noteError, setNoteError] = useState<string | null>(null)
@@ -384,6 +384,12 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange }: { te
           after={`${team.name} leaves the Draw and its link can only be read. This can't be undone`} actionLabel={`Withdraw ${team.name}`} onOpen={countUnplayed}
           note={withdrawNote || undefined}
           onConfirm={() => void review('withdraw_team', {}, `${team.name} is withdrawn`)} />
+      )}
+      {/* Only a Team nobody has filled in yet (the server refuses one with Players, Staff or a Draw place: team_not_empty). */}
+      {!started && (s === 'invited' || s === 'withdrawn') && (
+        <DestructiveButton label="Delete team" sheetTitle={`Delete ${team.name}?`} before={`${team.name} is in the Teams list and its link works`}
+          after={`${team.name} and its link are gone for good, and its Team code is free again. This can't be undone`} actionLabel={`Delete ${team.name}`}
+          onConfirm={() => void review('delete_team', {}, `${team.name} is deleted`).then((ok) => ok && deleted())} />
       )}
     </section>
   )

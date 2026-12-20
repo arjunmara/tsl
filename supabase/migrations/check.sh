@@ -807,6 +807,33 @@ for f in "add_team('$(cmd 346)', '$TM2', '$S1', 'x', 'XX', '$L6', '$H6')" "open_
   [[ $out == *"permission denied for function"* ]] || fail "anon: can execute $f: $out"
 done
 
+
+# --- Delete a Team (FT-11): an Organiser deletes an empty Team in setup or registration, with its links and grants; anything pointing
+# at it refuses team_not_empty and changes nothing; another Tournament, a started Season and anon can't.
+dt() { tc "$1" "delete_team('$(cmd "$2")', '$3')"; }
+TD1=51111111-0000-4000-8000-0000000000d1 TD2=51111111-0000-4000-8000-0000000000d2 TD3=51111111-0000-4000-8000-0000000000d3
+LD1=61111111-0000-4000-8000-0000000000d1 LD2=61111111-0000-4000-8000-0000000000d2
+[ "$(add_t $A 360 $TD1 $S1 "'Typo FC'" TYP $LD1 $(hash d1))|$(add_t $A 361 $TD2 $S1 "'Kept FC'" KPT $LD2 $(hash d2))" = 'ok|ok' ] || fail "delete_team: setup"
+q "insert into app.registration_grant (id, link_id, team_id, season_id, tournament_id) values ('$U', '$LD1', '$TD1', '$S1', '$T1')" >/dev/null
+[ "$(dt $B 362 $TD1)" = not_authorized ] || fail "leak: B deletes T1's Team"
+[ "$(dt $A 363 $TD1)|$(q "select count(*) from app.team where id='$TD1'")|$(q "select count(*) from app.registration_link where team_id='$TD1'")|$(q "select count(*) from app.registration_grant where team_id='$TD1'")" \
+  = 'ok|0|0|0' ] || fail "delete_team: empty Team not deleted with its link and grant"
+[ "$(q "select string_agg(table_name||':'||op, ',' order by id) from app.activity_log where command_id='$(cmd 363)' and actor='$A'")" \
+  = registration_grant:delete,registration_link:delete,team:delete ] || fail "delete_team: not logged"
+[ "$(dt $A 363 $TD1)" = ok ] || fail "delete_team: repeat gave another answer"
+# Something points at it (here a later Season's returning Team): refused, nothing deleted; the code stays taken.
+q "insert into app.team (id, tournament_id, season_id, name, code, returning_from) values ('$TD3', '$T2', '$S2', 'Back FC', 'BCK', '$TD2')" >/dev/null
+[ "$(dt $A 364 $TD2)|$(q "select count(*) from app.team where id='$TD2'")|$(active $TD2)" = "team_not_empty|1|$LD2" ] || fail "delete_team: Team in use deleted"
+q "delete from app.team where id='$TD3'" >/dev/null
+# A started Season refuses.
+q "insert into app.team (id, tournament_id, season_id, name, code) values ('$TD3', '$T1', '$S9', 'Late FC', 'LTE')" >/dev/null
+[ "$(dt $A 365 $TD3)|$(q "select count(*) from app.team where id='$TD3'")" = 'season_started|1' ] || fail "delete_team: started Season"
+out=$(as anon "select app.delete_team('$(cmd 366)', '$TD2')" 2>&1 || true)
+[[ $out == *"permission denied for function"* ]] || fail "anon: can delete a Team: $out"
+q "delete from app.team where id='$TD3'" >/dev/null
+[ "$(tc $A "withdraw_team('$(cmd 367)', '$TD2')")|$(dt $A 368 $TD2)|$(q "select count(*) from app.team where id='$TD2'")" = 'ok|ok|0' ] \
+  || fail "delete_team: a withdrawn empty Team"
+
 # --- Co-organisers (Story 1.14). A organises T1, B organises T2; C and D are verified, U is not.
 C=dddddddd-0000-4000-8000-000000000004 D=eeeeeeee-0000-4000-8000-000000000005
 q "insert into auth.users values ('$C','c@x.test',now()), ('$D','d@x.test',now())" >/dev/null

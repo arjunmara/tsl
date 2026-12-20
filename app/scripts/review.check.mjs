@@ -218,6 +218,35 @@ try {
     await context.close()
   }
 
+  // --- Delete (FT-11): only an Invited or withdrawn Team before the start offers it; the sheet says what is lost; a Team with
+  // a squad is refused in words and stays; a deleted one sends delete_team with only its id and goes back to the Teams tab.
+  {
+    const { context, page } = await fresh()
+    await openTeam(page)
+    assert.equal(await button(review(page), 'Delete team').count(), 0, 'submitted Team offers delete')
+    await context.close()
+  }
+  {
+    const { context, mock, page } = await fresh({ status: 'invited' })
+    await openTeam(page)
+    mock.answers.delete_team = [{ ok: false, code: 'team_not_empty', message: 'No.' }]
+    await button(review(page), 'Delete team').click()
+    const sheet = page.getByRole('dialog', { name: 'Delete Paper Sheet FC?' })
+    await sheet.getByText(/Paper Sheet FC and its link are gone for good, and its Team code is free again\. This can't be undone/).waitFor()
+    await button(sheet, 'Delete Paper Sheet FC').click()
+    await page.getByRole('alert').getByText("This Team already has Players, Staff or a place in the Draw, so it can't be deleted. Withdraw it instead.", { exact: true }).waitFor()
+    assert.equal(new URL(page.url()).pathname, `/t/${T}/teams/${TEAM}`)
+    await button(review(page), 'Delete team').click()
+    await button(sheet, 'Delete Paper Sheet FC').click()
+    await page.waitForURL((u) => u.pathname === `/t/${T}`)
+    const sent = calls(mock, 'delete_team')
+    assert.equal(sent.length, 2)
+    assert.deepEqual(Object.keys(sent[1]).filter((k) => k !== 'command_id' && k !== 'cmd').sort(), ['team_id'])
+    assert.equal(sent[1].team_id, TEAM)
+    assert.equal(await page.getByRole('tab', { name: 'Teams' }).getAttribute('aria-selected'), 'true')
+    await context.close()
+  }
+
   // --- A refused review (another Organiser withdrew it first) is said in words.
   {
     const { context, mock, page } = await fresh()

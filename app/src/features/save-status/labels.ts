@@ -54,6 +54,7 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   approve_team: () => 'Approve a Team',
   return_team: () => 'Return a Team with a note',
   withdraw_team: () => 'Withdraw a Team',
+  delete_team: () => 'Delete a Team',
   place_team_in_draw: () => 'Place a Team in the Draw',
   unplace_team_from_draw: () => 'Send a Team back to the chips',
   place_rest_at_random: () => 'Place the rest of the Teams at random',
