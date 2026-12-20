@@ -72,7 +72,7 @@ function consoleFor(id, long, kits) {
 
 const browser = await chromium.launch({ channel: 'chrome' })
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
-const READS = new Set(['template_design_for', 'console_match', 'server_now', 'standings', 'match_sides', 'season_top_scorers', 'takeover_requests', 'scoring_state', 'finish_check', 'season_paid'])
+const READS = new Set(['template_design_for', 'console_match', 'server_now', 'standings', 'match_sides', 'season_top_scorers', 'takeover_requests', 'scoring_state', 'finish_check', 'season_paid', 'public_page_link'])
 
 /** variant 'full': logo, brand colours, two Sponsors and a venue; 'plain': none of them. A Season in the started state. brand: { primary, secondary, kits } overrides the colours. */
 async function open({ variant = 'full', init = '', long = false, brand = null, list = null, template = 'classic', three = false, paid = false, delivered = null, design = null, failBg = false } = {}) {
