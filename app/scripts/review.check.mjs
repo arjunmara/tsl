@@ -102,7 +102,7 @@ const openTeam = async (page) => {
   await page.goto(`${base}/t/${T}/teams/${TEAM}`)
   await review(page).waitFor()
 }
-const pill = (page) => page.locator('.team-name .ui-pill')
+const pill = (page) => page.locator('.team-page .team-name .ui-pill')
 
 try {
   // --- Approve: approve_team with only the Team's id; the pill turns a gold "Approved" (highlight token); Approve goes.

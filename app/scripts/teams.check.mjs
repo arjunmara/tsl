@@ -155,6 +155,10 @@ const outbox = (page) => page.evaluate(() => new Promise((res) => {
   }
 }))
 const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
+const openMore = async (page) => {
+  const more = page.locator('details.teams-more')
+  if (!(await more.evaluate((d) => d.open))) await more.locator('summary').click()
+}
 const teamsTab = async (page) => {
   await page.goto(base + `/t/${T}`)
   await page.getByRole('tab', { name: 'Teams' }).click()
@@ -172,7 +176,7 @@ try {
     await text(page, "Couldn't load the Teams. Try loading them again.").waitFor()
     mock.teamsDelay = 0
     await button(page, 'Try loading again').click()
-    await text(page, 'Add your Teams to send each one its Registration link.').waitFor()
+    await text(page, 'No Teams yet. Add each one above to send it its Registration link.').waitFor()
     await noScroll(page)
     await context.close()
   }
@@ -201,9 +205,9 @@ try {
   {
     const { context, mock, page } = await fresh({ share: 'record' })
     await teamsTab(page)
-    await text(page, 'Add your Teams to send each one its Registration link.').waitFor()
+    await text(page, 'No Teams yet. Add each one above to send it its Registration link.').waitFor()
     await button(page, 'Add this Team').click()
-    await text(page, "Add the Team's name.").waitFor()
+    await text(page, "Add the Team's name, the Team manager's email, or both.").waitFor()
     assert.equal(calls(mock, 'add_team').length, 0)
     await page.getByLabel('Team name').fill('Friends Sporting Wing')
     await page.getByLabel('Team name').blur()
@@ -251,11 +255,13 @@ try {
     const { context, mock, page } = await fresh()
     await teamsTab(page)
     await page.getByLabel("Team manager's email").fill('not-an-email')
-    await button(page, 'Email the invite').click()
+    await page.getByLabel("Team manager's email").blur()
+    await button(page, 'Add this Team').click()
     await text(page, "That email address doesn't look right. Check it, then send the invite again.").waitFor()
     assert.equal(calls(mock, 'add_team').length, 0)
     await page.getByLabel("Team manager's email").fill('Ram.Sharma@Example.com')
-    await button(page, 'Email the invite').click()
+    await page.getByLabel("Team manager's email").blur()
+    await button(page, 'Add team and email invite').click()
     await text(page, 'Invite emailed to ram.sharma@example.com.').waitFor()
     await page.locator('.team-row', { hasText: 'ram.sharma@example.com' }).getByText('Invited', { exact: true }).waitFor()
     const [sent] = calls(mock, 'add_team')
@@ -272,7 +278,8 @@ try {
     // The function refuses: the mail-app link.
     mock.inviteOk = false
     await page.getByLabel("Team manager's email").fill('sita@example.com')
-    await button(page, 'Email the invite').click()
+    await page.getByLabel("Team manager's email").blur()
+    await button(page, 'Add team and email invite').click()
     await text(page, "Couldn't email sita@example.com from the app. Send the invite from your mail app.").waitFor()
     const k2 = await kept(page, calls(mock, 'add_team')[1].link_id)
     const u = new URL(await page.getByRole('link', { name: 'Email the invite from my mail app' }).getAttribute('href'))
@@ -280,6 +287,17 @@ try {
     assert.equal(u.searchParams.get('subject'), 'Register your team for Gulmi Cup')
     assert.ok(u.searchParams.get('body').endsWith(`${base}/register#${k2.token}`), 'link missing')
     assert.match(u.searchParams.get('body'), deadlineWords)
+    // A name and an email together: the Team keeps its real name and code, and the invite is emailed.
+    mock.inviteOk = true
+    await page.getByLabel('Team name').fill('Thunder FC')
+    await page.getByLabel('Team name').blur()
+    await page.getByLabel("Team manager's email").fill('hari@example.com')
+    await page.getByLabel("Team manager's email").blur()
+    await button(page, 'Add team and email invite').click()
+    await text(page, 'Thunder FC added. Invite emailed to hari@example.com.').waitFor()
+    assert.deepEqual([calls(mock, 'add_team')[2].name, calls(mock, 'add_team')[2].code, mock.invites.at(-1).email], ['Thunder FC', 'TF', 'hari@example.com'])
+    assert.equal(await page.getByRole('link', { name: 'Email the invite from my mail app' }).count(), 0)
+    await text(page, '3 Teams · 0 approved').waitFor()
     await noScroll(page)
     await context.close()
   }
@@ -295,6 +313,7 @@ try {
     ]
     const { context, mock, page } = await fresh({ season: { number: 2 }, prev, teams: [teamRow('55555555-0000-4000-8000-0000000000b1', 'Hand Made', 'CLS')] })
     await teamsTab(page)
+    await openMore(page)
     await button(page, 'Add returning Teams').click()
     const dialog = page.getByRole('dialog')
     await dialog.getByText('Alpha FC', { exact: true }).waitFor()
@@ -317,6 +336,7 @@ try {
     }
     assert.equal(calls(mock, 'open_registration').length, 1, 'registration not opened once')
     // Reopened: the added Teams are disabled as already added; the rest can still be ticked.
+    await openMore(page)
     await button(page, 'Add returning Teams').click()
     await page.getByRole('dialog').getByText('Already added').first().waitFor()
     assert.equal(await page.getByRole('dialog').getByRole('checkbox', { name: /Alpha FC/ }).isDisabled(), true)
@@ -330,7 +350,7 @@ try {
   {
     const { context, mock, page } = await fresh({ season: { status: 'registration' } })
     await teamsTab(page)
-    await text(page, 'Add your Teams to send each one its Registration link.').waitFor()
+    await text(page, 'No Teams yet. Add each one above to send it its Registration link.').waitFor()
     await page.getByLabel('Team name').fill('Friends Sporting Wing')
     await button(page, 'Add this Team').click()
     await page.locator('.team-row', { hasText: 'FSW' }).waitFor()
@@ -362,7 +382,7 @@ try {
   {
     const { context, mock, page } = await fresh()
     await teamsTab(page)
-    await text(page, 'Add your Teams to send each one its Registration link.').waitFor()
+    await text(page, 'No Teams yet. Add each one above to send it its Registration link.').waitFor()
     mock.down = true
     await context.setOffline(true)
     await page.getByLabel('Team name').fill('Tamghas United')

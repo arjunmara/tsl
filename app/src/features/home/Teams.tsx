@@ -69,14 +69,20 @@ export async function shareLink(team: Team, token: string, h: Head): Promise<str
   }
 }
 
+/** "3 Teams · 1 approved, 2 waiting": how many there are and how many are approved (withdrawn ones aside). */
+export function teamCount(teams: Team[]): string {
+  const live = teams.filter((t) => t.status !== 'withdrawn')
+  const ok = live.filter((t) => t.status === 'approved').length
+  const out = teams.length - live.length
+  return `${live.length} ${live.length === 1 ? 'Team' : 'Teams'} · ${ok} approved` + (out ? ` · ${out} withdrawn` : '')
+}
+
 /** The Teams tab: setup first if it's missing, else the add form and the Team rows. */
 export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tournamentId: string; head: Head; openId?: string; onSeasonChange: () => void }) {
   const navigate = useNavigate()
   const { teams, reload, retry } = useTeams(tournamentId, h.season.id)
   const { ref, showErrors, values } = useForm()
-  const { ref: inviteRef, showErrors: inviteErrors, values: inviteValues } = useForm()
-  const [inviteKey, setInviteKey] = useState(0)
-  const [problemAt, setProblemAt] = useState<'add' | 'invite'>('add')
+  const [email, setEmail] = useState('')
   const [mailto, setMailto] = useState<string | null>(null) // set when the app couldn't send the invite itself
   const [name, setName] = useState('')
   const [code, setCode] = useState<string | null>(null) // null: follows the name
@@ -130,44 +136,41 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
     return { token, queued: r.code === 'queued' }
   }
 
+  // One form: a name, a manager's email, or both. With only an email the Team is named after it (the manager renames it in the
+  // Registration form; only approved Teams are public). With an email the invite-team function emails the link from the
+  // Organiser's Gmail; when it can't, a mailto link offers the phone's mail app (a link to tap: Chrome won't open a mail app
+  // on its own after a slow request).
   async function add() {
     const v = values()
     if (!v || busy) return
-    setProblemAt('add')
-    const made = await create(v['team-name']!, v['team-code']!.toUpperCase())
+    setMailto(null)
+    const teamName = v['team-name']!
+    const to = v['invite-email']!.toLowerCase()
+    if (!teamName && !to) return setProblem(messages.team_name_or_email)
+    const taken = list.map((t) => t.code)
+    const c = (v['team-code'] || (teamName ? suggestCode(teamName, taken) : suggestCode(to.split('@')[0]!, taken) || suggestCode('TM', taken))).toUpperCase()
+    if (!CODE.test(c)) return setProblem(messages.team_code_required)
+    const label = teamName || to
+    const made = await create(teamName || to.slice(0, 80), c)
     if (!made) return
-    setNotice(made.queued ? `${messages.offline} ${v['team-name']} will be added when the signal is back.` : `${v['team-name']} added. Share its link below.`)
     setName('')
     setCode(null)
+    setEmail('')
     setFormKey((n) => n + 1)
-  }
-
-  // An email invite: an Invited Team named after the email (the manager renames it in the form; only approved Teams are
-  // public), emailed by the invite-team function (from the Organiser's Gmail); when that can't, a mailto link offers the phone's mail app (a link the person taps,
-  // since Chrome won't open a mail app on its own after a slow request).
-  async function invite() {
-    const v = inviteValues()
-    if (!v || busy) return
-    setProblemAt('invite')
-    setMailto(null)
-    const email = v['invite-email']!.toLowerCase()
-    const taken = list.map((t) => t.code)
-    const made = await create(email.slice(0, 80), suggestCode(email.split('@')[0]!, taken) || suggestCode('TM', taken))
-    if (!made) return
-    setInviteKey((n) => n + 1)
+    if (!to) return setNotice(made.queued ? `${messages.offline} ${label} will be added when the signal is back.` : `${label} added. Share its link below.`)
     // The function needs the Team on the server, so a queued invite goes to the mail app straight away.
     if (!made.queued) {
       setBusy(true)
-      const emailed = await emailInvite(made.token, email)
+      const emailed = await emailInvite(made.token, to)
       setBusy(false)
-      if (emailed) return setNotice(`Invite emailed to ${email}.`)
+      if (emailed) return setNotice(teamName ? `${teamName} added. Invite emailed to ${to}.` : `Invite emailed to ${to}.`)
     }
     const deadline = h.season.answers.registration_deadline
-    const body = `You're invited to register your team for ${h.name} Season ${h.season.number}. Open this link, set your team's name, add your Players and Staff, then send it.` +
+    const body = `You're invited to register ${teamName || 'your team'} for ${h.name} Season ${h.season.number}. Open this link, ${teamName ? 'check' : 'set'} your team's name, add your Players and Staff, then send it.` +
       (deadline ? ` Open until ${formatDate(deadline)}.` : '') + `\n\n${registrationUrl(made.token)}`
-    setMailto(`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`Register your team for ${h.name}`)}&body=${encodeURIComponent(body)}`)
-    setNotice(made.queued ? `${messages.offline} The invite for ${email} will be added when the signal is back. Send it from your mail app.`
-      : `Couldn't email ${email} from the app. Send the invite from your mail app.`)
+    setMailto(`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`Register your team for ${h.name}`)}&body=${encodeURIComponent(body)}`)
+    setNotice(made.queued ? `${messages.offline} The invite for ${to} will be added when the signal is back. Send it from your mail app.`
+      : `Couldn't email ${to} from the app. Send the invite from your mail app.`)
   }
 
   async function share(t: Team) {
@@ -187,6 +190,24 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
   }
   return (
     <div className="teams">
+      {canAdd ? (
+        <section className="card teams-add">
+          <h2 className="body-strong">Add a Team</h2>
+          <form key={formKey} ref={ref} noValidate onSubmit={(e) => (e.preventDefault(), void add())}>
+            <Field label="Team name" name="team-name" value={name} onSave={setName}
+              validate={(v) => (v.length > 80 ? messages.name_long : null)} showErrors={showErrors} autoComplete="off" />
+            <Field label="Team code" name="team-code" value={code ?? suggestion} onSave={setCode} required={!!name} requiredMessage={messages.team_code_required}
+              validate={checkCode} showErrors={showErrors} autoComplete="off" />
+            <Field label="Team manager's email (optional)" name="invite-email" type="email" value={email} onSave={setEmail}
+              validate={(v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : messages.email_invalid)} showErrors={showErrors} autoComplete="off"
+              emptyHint="We email them the Registration link. Leave it empty to share the link yourself." />
+            <Problem text={problem} />
+            {mailto && <a className="ui-button ui-secondary" href={mailto}>Email the invite from my mail app</a>}
+            <PrimaryButton label={email ? 'Add team and email invite' : 'Add this Team'} onClick={() => void add()}
+              {...blocked(busy && (email ? 'Adding the Team and sending the invite…' : 'Adding the Team…'))} />
+          </form>
+        </section>
+      ) : <p className="meta">Teams can't be added once the Season has started.</p>}
       <p role="status" className="body">{notice}</p>
       {teams === null ? (
         <div aria-busy="true">
@@ -201,52 +222,35 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
           <SecondaryButton label="Try loading again" onClick={retry} />
         </>
       ) : teams.length ? (
-        <ul className="cards">
-          {teams.map((t) => (
-            <li key={t.id} className="card team-row">
-              <button type="button" className="team-open" aria-label={`Open ${t.name}`} aria-current={t.id === openId || undefined} onClick={() => openTeam(t)}>
-                <KitDot colour={t.kitColour} />
-                <span className="team-name">
-                  <span className="body-strong">{t.name}</span>
-                  <span className="meta">{t.code}</span>
-                  {t.returningFrom && <span className="meta">Pre-filled from Season {h.season.number - 1}</span>}
-                </span>
-                <StatusPill state={t.status === 'approved' ? 'done' : 'pending'} label={teamStatusLabel[t.status]} />
-              </button>
-              {h.season.status !== 'finished' && <button type="button" className="ui-button ui-secondary" aria-label={`Share link for ${t.name}`} onClick={() => void share(t)}>Share link</button>}
-            </li>
-          ))}
-        </ul>
-      ) : <p className="body">Add your Teams to send each one its Registration link.</p>}
-      {canAdd && source && <ReturningTeams tournamentId={tournamentId} seasonId={h.season.id} seasonStatus={h.season.status} onSeasonChange={onSeasonChange} sourceId={source.id} sourceNumber={source.number} current={list} currentLoaded={Array.isArray(teams)} onSent={(n) => (setNotice(n), reload())} />}
-      {canAdd && <TeamImport tournamentId={tournamentId} seasonId={h.season.id} seasonStatus={h.season.status} onSeasonChange={onSeasonChange} onSent={(n) => (setNotice(n), reload())} />}
+        <>
+          <h2 className="body-strong">{teamCount(teams)}</h2>
+          <ul className="cards">
+            {teams.map((t) => (
+              <li key={t.id} className="card team-row">
+                <button type="button" className="team-open" aria-label={`Open ${t.name}`} aria-current={t.id === openId || undefined} onClick={() => openTeam(t)}>
+                  <KitDot colour={t.kitColour} />
+                  <span className="team-name">
+                    <span className="body-strong">{t.name}</span>
+                    <span className="team-meta">
+                      <span className="meta">{t.code}</span>
+                      <StatusPill state={t.status === 'approved' ? 'done' : 'pending'} label={teamStatusLabel[t.status]} />
+                    </span>
+                    {t.returningFrom && <span className="meta">Pre-filled from Season {h.season.number - 1}</span>}
+                  </span>
+                </button>
+                {h.season.status !== 'finished' && <button type="button" className="ui-button ui-secondary" aria-label={`Share link for ${t.name}`} onClick={() => void share(t)}>Share link</button>}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : canAdd && <p className="body">No Teams yet. Add each one above to send it its Registration link.</p>}
       {canAdd && (
-        <section className="teams-add">
-          <h2 className="body-strong">Invite a Team by email</h2>
-          <p className="meta">The Team manager gets the Registration link, sets the Team's name and sends their squad.</p>
-          <form key={inviteKey} ref={inviteRef} noValidate onSubmit={(e) => (e.preventDefault(), void invite())}>
-            <Field label="Team manager's email" name="invite-email" type="email" value="" onSave={() => {}} required
-              requiredMessage={messages.email_invalid} validate={(v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : messages.email_invalid)}
-              showErrors={inviteErrors} autoComplete="off" />
-            <Problem text={problemAt === 'invite' ? problem : null} />
-            {mailto && <a className="ui-button ui-secondary" href={mailto}>Email the invite from my mail app</a>}
-            <PrimaryButton label="Email the invite" onClick={() => void invite()} {...blocked(busy && 'Sending the invite…')} />
-          </form>
-        </section>
+        <details className="teams-more">
+          <summary className="body-strong">Other ways to add Teams</summary>
+          {source && <ReturningTeams tournamentId={tournamentId} seasonId={h.season.id} seasonStatus={h.season.status} onSeasonChange={onSeasonChange} sourceId={source.id} sourceNumber={source.number} current={list} currentLoaded={Array.isArray(teams)} onSent={(n) => (setNotice(n), reload())} />}
+          <TeamImport tournamentId={tournamentId} seasonId={h.season.id} seasonStatus={h.season.status} onSeasonChange={onSeasonChange} onSent={(n) => (setNotice(n), reload())} />
+        </details>
       )}
-      {canAdd ? (
-        <section className="teams-add">
-          <h2 className="body-strong">Add a Team</h2>
-          <form key={formKey} ref={ref} noValidate onSubmit={(e) => (e.preventDefault(), void add())}>
-            <Field label="Team name" name="team-name" value={name} onSave={setName} required requiredMessage={messages.team_name_required}
-              validate={(v) => (v.length > 80 ? messages.name_long : null)} showErrors={showErrors} autoComplete="off" />
-            <Field label="Team code" name="team-code" value={code ?? suggestion} onSave={setCode} required requiredMessage={messages.team_code_required}
-              validate={checkCode} showErrors={showErrors} autoComplete="off" />
-            <Problem text={problemAt === 'add' ? problem : null} />
-            <PrimaryButton label="Add this Team" onClick={() => void add()} {...blocked(busy && 'Adding the Team…')} />
-          </form>
-        </section>
-      ) : <p className="meta">Teams can't be added once the Season has started.</p>}
     </div>
   )
 }

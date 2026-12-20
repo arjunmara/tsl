@@ -125,6 +125,9 @@ const outboxCount = (page) => page.evaluate(() => new Promise((res) => {
 const teamsTab = async (page) => {
   await page.goto(base + `/t/${T}`)
   await page.getByRole('tab', { name: 'Teams' }).click()
+  // The import sits in the "Other ways to add Teams" fold (absent once the Season has started).
+  const more = page.locator('details.teams-more summary')
+  if (await more.count().then((n) => n || more.waitFor({ timeout: 3000 }).then(() => 1, () => 0))) await more.click()
 }
 const choose = async (page, csv) => {
   await page.locator('input[type=file]').setInputFiles({ name: 'teams.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })

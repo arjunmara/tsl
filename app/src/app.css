@@ -577,6 +577,33 @@
   flex-direction: column;
   overflow-wrap: anywhere;
 }
+.team-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.teams-more summary {
+  min-height: var(--spacing-touch-min);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  cursor: pointer;
+}
+.teams-more summary::-webkit-details-marker {
+  display: none;
+}
+.teams-more summary::before {
+  content: "▸";
+}
+.teams-more[open] summary::before {
+  content: "▾";
+}
+.teams-more[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
 .team-page .team-name {
   flex-direction: row;
   align-items: center;
