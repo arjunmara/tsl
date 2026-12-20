@@ -235,6 +235,37 @@ try {
     await context.close()
   }
 
+  // --- Invite by email: an Invited Team named after the email with a code from its local part, and the mail app opened
+  // with the link and deadline addressed to that email. A bad email sends nothing.
+  {
+    const { context, mock, page } = await fresh()
+    await teamsTab(page)
+    await page.evaluate(() => { window.open = (u, t) => { window.__mail = { u, t } } })
+    await page.getByLabel("Team manager's email").fill('not-an-email')
+    await button(page, 'Email the invite').click()
+    await text(page, "That email address doesn't look right. Check it, then send the invite again.").waitFor()
+    assert.equal(calls(mock, 'add_team').length, 0)
+    await page.getByLabel("Team manager's email").fill('Ram.Sharma@Example.com')
+    await button(page, 'Email the invite').click()
+    await page.locator('.team-row', { hasText: 'ram.sharma@example.com' }).getByText('Invited', { exact: true }).waitFor()
+    const [sent] = calls(mock, 'add_team')
+    assert.equal(sent.name, 'ram.sharma@example.com')
+    assert.equal(sent.code, 'RS')
+    const k = await kept(page, sent.link_id)
+    await until(page, () => page.evaluate(() => !!window.__mail), 'mail app not opened')
+    const mail = await page.evaluate(() => window.__mail)
+    assert.equal(mail.t, '_self')
+    const u = new URL(mail.u)
+    assert.equal(u.protocol + decodeURIComponent(u.pathname), 'mailto:ram.sharma@example.com')
+    assert.equal(u.searchParams.get('subject'), 'Register your team for Gulmi Cup')
+    assert.ok(u.searchParams.get('body').endsWith(`${base}/register#${k.token}`), 'link missing')
+    assert.match(u.searchParams.get('body'), deadlineWords)
+    await text(page, 'Invite for ram.sharma@example.com added. Send the email your mail app opened.').waitFor()
+    assert.equal(await page.getByLabel("Team manager's email").inputValue(), '')
+    await noScroll(page)
+    await context.close()
+  }
+
   // --- Returning Teams (Story 6.2): a sheet of the previous Season's Teams, withdrawn unticked, taken codes and added Teams disabled with the
   // reason; one command with a row per ticked Team and a new link each; registration opens after it (setup); the row says where it came from.
   {
