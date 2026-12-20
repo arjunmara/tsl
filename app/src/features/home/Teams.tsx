@@ -74,7 +74,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
   const navigate = useNavigate()
   const { teams, reload, retry } = useTeams(tournamentId, h.season.id)
   const { ref, showErrors, values } = useForm()
-  const inviteForm = useForm()
+  const { ref: inviteRef, showErrors: inviteErrors, values: inviteValues } = useForm()
   const [inviteKey, setInviteKey] = useState(0)
   const [problemAt, setProblemAt] = useState<'add' | 'invite'>('add')
   const [name, setName] = useState('')
@@ -144,7 +144,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
   // An email invite: an Invited Team named after the email (the manager renames it in the form; only approved Teams are
   // public), and the phone's mail app opened with the link. ponytail: the organiser taps Send; app-sent email needs a provider (ops at release).
   async function invite() {
-    const v = inviteForm.values()
+    const v = inviteValues()
     if (!v || busy) return
     setProblemAt('invite')
     const email = v['invite-email']!.toLowerCase()
@@ -213,10 +213,10 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
         <section className="teams-add">
           <h2 className="body-strong">Invite a Team by email</h2>
           <p className="meta">The Team manager gets the Registration link, sets the Team's name and sends their squad.</p>
-          <form key={inviteKey} ref={inviteForm.ref} noValidate onSubmit={(e) => (e.preventDefault(), void invite())}>
+          <form key={inviteKey} ref={inviteRef} noValidate onSubmit={(e) => (e.preventDefault(), void invite())}>
             <Field label="Team manager's email" name="invite-email" type="email" value="" onSave={() => {}} required
               requiredMessage={messages.email_invalid} validate={(v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : messages.email_invalid)}
-              showErrors={inviteForm.showErrors} autoComplete="off" />
+              showErrors={inviteErrors} autoComplete="off" />
             <Problem text={problemAt === 'invite' ? problem : null} />
             <PrimaryButton label="Email the invite" onClick={() => void invite()} {...blocked(busy && 'Adding the invite…')} />
           </form>
