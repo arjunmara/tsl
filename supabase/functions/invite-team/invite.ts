@@ -22,7 +22,7 @@ export function linkBase(origin: string | null, appUrl: string): string {
   return app.origin
 }
 
-/** The email Brevo sends: plain text only, so names from the database need no escaping. */
+/** The invite email: plain text only, so names from the database need no escaping. */
 export function message(tournament: string, season: number, link: string) {
   return {
     subject: `Register your team for ${tournament}`,
@@ -32,14 +32,18 @@ export function message(tournament: string, season: number, link: string) {
   }
 }
 
-/** Sends one email through Brevo's transactional API; true when Brevo accepted it. */
-export async function sendBrevo(key: string, sender: string, to: string, m: { subject: string; textContent: string }): Promise<boolean> {
-  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+/**
+ * Sends one email through the Organiser's Google Apps Script web app (apps-script.gs), which sends it from their own Gmail.
+ * True when the script answered {ok: true}. The script runs on the POST; fetch follows Google's redirect to read its answer.
+ */
+export async function sendMail(url: string, secret: string, to: string, m: { subject: string; textContent: string }): Promise<boolean> {
+  const res = await fetch(url, {
     method: 'POST',
-    headers: { 'api-key': key, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ sender: { email: sender, name: 'Tamghas Super League' }, to: [{ email: to }], ...m }),
-    signal: AbortSignal.timeout(10000),
+    headers: { 'content-type': 'text/plain' }, // Apps Script reads e.postData.contents whatever the type
+    body: JSON.stringify({ secret, to, subject: m.subject, body: m.textContent }),
+    signal: AbortSignal.timeout(15000),
   })
-  if (!res.ok) console.error('invite-team: Brevo answered', res.status, await res.text().catch(() => ''))
-  return res.ok
+  const out = await res.json().catch(() => null) as { ok?: boolean; error?: string } | null
+  if (out?.ok !== true) console.error('invite-team: mail script answered', res.status, out?.error ?? '')
+  return out?.ok === true
 }

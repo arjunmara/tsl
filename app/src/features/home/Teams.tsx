@@ -143,7 +143,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
   }
 
   // An email invite: an Invited Team named after the email (the manager renames it in the form; only approved Teams are
-  // public), emailed by the invite-team function (Brevo); when that can't, a mailto link offers the phone's mail app (a link the person taps,
+  // public), emailed by the invite-team function (from the Organiser's Gmail); when that can't, a mailto link offers the phone's mail app (a link the person taps,
   // since Chrome won't open a mail app on its own after a slow request).
   async function invite() {
     const v = inviteValues()
