@@ -4,7 +4,7 @@ import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands
 import { formatDate } from '../../domain/format'
 import { messageFor, messages } from '../../domain/messages'
 import { CODE, newLink, suggestCode } from '../../domain/teamCode'
-import { linkToken, overlayTeams, registrationUrl, rememberLink, seasonTeams, type Team, type TeamStatus } from '../../domain/teams'
+import { emailInvite, linkToken, overlayTeams, registrationUrl, rememberLink, seasonTeams, type Team, type TeamStatus } from '../../domain/teams'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { KitDot } from '../../ui/KitDot'
@@ -77,6 +77,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
   const { ref: inviteRef, showErrors: inviteErrors, values: inviteValues } = useForm()
   const [inviteKey, setInviteKey] = useState(0)
   const [problemAt, setProblemAt] = useState<'add' | 'invite'>('add')
+  const [mailto, setMailto] = useState<string | null>(null) // set when the app couldn't send the invite itself
   const [name, setName] = useState('')
   const [code, setCode] = useState<string | null>(null) // null: follows the name
   const [formKey, setFormKey] = useState(0)
@@ -142,21 +143,31 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
   }
 
   // An email invite: an Invited Team named after the email (the manager renames it in the form; only approved Teams are
-  // public), and the phone's mail app opened with the link. ponytail: the organiser taps Send; app-sent email needs a provider (ops at release).
+  // public), emailed by the invite-team function (Brevo); when that can't, a mailto link offers the phone's mail app (a link the person taps,
+  // since Chrome won't open a mail app on its own after a slow request).
   async function invite() {
     const v = inviteValues()
     if (!v || busy) return
     setProblemAt('invite')
+    setMailto(null)
     const email = v['invite-email']!.toLowerCase()
     const taken = list.map((t) => t.code)
     const made = await create(email.slice(0, 80), suggestCode(email.split('@')[0]!, taken) || suggestCode('TM', taken))
     if (!made) return
+    setInviteKey((n) => n + 1)
+    // The function needs the Team on the server, so a queued invite goes to the mail app straight away.
+    if (!made.queued) {
+      setBusy(true)
+      const emailed = await emailInvite(made.token, email)
+      setBusy(false)
+      if (emailed) return setNotice(`Invite emailed to ${email}.`)
+    }
     const deadline = h.season.answers.registration_deadline
     const body = `You're invited to register your team for ${h.name} Season ${h.season.number}. Open this link, set your team's name, add your Players and Staff, then send it.` +
       (deadline ? ` Open until ${formatDate(deadline)}.` : '') + `\n\n${registrationUrl(made.token)}`
-    window.open(`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`Register your team for ${h.name}`)}&body=${encodeURIComponent(body)}`, '_self')
-    setNotice(made.queued ? `${messages.offline} The invite for ${email} will be added when the signal is back.` : `Invite for ${email} added. Send the email your mail app opened.`)
-    setInviteKey((n) => n + 1)
+    setMailto(`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`Register your team for ${h.name}`)}&body=${encodeURIComponent(body)}`)
+    setNotice(made.queued ? `${messages.offline} The invite for ${email} will be added when the signal is back. Send it from your mail app.`
+      : `Couldn't email ${email} from the app. Send the invite from your mail app.`)
   }
 
   async function share(t: Team) {
@@ -218,7 +229,8 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
               requiredMessage={messages.email_invalid} validate={(v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : messages.email_invalid)}
               showErrors={inviteErrors} autoComplete="off" />
             <Problem text={problemAt === 'invite' ? problem : null} />
-            <PrimaryButton label="Email the invite" onClick={() => void invite()} {...blocked(busy && 'Adding the invite…')} />
+            {mailto && <a className="ui-button ui-secondary" href={mailto}>Email the invite from my mail app</a>}
+            <PrimaryButton label="Email the invite" onClick={() => void invite()} {...blocked(busy && 'Sending the invite…')} />
           </form>
         </section>
       )}

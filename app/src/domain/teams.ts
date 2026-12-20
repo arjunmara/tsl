@@ -115,3 +115,13 @@ export async function addReturning(tournamentId: string, seasonId: string, fromT
   }
   return r
 }
+
+/** Asks the invite-team function to email a Team's Registration link (FT-11); false when it can't (not set up, offline, refused). */
+export async function emailInvite(token: string, email: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.functions.invoke('invite-team/send', { body: { token, email }, timeout: 15000 })
+    return !error && (data as { ok?: boolean } | null)?.ok === true
+  } catch {
+    return false
+  }
+}

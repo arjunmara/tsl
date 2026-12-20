@@ -63,13 +63,19 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
  * the next Team reads answer 500; mock.teamsDelay: ms before a Team read answers; mock.bodies: every request body.
  */
 async function fresh({ season = {}, teams = [], share = 'none', prev = null } = {}) {
-  const mock = { season: seasonRow(season), teams, prev, answers: {}, calls: [], bodies: [], down: false, teamsFail: 0, teamsDelay: 0 }
+  const mock = { season: seasonRow(season), teams, prev, answers: {}, calls: [], bodies: [], down: false, teamsFail: 0, teamsDelay: 0, invites: [], inviteOk: true }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
   const json = (route, data) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) })
   await context.route(`${SUPA}/auth/v1/**`, (route) => route.request().method() === 'OPTIONS'
     ? route.fulfill({ status: 204, headers: cors }) : json(route, session()))
+  await context.route(`${SUPA}/functions/v1/**`, (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    mock.invites.push({ path: new URL(req.url()).pathname, auth: req.headers().authorization, ...JSON.parse(req.postData()) })
+    return mock.inviteOk ? json(route, { ok: true }) : route.fulfill({ status: 502, headers: cors, contentType: 'application/json', body: '{"ok":false,"code":"provider_refused"}' })
+  })
   await context.route(`${SUPA}/rest/v1/**`, async (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
@@ -235,33 +241,42 @@ try {
     await context.close()
   }
 
-  // --- Invite by email: an Invited Team named after the email with a code from its local part, and the mail app opened
-  // with the link and deadline addressed to that email. A bad email sends nothing.
+  // --- Invite by email: an Invited Team named after the email with a code from its local part, emailed by invite-team with the
+  // token (never stored server-side) and the session. A bad email sends nothing. When the function can't, a mailto link
+  // carries the link and deadline instead.
   {
     const { context, mock, page } = await fresh()
     await teamsTab(page)
-    await page.evaluate(() => { window.open = (u, t) => { window.__mail = { u, t } } })
     await page.getByLabel("Team manager's email").fill('not-an-email')
     await button(page, 'Email the invite').click()
     await text(page, "That email address doesn't look right. Check it, then send the invite again.").waitFor()
     assert.equal(calls(mock, 'add_team').length, 0)
     await page.getByLabel("Team manager's email").fill('Ram.Sharma@Example.com')
     await button(page, 'Email the invite').click()
+    await text(page, 'Invite emailed to ram.sharma@example.com.').waitFor()
     await page.locator('.team-row', { hasText: 'ram.sharma@example.com' }).getByText('Invited', { exact: true }).waitFor()
     const [sent] = calls(mock, 'add_team')
     assert.equal(sent.name, 'ram.sharma@example.com')
     assert.equal(sent.code, 'RS')
     const k = await kept(page, sent.link_id)
-    await until(page, () => page.evaluate(() => !!window.__mail), 'mail app not opened')
-    const mail = await page.evaluate(() => window.__mail)
-    assert.equal(mail.t, '_self')
-    const u = new URL(mail.u)
-    assert.equal(u.protocol + decodeURIComponent(u.pathname), 'mailto:ram.sharma@example.com')
-    assert.equal(u.searchParams.get('subject'), 'Register your team for Gulmi Cup')
-    assert.ok(u.searchParams.get('body').endsWith(`${base}/register#${k.token}`), 'link missing')
-    assert.match(u.searchParams.get('body'), deadlineWords)
-    await text(page, 'Invite for ram.sharma@example.com added. Send the email your mail app opened.').waitFor()
+    assert.equal(mock.invites.length, 1)
+    assert.equal(mock.invites[0].path, '/functions/v1/invite-team/send')
+    assert.equal(mock.invites[0].token, k.token)
+    assert.equal(mock.invites[0].email, 'ram.sharma@example.com')
+    assert.match(mock.invites[0].auth, /^Bearer ./)
+    assert.equal(await page.getByRole('link', { name: 'Email the invite from my mail app' }).count(), 0)
     assert.equal(await page.getByLabel("Team manager's email").inputValue(), '')
+    // The function refuses: the mail-app link.
+    mock.inviteOk = false
+    await page.getByLabel("Team manager's email").fill('sita@example.com')
+    await button(page, 'Email the invite').click()
+    await text(page, "Couldn't email sita@example.com from the app. Send the invite from your mail app.").waitFor()
+    const k2 = await kept(page, calls(mock, 'add_team')[1].link_id)
+    const u = new URL(await page.getByRole('link', { name: 'Email the invite from my mail app' }).getAttribute('href'))
+    assert.equal(u.protocol + decodeURIComponent(u.pathname), 'mailto:sita@example.com')
+    assert.equal(u.searchParams.get('subject'), 'Register your team for Gulmi Cup')
+    assert.ok(u.searchParams.get('body').endsWith(`${base}/register#${k2.token}`), 'link missing')
+    assert.match(u.searchParams.get('body'), deadlineWords)
     await noScroll(page)
     await context.close()
   }
