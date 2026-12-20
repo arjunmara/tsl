@@ -114,7 +114,8 @@ try {
     const name = page.getByLabel('Team name', { exact: true })
     await name.fill('Late FC')
     await name.blur()
-    await text(page, "Registration has closed, so this change wasn't saved. To change anything now, ask the organiser.").waitFor()
+    // The words show in the alert and, depending on timing, also in a sheet: wait for the alert's.
+    await page.getByRole('alert').getByText("Registration has closed, so this change wasn't saved. To change anything now, ask the organiser.", { exact: true }).waitFor()
     const sent = Date.parse(calls(mock, 'edit_team')[0].enteredAt)
     assert.ok(Math.abs(sent - (Date.now() + shift)) < 60_000, `x-entered-at ${calls(mock, 'edit_team')[0].enteredAt}`)
     await context.close()
