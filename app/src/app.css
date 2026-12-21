@@ -687,7 +687,8 @@
 
 /* Players and Staff on the Registration link form (FT-11): a grid of cards grouped by position; an opened card takes the full row to edit. */
 .squad-group-title {
-  margin: var(--spacing-3) 0 var(--spacing-2);
+  grid-column: 1 / -1;
+  margin: var(--spacing-2) 0 0;
   color: var(--ink-muted);
   text-transform: uppercase;
 }
@@ -703,27 +704,21 @@
   background: var(--surface);
   padding: var(--spacing-3);
 }
-.squad-card summary {
+.squad-open {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: var(--spacing-1);
+  width: 100%;
   min-height: 7rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
   cursor: pointer;
   overflow-wrap: anywhere;
-  list-style: none;
-}
-.squad-card summary::-webkit-details-marker {
-  display: none;
-}
-.squad-card[open] {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-3);
-  border-color: var(--ink);
-}
-.squad-card[open] summary {
-  min-height: 0;
 }
 .squad-face {
   display: flex;

@@ -129,9 +129,9 @@ const calls = (mock, name) => mock.calls.filter((c) => c.cmd === name)
 const until = async (page, fn, what, ms = 8000) => {
   for (const t = Date.now(); !(await fn()); await page.waitForTimeout(50)) if (Date.now() - t > ms) assert.fail(`timed out: ${what}`)
 }
-const card = (page, name) => page.locator('details.squad-card', { hasText: name })
+const card = (page, name) => page.locator('.squad-card', { hasText: name })
 const open = async (page, name) => {
-  await card(page, name).locator('summary').click()
+  await openCard(card(page, name))
   return card(page, name)
 }
 const outbox = (page) => page.evaluate(() => new Promise((res) => {
@@ -155,6 +155,10 @@ const photo = async (page) => Buffer.from(await page.evaluate(() => {
 }), 'base64')
 const scanInput = (c) => c.locator('section.eligibility input[type=file]')
 const DOCUMENT_TEXT = "Document didn't upload. Try again."
+
+// FT-11: a Player's or Staff card opens as a pop-up; any card already open is closed first.
+const closeCards = async (page) => { for (const x of await page.locator('dialog[open][data-stackable] .ui-sheet-close').all()) await x.click() }
+const openCard = async (c) => (await closeCards(c.page()), await c.locator('.squad-open').click())
 
 try {
   // --- First detail creates the record; the number and the scan edit it. The scan goes up resized, without upsert, to
@@ -217,6 +221,7 @@ try {
     // A refused upload: words in that Player's card only; nothing waits; the scan before stays.
     mock.storage.push([400, '403'])
     const sent = mock.calls.length
+    await open(page, 'Bisho Basnet')
     await scanInput(c).setInputFiles({ name: 'new-scan.jpg', mimeType: 'image/jpeg', buffer: await photo(page) })
     await c.getByRole('alert').filter({ hasText: DOCUMENT_TEXT }).waitFor()
     assert.equal(await d.getByText(DOCUMENT_TEXT).count(), 0, 'upload failure shown on another card')
@@ -244,7 +249,7 @@ try {
     await page.getByText(/2 changes waiting to send/).first().waitFor()
     assert.deepEqual((await outbox(page)).map((e) => [e.name, e.upload]), [['add_eligibility', false], ['edit_eligibility', true]])
     await page.reload()
-    await card(page, 'Bisho Basnet').locator('summary').click()
+    await openCard(card(page, 'Bisho Basnet'))
     await text(card(page, 'Bisho Basnet'), 'passport.jpg').waitFor()
     assert.equal(await card(page, 'Bisho Basnet').getByLabel('Document type', { exact: true }).inputValue(), 'passport')
     mock.down = false
@@ -261,6 +266,7 @@ try {
     mock.storage.push([400, '403'])
     mock.down = false
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await closeCards(page)
     await page.getByRole('button', { name: 'Review this change', exact: true }).click()
     await page.getByRole('dialog').getByText("Upload a Player's document scan", { exact: true }).waitFor()
     await page.getByRole('dialog').getByText(DOCUMENT_TEXT, { exact: true }).waitFor()

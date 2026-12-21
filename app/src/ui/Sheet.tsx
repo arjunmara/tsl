@@ -11,13 +11,17 @@ export type SheetProps = {
   onClose: () => void
   /** Tapping the backdrop closes the sheet too. */
   dismissOutside?: boolean
+  /** A sheet that one other sheet (a Confirm sheet from inside it) may open on top of. */
+  stackable?: boolean
+  /** Shows a close (×) button beside the title, named by this text ("Close Sita KC's card"). */
+  closeLabel?: string
   /** The sheet's body; close() closes it, returns focus to the opener and calls onClose once. */
   children: (sheet: SheetControls) => ReactNode
 }
 
 // Bottom sheet on the native <dialog>: showModal() gives the backdrop, the inert page and Escape.
 // On open, focus goes to the element marked data-autofocus, else the heading.
-export function Sheet({ open, title, describedBy, dismissOutside, onClose, children }: SheetProps) {
+export function Sheet({ open, title, describedBy, dismissOutside, stackable, closeLabel, onClose, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const opener = useRef<HTMLElement | null>(null)
@@ -40,8 +44,8 @@ export function Sheet({ open, title, describedBy, dismissOutside, onClose, child
     const d = dialog.current
     if (!d) return
     if (open && !d.open) {
-      // Never stack: a sheet requested while another is open does not open.
-      if (document.querySelector('dialog[open]')) {
+      // Never stack: a sheet requested while another is open does not open (only a stackable one may have one on top).
+      if (document.querySelector('dialog[open]:not([data-stackable])')) {
         closeRef.current()
         return
       }
@@ -93,6 +97,8 @@ export function Sheet({ open, title, describedBy, dismissOutside, onClose, child
   // Keep Tab inside the sheet: the inert page stops it reaching the page, this stops it leaving to the browser.
   // Escape is handled here too: Chrome's close watcher may skip the cancel event and close late.
   function trap(e: React.KeyboardEvent<HTMLDialogElement>) {
+    // A sheet open on top of a stackable one keeps its keys: Escape and Tab must not reach the sheet below.
+    if (e.currentTarget.parentElement?.closest('dialog')) e.stopPropagation()
     if (e.key === 'Escape') {
       e.preventDefault()
       finish()
@@ -114,7 +120,7 @@ export function Sheet({ open, title, describedBy, dismissOutside, onClose, child
   }
 
   return (
-    <dialog ref={dialog} className="ui-sheet" aria-labelledby={titleId}
+    <dialog ref={dialog} className="ui-sheet" aria-labelledby={titleId} data-stackable={stackable || undefined}
       aria-describedby={describedBy}
       onKeyDown={trap}
       onPointerDown={(e) => void (downOutside.current = !!dismissOutside && e.target === e.currentTarget && outside(e))}
@@ -129,9 +135,12 @@ export function Sheet({ open, title, describedBy, dismissOutside, onClose, child
         finish()
       }}
     >
-      <h2 ref={heading} id={titleId} className="title ui-sheet-title" tabIndex={-1}>
-        {title}
-      </h2>
+      <div className={closeLabel ? 'ui-sheet-head' : undefined}>
+        <h2 ref={heading} id={titleId} className="title ui-sheet-title" tabIndex={-1}>
+          {title}
+        </h2>
+        {closeLabel && <button type="button" className="ui-sheet-close" aria-label={closeLabel} onClick={finish}>×</button>}
+      </div>
       {children(controls)}
     </dialog>
   )

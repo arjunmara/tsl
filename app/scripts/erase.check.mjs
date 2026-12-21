@@ -98,13 +98,17 @@ const until = async (page, fn, what, ms = 8000) => {
 }
 const erases = () => mock.calls.filter((c) => c.cmd === 'erase_player_personal_data')
 
+// FT-11: a Player's or Staff card opens as a pop-up; any card already open is closed first.
+const closeCards = async (page) => { for (const x of await page.locator('dialog[open][data-stackable] .ui-sheet-close').all()) await x.click() }
+const openCard = async (c) => (await closeCards(c.page()), await c.locator('.squad-open').click())
+
 try {
   const page = await context.newPage()
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto(`${base}/t/${T}/teams/${TEAM}`)
   await page.getByText('Players · 2', { exact: true }).waitFor()
-  const c = page.locator('details.squad-card', { hasText: 'Bisho Basnet' })
-  await c.locator('summary').click()
+  const c = page.locator('.squad-card', { hasText: 'Bisho Basnet' })
+  await openCard(c)
   await c.locator('img').first().waitFor()
   const has = (v) => c.locator('input').evaluateAll((xs, w) => xs.some((x) => x.value === w), v)
   const hasNumber = () => has('430010248')
@@ -116,18 +120,18 @@ try {
 
   // The Confirm sheet: names the Player and what goes, the 30-day backup line, focus on Cancel; Cancel sends nothing.
   await del.click()
-  const sheet = page.getByRole('dialog')
+  const sheet = page.locator('dialog[open]:not([data-stackable])')
   await sheet.getByText("Delete Bisho Basnet's personal details?", { exact: true }).waitFor()
   assert.match(await sheet.innerText(), /Bisho Basnet's photo, date of birth, guardian's name and document/)
   assert.match(await sheet.innerText(), /Backups keep it for up to 30 days\./)
   await until(page, () => page.evaluate(() => document.activeElement?.textContent === 'Cancel'), 'focus not on Cancel')
   await sheet.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await until(page, async () => (await page.getByRole('dialog').count()) === 0, 'sheet not closed')
+  await until(page, async () => (await page.getByRole('dialog').count()) === 1, 'sheet not closed') // the card stays open
   assert.equal(erases().length, 0, 'Cancel sent the erase')
 
   // Confirm: versioned on the Player; the card then holds nothing personal and offers no second delete.
   await del.click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete personal details', exact: true }).click()
+  await sheet.getByRole('button', { name: 'Delete personal details', exact: true }).click()
   await until(page, async () => erases().length === 1, 'erase not sent')
   const e = erases()[0]
   assert.deepEqual([e.team_id, e.player_id, e.expected_version], [TEAM, P1, 2])
@@ -136,11 +140,11 @@ try {
   assert.equal(await c.getByLabel('Date of birth').inputValue(), '', 'date of birth still shown')
   assert.equal(await c.getByText('Mina Basnet').count() + Number(await has('Mina Basnet')), 0, 'guardian still shown')
   assert.equal(await hasNumber(), false, 'document number still shown')
-  await c.getByText('#4 Bisho Basnet').waitFor()
+  await c.getByRole('heading', { name: '#4 Bisho Basnet', exact: true }).waitFor()
 
   // Nothing personal: no button.
-  const g = page.locator('details.squad-card', { hasText: 'Gita Rana' })
-  await g.locator('summary').click()
+  const g = page.locator('.squad-card', { hasText: 'Gita Rana' })
+  await openCard(g)
   assert.equal(await g.getByRole('button', { name: /Delete personal details/ }).count(), 0, 'button shown with nothing to delete')
 } finally {
   await browser.close()

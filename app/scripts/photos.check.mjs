@@ -140,9 +140,9 @@ async function fresh({ photos = {} } = {}) {
 const until = async (page, fn, what, ms = 8000) => {
   for (const t = Date.now(); !(await fn()); await page.waitForTimeout(50)) if (Date.now() - t > ms) assert.fail(`timed out: ${what}`)
 }
-const card = (page, name) => page.locator('details.squad-card', { hasText: name })
+const card = (page, name) => page.locator('.squad-card', { hasText: name })
 const open = async (page, name) => {
-  await card(page, name).locator('summary').click()
+  await openCard(card(page, name))
   return card(page, name)
 }
 const calls = (mock) => mock.calls.filter((c) => c.cmd === 'set_photo')
@@ -170,6 +170,10 @@ const decode = (page, bytes) => page.evaluate(async (b) => {
   return { width: img.width, height: img.height, corner: g.getImageData(0, 0, 1, 1).data[3], centre: g.getImageData(img.width >> 1, img.height >> 1, 1, 1).data[3] }
 }, bytes.toString('base64'))
 const PHOTO_TEXT = "Photo didn't upload. Try again."
+
+// FT-11: a Player's or Staff card opens as a pop-up; any card already open is closed first.
+const closeCards = async (page) => { for (const x of await page.locator('dialog[open][data-stackable] .ui-sheet-close').all()) await x.click() }
+const openCard = async (c) => (await closeCards(c.page()), await c.locator('.squad-open').click())
 
 try {
   // --- Add photo: shown with "Removing background…", then the cut-out goes up as transparent WebP, then set_photo.
@@ -216,10 +220,12 @@ try {
     await d.getByRole('alert').filter({ hasText: PHOTO_TEXT }).waitFor()
     assert.equal(await page.getByText(PHOTO_TEXT).count(), 1, 'upload failure shown on another card')
     assert.equal(calls(mock).length, 2, 'command sent after a refused upload')
+    await open(page, 'Bisho Basnet')
     await c.getByText('Background removed', { exact: true }).waitFor()
 
     // Not a picture: said in words, nothing uploaded.
     const n = mock.uploads.length
+    await open(page, 'Dinesh Shrees')
     await d.locator('section.photo input[type=file]').setInputFiles({ name: 'x.heic', mimeType: 'image/heic', buffer: Buffer.from('not an image') })
     await d.getByText("Couldn't read that photo. Take a new one, or choose a JPEG, PNG, HEIC or WebP picture.").waitFor()
     assert.equal(mock.uploads.length, n)

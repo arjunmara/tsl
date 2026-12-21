@@ -106,18 +106,22 @@ async function fresh() {
 }
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
-const card = (page, name) => page.locator('details.squad-card', { hasText: name })
+const card = (page, name) => page.locator('.squad-card', { hasText: name })
 const calls = (mock, name) => mock.calls.filter((c) => c.cmd === name)
 const until = async (page, fn, what, ms = 8000) => {
   for (const t = Date.now(); !(await fn()); await page.waitForTimeout(50)) if (Date.now() - t > ms) assert.fail(`timed out: ${what}`)
 }
+
+// FT-11: a Player's or Staff card opens as a pop-up; any card already open is closed first.
+const closeCards = async (page) => { for (const x of await page.locator('dialog[open][data-stackable] .ui-sheet-close').all()) await x.click() }
+const openCard = async (c) => (await closeCards(c.page()), await c.locator('.squad-open').click())
 
 try {
   // --- View, full resolution with pinch-zoom inside the card, then Mark verified: the card collapses to Verified.
   {
     const { context, mock, page } = await fresh()
     const c = card(page, 'Bisho Basnet')
-    await c.locator('summary').click()
+    await openCard(c)
     assert.equal(await button(c, 'Mark verified').count(), 0, 'Mark verified before the scan was viewed')
     const url = page.url()
     await button(c, 'View document').click()
@@ -134,9 +138,9 @@ try {
     await until(page, async () => Math.round((await img.boundingBox()).width) === 800, 'not full resolution')
     const box = c.locator('.scan-zoom')
     assert.equal(await box.evaluate((b) => getComputedStyle(b).overflow + '|' + getComputedStyle(b).touchAction), 'auto|pan-x pan-y')
-    assert.ok(await box.evaluate((b) => b.closest('details.squad-card') !== null), 'full scan outside the card')
+    assert.ok(await box.evaluate((b) => b.closest('.squad-card') !== null), 'full scan outside the card')
     assert.equal(page.url(), url, 'viewer opened a page')
-    assert.equal(await page.getByRole('dialog').count(), 0, 'viewer opened a pop-up')
+    assert.equal(await page.getByRole('dialog').count(), 1, 'viewer opened a pop-up besides the card') // FT-11: the card itself is one
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, 'horizontal scroll')
     // Two fingers spread apart: the scan grows inside its box.
     const b = await box.boundingBox()
@@ -173,13 +177,13 @@ try {
     const { context, mock, page } = await fresh()
     mock.signFail = 1
     const c = card(page, 'Bisho Basnet')
-    await c.locator('summary').click()
+    await openCard(c)
     await button(c, 'View document').click()
     await c.getByText("Couldn't open the document. Check the signal, then tap View document again.", { exact: true }).waitFor()
     await button(c, 'View document').click()
     await c.locator('.scan-figure img').waitFor()
     const g = card(page, 'Gita Rana')
-    await g.locator('summary').click()
+    await openCard(g)
     assert.equal(await button(g, 'View document').count(), 0)
     await g.getByText('12-34', { exact: true }).waitFor()
     mock.answers.verify_eligibility = [{ ok: false, code: 'document_incomplete', message: 'Add the document type and number first.' }]

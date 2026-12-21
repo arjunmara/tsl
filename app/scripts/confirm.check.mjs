@@ -100,15 +100,15 @@ const until = async (page, fn, what, ms = 8000) => {
 }
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 const text = (scope, t) => scope.getByText(t, { exact: true })
-const sheet = (page) => page.getByRole('dialog')
+const sheet = (page) => page.locator('dialog[open]:not([data-stackable])')
 const openTeam = async (page) => {
   await page.goto(`${base}/t/${T}`)
   await page.getByRole('tab', { name: 'Teams' }).click()
   await button(page, 'Open RTM United').click()
   await page.waitForURL((u) => u.pathname === `/t/${T}/teams/${TEAM}`)
-  await page.locator('details.squad-card').first().click()
+  await page.locator('.squad-card .squad-open').first().click()
 }
-const shirt = (page) => page.locator('details.squad-card').first().getByLabel('Shirt number', { exact: true })
+const shirt = (page) => page.locator('.squad-card').first().getByLabel('Shirt number', { exact: true })
 const setShirt = async (page, v) => {
   await shirt(page).fill(v)
   await shirt(page).blur()

@@ -140,15 +140,14 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
         {starters !== null && maxBench !== null && (
           <p className="meta">{t('From {from} to {to} Players: {starters} starters and up to {bench} on the bench.', { from: starters, to: starters + maxBench, starters, bench: maxBench })}</p>
         )}
-        {byPosition(form.players).map(([label, players], i) => (i === 0 || players.length > 0) && (
-          <div key={label} className="squad-group">
-            {i > 0 || players.length > 0 ? <h3 className="label squad-group-title">{t(label)}</h3> : null}
-            <div className="squad-grid">
-              {i === 0 && !confirming && <AddPlayer form={form} run={run} />}
-              {players.map((p) => <PlayerCard key={p.id} player={p} form={form} run={run} />)}
-            </div>
-          </div>
-        ))}
+        {/* One grid with the headings in it: a card that changes group keeps its state (and its open pop-up). */}
+        <div className="squad-grid">
+          {byPosition(form.players).flatMap(([label, players], i) => [
+            ...(players.length ? [<h3 key={label} className="label squad-group-title">{t(label)}</h3>] : []),
+            ...(i === 0 && !confirming ? [<AddPlayer key="add" form={form} run={run} />] : []),
+            ...players.map((p) => <PlayerCard key={p.id} player={p} form={form} run={run} />),
+          ])}
+        </div>
         {confirming && <AddPlayer form={form} run={run} />}
         {!confirming && <QuickAdd form={form} run={run} />}
       </section>
@@ -393,6 +392,7 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
 /** One Player: a summary line that opens the card; each field saves on leaving it. */
 function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: RegistrationForm; run: Run }) {
   const confirming = useContext(Confirming)
+  const [open, setOpen] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   // Bumped when a position change is refused or cancelled: the boxes show the saved positions again.
   const [posUndo, setPosUndo] = useState(0)
@@ -442,8 +442,8 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
   }
 
   return (
-    <details className="squad-card" id={`player-${p.id}`}>
-      <summary>
+    <div className="squad-card" id={`player-${p.id}`}>
+      <button type="button" className="squad-open" onClick={() => setOpen(true)}>
         <span className="squad-face">
           <Avatar name={p.name} photo={p.photo} />
           <span className="squad-number" aria-hidden="true">
@@ -451,13 +451,15 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
             <span className="label">{p.positions.join(' ')}</span>
           </span>
         </span>
-        <span className="body-strong squad-name">{p.shirtNumber !== null && <span className="ui-visually-hidden">#{p.shirtNumber} </span>}{p.name}</span>
+        <span className="body-strong squad-name"><span className="ui-visually-hidden">{t('Open')} {p.shirtNumber !== null && `#${p.shirtNumber} `}</span>{p.name}</span>
         {p.positions.length > 0 && <span className="ui-visually-hidden"> · {positionLine(p.positions)}</span>}
         <span className={`meta squad-flags${hasDocument(p, form.organiser) ? '' : ' squad-needs'}`}>{documentLine(p)}</span>
         <span className="ui-visually-hidden"> · {consentLine(p)}</span>
         {p.sameAs && <span className="meta"> · {t('Suggested: same as {name}', { name: p.name })}</span>}
-      </summary>
-      <div className="squad-card-body">
+      </button>
+      <Sheet open={open} stackable title={p.shirtNumber !== null ? `#${p.shirtNumber} ${p.name}` : p.name} closeLabel={t("Close {name}'s card", { name: p.name })}
+        onClose={() => setOpen(false)}>
+      {({ close }) => <div className="squad-card-body">
         <Field key={`name${rev}`} label={t("Player's name")} value={p.name} onSave={(name) => void save({ name })} required requiredMessage={t(messages.player_name_required)}
           validate={checkName} autoComplete="off" />
         <Field key={`shirt${rev}`} label={t('Shirt number')} value={p.shirtNumber === null ? '' : String(p.shirtNumber)} onSave={(v) => void save({ shirt_number: Number(v) })} required
@@ -489,8 +491,10 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
             after={t('Deleted; name, Team and matches kept. Backups keep it for up to 30 days.')} actionLabel={t('Delete personal details')}
             onConfirm={() => void run('erase_player_personal_data', { player_id: p.id }, p.id).then(setProblem)} />
         )}
-      </div>
-    </details>
+        <SecondaryButton label={t("Close {name}'s card", { name: p.name })} onClick={close} />
+      </div>}
+      </Sheet>
+    </div>
   )
 }
 
@@ -860,6 +864,7 @@ function AddStaff({ form, run }: { form: RegistrationForm; run: Run }) {
 }
 
 function StaffCard({ staff: s, form, run }: { staff: StaffMember; form: RegistrationForm; run: Run }) {
+  const [open, setOpen] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const rev = useContext(Revert)
   const confirming = useContext(Confirming)
@@ -870,12 +875,14 @@ function StaffCard({ staff: s, form, run }: { staff: StaffMember; form: Registra
   // A role the rules no longer allow still shows, so the person sees what to change.
   const roles = form.rules.staffRoles.includes(s.role) ? form.rules.staffRoles : [s.role, ...form.rules.staffRoles]
   return (
-    <details className="squad-card">
-      <summary>
+    <div className="squad-card">
+      <button type="button" className="squad-open" onClick={() => setOpen(true)}>
         <span className="squad-face"><Avatar name={s.name} photo={s.photo} /></span>
-        <span className="body-strong squad-name">{s.name}</span>
+        <span className="body-strong squad-name"><span className="ui-visually-hidden">{t('Open')} </span>{s.name}</span>
         <span className="meta"> {roleLabel(s.role)}</span>
-      </summary>
+      </button>
+      <Sheet open={open} stackable title={s.name} closeLabel={t("Close {name}'s card", { name: s.name })} onClose={() => setOpen(false)}>
+      {({ close }) => <div className="squad-card-body">
       <Field key={rev} label={t("Staff member's name")} value={s.name} onSave={(name) => void save({ name })} required
         requiredMessage={t(messages.staff_name_required)} validate={checkName} autoComplete="off" />
       <RoleSelect roles={roles} value={s.role} onChange={(role) => void save({ role })} />
@@ -885,7 +892,10 @@ function StaffCard({ staff: s, form, run }: { staff: StaffMember; form: Registra
         before={`${s.name}, ${roleLabel(s.role)}`} after={t('Removed from the Staff')} actionLabel={t('Remove {name}', { name: s.name })}
         note={confirming ? t(messages.logged_note) : undefined}
         onConfirm={() => void run('remove_staff', { staff_id: s.id }, s.id, undefined, 'given').then(setProblem)} />
-    </details>
+      <SecondaryButton label={t("Close {name}'s card", { name: s.name })} onClick={close} />
+      </div>}
+      </Sheet>
+    </div>
   )
 }
 
@@ -894,11 +904,7 @@ function Progress({ form }: { form: RegistrationForm }) {
   const { starters, maxBench } = form.rules
   const g = squadProgress(form.players, starters, starters !== null && maxBench !== null ? starters + maxBench : null, form.organiser)
   const show = (id: string) => {
-    const d = document.getElementById(`player-${id}`) as HTMLDetailsElement | null
-    if (!d) return
-    d.open = true
-    d.scrollIntoView({ block: 'start' })
-    d.querySelector('summary')?.focus()
+    document.getElementById(`player-${id}`)?.querySelector<HTMLButtonElement>('.squad-open')?.click()
   }
   return (
     <section className="card squad-progress">

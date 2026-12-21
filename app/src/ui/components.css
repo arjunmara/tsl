@@ -119,6 +119,31 @@ a.ui-button { /* a link that looks like a button, e.g. a mailto */
 .ui-sheet-title {
   margin: 0;
 }
+/* A sheet with a close button: title and × stay at the top while the body scrolls. */
+.ui-sheet-head {
+  position: sticky;
+  top: calc(-1 * var(--spacing-5));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  margin: calc(-1 * var(--spacing-5)) 0 var(--spacing-3);
+  padding: var(--spacing-5) 0 var(--spacing-2);
+  background: var(--surface);
+}
+.ui-sheet-close {
+  flex: none;
+  width: var(--spacing-touch-min);
+  height: var(--spacing-touch-min);
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-full);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
 .ui-sheet-change {
   margin: var(--spacing-3) 0 var(--spacing-5);
 }

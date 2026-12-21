@@ -715,4 +715,6 @@ export const ne: Record<string, string> = {
   Defenders: 'डिफेन्डर',
   Midfielders: 'मिडफिल्डर',
   Forwards: 'फरवार्ड',
+  Open: 'खोल्नुहोस्',
+  "Close {name}'s card": '{name} को कार्ड बन्द गर्नुहोस्',
 }

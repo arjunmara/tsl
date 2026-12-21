@@ -123,7 +123,7 @@ const addDoc = async (f) => {
   await f.getByLabel('Document number', { exact: true }).fill('430010249')
 }
 const staffForm = (page) => page.locator('form.squad-add', { hasText: 'Add staff' })
-const card = (page, name) => page.locator('details.squad-card', { hasText: name })
+const card = (page, name) => page.locator('.squad-card', { hasText: name })
 const fill = async (scope, label, value) => {
   await scope.getByLabel(label, { exact: true }).fill(value)
   await scope.getByLabel(label, { exact: true }).blur()
@@ -135,6 +135,10 @@ const openTeam = async (page, players = 0) => {
   await page.waitForURL((u) => u.pathname === `/t/${T}/teams/${TEAM}`)
   await text(page, `Players · ${players}`).waitFor()
 }
+
+// FT-11: a Player's or Staff card opens as a pop-up; any card already open is closed first.
+const closeCards = async (page) => { for (const x of await page.locator('dialog[open][data-stackable] .ui-sheet-close').all()) await x.click() }
+const openCard = async (c) => (await closeCards(c.page()), await c.locator('.squad-open').click())
 
 try {
   // --- Open a Team: inside the App bar and tabs (Teams selected), the link card and every form section; on a phone the
@@ -223,8 +227,9 @@ try {
     mock.answers.edit_player = [{ ok: false, code: 'version_conflict', message: 'Someone else changed this first.',
       conflict: { current_version: 2, current: { name: 'Rita K. Rana' }, changed_by: 'Team manager', changed_at: '2026-11-10T04:15:00Z' } }]
     const c = card(page, 'Rita Rana')
-    await c.locator('summary').click()
+    await openCard(c)
     await fill(c, "Player's name", 'Rita Organiser')
+    await closeCards(page)
     await button(page, 'Review this change').click()
     const sheet = page.getByRole('dialog')
     await sheet.getByText('Changed by Team manager', { exact: false }).waitFor()

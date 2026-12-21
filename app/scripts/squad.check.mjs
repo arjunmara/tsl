@@ -194,7 +194,7 @@ const addDoc = async (page, f, { scan = true } = {}) => {
   }
 }
 const staffForm = (page) => page.locator('form.squad-add', { hasText: 'Add staff' })
-const card = (page, name) => page.locator('details.squad-card', { hasText: name })
+const card = (page, name) => page.locator('.squad-card', { hasText: name })
 const fill = async (scope, label, value) => {
   await scope.getByLabel(label, { exact: true }).fill(value)
   await scope.getByLabel(label, { exact: true }).blur()
@@ -207,6 +207,10 @@ const outbox = (page) => page.evaluate(() => new Promise((res) => {
   }
 }))
 const noScroll = async (page) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, 'horizontal scroll')
+
+// FT-11: a Player's or Staff card opens as a pop-up; any card already open is closed first.
+const closeCards = async (page) => { for (const x of await page.locator('dialog[open][data-stackable] .ui-sheet-close').all()) await x.click() }
+const openCard = async (c) => (await closeCards(c.page()), await c.locator('.squad-open').click())
 
 try {
   // --- Add player: form checks in words first; then one add_player with every field, listed, Save status visible.
@@ -273,7 +277,7 @@ try {
 
     // Edit: each field saves on leaving it, versioned by the Player.
     const c = card(page, 'Bisho Basnet')
-    await c.locator('summary').click()
+    await openCard(c)
     await fill(c, "Player's name", 'Bisho B')
     await until(page, async () => calls(mock, 'edit_player').length === 1, 'name edit not sent')
     const [e] = calls(mock, 'edit_player')
@@ -299,7 +303,7 @@ try {
 
     // A consenting adult whose date of birth makes them a minor: the guardian's name is asked for, and both go in one change.
     const sita = card(page, 'Sita KC')
-    await sita.locator('summary').click()
+    await openCard(sita)
     const sent = calls(mock, 'edit_player').length
     await fill(sita, 'Date of birth', KID)
     await text(sita, "Add the parent or guardian's name.").waitFor()
@@ -308,7 +312,7 @@ try {
     await until(page, async () => calls(mock, 'edit_player').length === sent + 1, 'date of birth and guardian not sent')
     const flip = calls(mock, 'edit_player').at(-1)
     assert.deepEqual([flip.date_of_birth, flip.consent, flip.given_by], [KID, true, 'Gita KC'])
-    await sita.locator('summary').click()
+    await sita.getByRole('button', { name: "Close Sita KC's card", exact: true }).first().click()
 
     // Squad full: the server's reasons in words; nothing waits.
     await openAdd(page)
@@ -329,7 +333,7 @@ try {
     await closeAdd(page)
 
     // Remove through a Confirm sheet naming the Player.
-    await card(page, 'Yugal KC').locator('summary').click()
+    await openCard(card(page, 'Yugal KC'))
     await page.getByRole('button', { name: 'Remove Yugal KC from the Squad' }).click()
     await button(page, 'Remove Yugal KC').click()
     await until(page, async () => calls(mock, 'remove_player').length === 1, 'remove not sent')
@@ -365,7 +369,7 @@ try {
     assert.deepEqual(mock.calls.map((c) => c.cmd).filter((c) => c === 'add_player' || c === 'set_name_public'), ['add_player', 'set_name_public'])
     await closeAdd(page)
     const c = card(page, 'Bisho Basnet')
-    await c.locator('summary').click()
+    await openCard(c)
     const own = c.getByLabel("Show Bisho Basnet's name on the public tournament page")
     await own.waitFor()
     assert.equal(await own.isChecked(), true, 'the saved consent is not shown')
@@ -389,7 +393,7 @@ try {
     await text(page, 'Ram Thapa added as Coach.').waitFor()
     assert.equal(await page.locator('form.squad-add [aria-invalid="true"]').count(), 0, 'the emptied Staff form shows errors after an add')
     const c = card(page, 'Ram Thapa')
-    await c.locator('summary').click()
+    await openCard(c)
     await c.getByLabel('Role').selectOption('manager')
     await until(page, async () => calls(mock, 'edit_staff').length === 1, 'role change not sent')
     assert.deepEqual([calls(mock, 'edit_staff')[0].role, calls(mock, 'edit_staff')[0].expected_version], ['manager', 1])
@@ -505,14 +509,15 @@ try {
     const { context, mock, page } = await fresh({ players: [player(P(1), 'Sita KC', 7, ADULT, true, 'Sita KC'), player(P(2), 'Anup Karki', 8, KID),
       player(P(3), 'Yugal KC', 9, KID)], staff: [{ id: 'a1', name: 'Ram Thapa', role: 'coach', version: 1 }] })
     mock.down = true
-    await card(page, 'Sita KC').locator('summary').click()
+    await openCard(card(page, 'Sita KC'))
     await fill(card(page, 'Sita KC'), "Player's name", 'Sita K')
     await card(page, 'Sita K').getByLabel('Photo consent given').uncheck()
-    await card(page, 'Yugal KC').locator('summary').click()
+    await openCard(card(page, 'Yugal KC'))
     await page.getByRole('button', { name: 'Remove Yugal KC from the Squad' }).click()
     await button(page, 'Remove Yugal KC').click()
-    await card(page, 'Ram Thapa').locator('summary').click()
+    await openCard(card(page, 'Ram Thapa'))
     await card(page, 'Ram Thapa').getByLabel('Role').selectOption('manager')
+    await closeCards(page)
     await fill(staffForm(page), "Staff member's name", 'Hari Pun')
     await button(staffForm(page), 'Add this Staff member').click()
     await button(page, 'Send this Team for review').click()
@@ -520,7 +525,7 @@ try {
     await page.reload()
     await card(page, 'Sita K').getByText('no photo consent').waitFor()
     assert.equal(await card(page, 'Yugal KC').count(), 0, 'removed Player shown')
-    await until(page, async () => (await card(page, 'Ram Thapa').locator('summary').textContent()).includes('Manager'), `role not shown: ${await card(page, 'Ram Thapa').locator('summary').textContent()}`)
+    await until(page, async () => (await card(page, 'Ram Thapa').locator('.squad-open').textContent()).includes('Manager'), `role not shown: ${await card(page, 'Ram Thapa').locator('.squad-open').textContent()}`)
     await card(page, 'Hari Pun').waitFor()
     await text(page, 'Submitted').waitFor()
     mock.down = false
@@ -589,7 +594,7 @@ try {
       const { context, mock, page } = await fresh({ deadline: closed ? '2026-11-03' : OPEN_DAY, players: [player(P, 'Ramesh Chudara', 7, ADULT)] })
       mock.history = [row(8, 'KTM', 2, 1, 1, 0, 0, 0, []), row(7, 'FSW', 3, 0, 0, 0, 1, 0, ['player_of_tournament', 'best_goalkeeper'])]
       const scope = closed ? page.locator('li', { hasText: 'Ramesh Chudara' }) : card(page, 'Ramesh Chudara')
-      if (!closed) await card(page, 'Ramesh Chudara').locator('summary').click()
+      if (!closed) await openCard(card(page, 'Ramesh Chudara'))
       await button(scope, "Show Ramesh Chudara's history").click()
       await button(scope, "Hide Ramesh Chudara's history").waitFor()
       const toggle = button(scope, "Hide Ramesh Chudara's history")
@@ -610,7 +615,7 @@ try {
     // Empty, then failed (a server error) with Load the history again, then offline.
     const { context, mock, page } = await fresh({ players: [player(P, 'Ramesh Chudara', 7, ADULT)] })
     const scope = card(page, 'Ramesh Chudara')
-    await scope.locator('summary').click()
+    await openCard(scope)
     await button(scope, "Show Ramesh Chudara's history").click()
     await text(scope, 'No history found.').waitFor()
     await button(scope, "Hide Ramesh Chudara's history").click()
@@ -651,7 +656,7 @@ try {
     await closeAdd(page)
     await card(page, 'Ram Thapa').getByText('· Goalkeeper, Forward').waitFor()
     const c = card(page, 'Ram Thapa')
-    await c.locator('summary').click()
+    await openCard(c)
     await c.getByLabel('Defender', { exact: true }).check()
     await until(page, async () => calls(mock, 'set_positions').length === 2, 'card change not sent')
     assert.deepEqual(calls(mock, 'set_positions')[1].positions, ['GK', 'DF', 'FW'])
@@ -664,9 +669,9 @@ try {
     await text(page, 'Players · 2').waitFor()
     const body = await page.locator('main').innerText()
     assert.ok(body.includes('Dilson Sunar'), 'both Players are listed')
-    assert.ok((await card(page, 'Sita KC').locator('summary').textContent()).includes('#7 Sita KC'), 'the number is not read with the name')
+    assert.ok((await card(page, 'Sita KC').locator('.squad-open').textContent()).includes('#7 Sita KC'), 'the number is not read with the name')
     assert.ok(!/Dilson Sunar\s*·\s*#/.test(body) && !body.includes('null') && !body.includes('NaN'), `a null shirt number is shown: ${body}`)
-    await card(page, 'Dilson Sunar').locator('summary').click()
+    await openCard(card(page, 'Dilson Sunar'))
     assert.equal(await card(page, 'Dilson Sunar').getByLabel('Shirt number', { exact: true }).inputValue(), '')
     assert.equal(calls(mock, 'edit_player').length, 0)
     await context.close()
@@ -679,7 +684,13 @@ try {
     await text(prog, '1 / 3').waitFor()
     await text(prog, '1 more needed').waitFor()
     await button(prog, "Add Sita KC's document").click()
-    assert.equal(await page.locator('#player-p-num').evaluate((d) => d.open), true, 'card not opened')
+    await page.locator('#player-p-num dialog[open]').waitFor()
+    // A first position moves the card to its group: the pop-up stays open.
+    await page.locator('#player-p-num dialog[open]').getByLabel('Goalkeeper', { exact: true }).check()
+    await until(page, async () => calls(mock, 'set_positions').length === 1, 'position not sent')
+    await text(page.locator('.squad-grid'), 'Goalkeepers').waitFor()
+    assert.equal(await page.locator('#player-p-num dialog[open]').count(), 1, 'the pop-up closed when the card changed group')
+    await button(page, "Close Sita KC's card").first().click()
     await button(page, 'Add several players at once').click()
     const d = page.locator('dialog[open]')
     const row = async (n, name, shirt) => {
