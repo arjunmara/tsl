@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { forgetRefused, send, type Upload } from '../../domain/commands'
 import { formatDay, inZone } from '../../domain/format'
 import { removeBackground } from '../../domain/cutout'
@@ -29,6 +30,8 @@ type Run = (name: string, args: Record<string, unknown>, versionOf?: string, upl
 type Ask = { title: string; before: string; after: string; actionLabel: string }
 /** What run answers when the Confirm sheet was cancelled: nothing was sent, and it is not a problem to show. */
 const CANCELLED = ''
+/** Where an Organiser's Team page wants the progress and Players on a laptop (FT-11, design 4); null: in place. */
+export const SquadSlot = createContext<HTMLElement | null>(null)
 /** Counts the cancelled changes: a field remounts and shows its saved value again. */
 const Revert = createContext(0)
 /** True once the Season has started: the Organiser's changes are confirmed first and logged. */
@@ -127,6 +130,36 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
     return r.code === 'lineup_violation' && r.message ? r.message : messageFor(r.code)
   }
   const { starters, maxBench } = form.rules
+  const desk = useDesk()
+  const docked = !!form.organiser && desk && !confirming
+  // The slot TeamPage keeps at its top; only used when docked.
+  const slot = useContext(SquadSlot)
+  const top = docked ? slot : null
+  const players = (
+    <>
+          {!confirming && <Progress form={form} />}
+          <section className="card squad">
+            <h2 className="body-strong">{t('Players')} · {form.players.length}</h2>
+            {starters !== null && maxBench !== null && (
+              <p className="meta">{t('From {from} to {to} Players: {starters} starters and up to {bench} on the bench.', { from: starters, to: starters + maxBench, starters, bench: maxBench })}</p>
+            )}
+            <div className={docked ? 'squad-desk' : undefined}>
+            {/* One grid with the headings in it: a card that changes group keeps its state (and its open pop-up). */}
+            <div className="squad-grid">
+              {byPosition(form.players).flatMap(([label, players], i) => [
+                ...(players.length ? [<h3 key={label} className="label squad-group-title">{t(label)}</h3>] : []),
+                ...(i === 0 && !confirming && !docked ? [<AddPlayer key="add" form={form} run={run} />] : []),
+                ...players.map((p) => <PlayerCard key={p.id} player={p} form={form} run={run} />),
+              ])}
+              {docked && !form.players.length && <p className="body">{t('No Players yet. Add the first one with the form.')}</p>}
+            </div>
+            {docked && <AddPlayer form={form} run={run} docked />}
+            </div>
+            {confirming && <AddPlayer form={form} run={run} />}
+            {!confirming && <QuickAdd form={form} run={run} />}
+          </section>
+    </>
+  )
   return (
     <Confirming.Provider value={confirming}>
     <Revert.Provider value={reverted}>
@@ -134,23 +167,9 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
       <ConfirmSheet open={!!asking} title={asking?.title ?? ''} before={asking?.before ?? ''} after={asking?.after ?? ''}
         actionLabel={asking?.actionLabel ?? t('Confirm this change')} note={t(messages.logged_note)}
         onConfirm={() => asking?.answer(true)} onClose={() => (asking?.answer(false), setAsking(null))} />
-      {!confirming && <Progress form={form} />}
-      <section className="card squad">
-        <h2 className="body-strong">{t('Players')} · {form.players.length}</h2>
-        {starters !== null && maxBench !== null && (
-          <p className="meta">{t('From {from} to {to} Players: {starters} starters and up to {bench} on the bench.', { from: starters, to: starters + maxBench, starters, bench: maxBench })}</p>
-        )}
-        {/* One grid with the headings in it: a card that changes group keeps its state (and its open pop-up). */}
-        <div className="squad-grid">
-          {byPosition(form.players).flatMap(([label, players], i) => [
-            ...(players.length ? [<h3 key={label} className="label squad-group-title">{t(label)}</h3>] : []),
-            ...(i === 0 && !confirming ? [<AddPlayer key="add" form={form} run={run} />] : []),
-            ...players.map((p) => <PlayerCard key={p.id} player={p} form={form} run={run} />),
-          ])}
-        </div>
-        {confirming && <AddPlayer form={form} run={run} />}
-        {!confirming && <QuickAdd form={form} run={run} />}
-      </section>
+      {/* An Organiser on a laptop gets the progress and the Players at the top of the Team page (design 4): moved there in the
+          page's own order, so the keyboard follows what is seen. */}
+      {top ? createPortal(<>{players}</>, top) : players}
       <section className="card squad">
         <h2 className="body-strong">{t('Staff')} · {form.staff.length}</h2>
         <div className="squad-grid">{form.staff.map((s) => <StaffCard key={s.id} staff={s} form={form} run={run} />)}</div>
@@ -210,7 +229,24 @@ const shirtCheck = (players: SquadPlayer[], self?: string) => (v: string) => {
  * emptied for the next one, until "Finish adding players". Once the Season has started the form stays in the page, since
  * each change there opens its own Confirm sheet and sheets never stack.
  */
-function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
+/** True on a laptop-wide screen, where an Organiser gets the add form docked beside the Squad (FT-11, design 4). */
+const DESK = '(min-width: 1024.02px)'
+function useDesk() {
+  const [on, setOn] = useState(() => matchMedia(DESK).matches)
+  useEffect(() => {
+    const q = matchMedia(DESK)
+    const change = () => setOn(q.matches)
+    q.addEventListener('change', change)
+    return () => q.removeEventListener('change', change)
+  }, [])
+  return on
+}
+
+/**
+ * docked: the Organiser's desktop form, always open beside the Squad. Enter adds and goes back to the name; the document
+ * is folded away and optional (the Team still can't be sent without one); "Just added" can undo each add.
+ */
+function AddPlayer({ form, run, docked = false }: { form: RegistrationForm; run: Run; docked?: boolean }) {
   const confirming = useContext(Confirming)
   const { ref, showErrors, values, clearErrors } = useForm()
   const [open, setOpen] = useState(false)
@@ -229,6 +265,7 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
   const typeId = useId()
   const fileId = useId()
   const needScan = !form.organiser
+  const [added, setAdded] = useState<{ id: string; name: string; shirt: string }[]>([])
   const who = givenByField(isMinor(dob))
   const publicName = nameConsent && isMinor(dob)
   // The id is made before the name lookup and reused by add_player, so a "Yes" names the Player that is added (Story 6.3).
@@ -278,7 +315,8 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
     if (busy || reading) return
     const v = values()
     // The document's own gaps show with the field errors, all at once.
-    const docGap = !docType ? t(messages.document_type_required) : needScan && !scan ? t(messages.document_scan_required) : null
+    const docGap = docked && !docType && !v?.['document-number'] ? null
+      : !docType ? t(messages.document_type_required) : needScan && !scan ? t(messages.document_scan_required) : null
     setProblem(docGap)
     if (!v || docGap) return
     setBusy(true)
@@ -298,22 +336,49 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
     if (positions.length) await run('set_positions', { player_id: id, positions }, undefined, undefined, 'given')
     const same = looked.name.trim().toLowerCase() === name.trim().toLowerCase() ? picked : null
     if (same) await run('suggest_same_person', { player_id: id, candidate_id: same }, undefined, undefined, 'given')
-    // The document goes with the Player: its record, and the scan uploaded before its command.
+    // The document goes with the Player: its record, and the scan uploaded before its command (none yet: docked, left for later).
     const recordId = crypto.randomUUID()
     await noteNew(recordId)
     const path = `${form.team.tournamentId}/${form.team.id}/${id}/${crypto.randomUUID()}.webp`
-    const docRefused = await run('add_eligibility', { player_id: id, record_id: recordId, document_type: docType, document_number: v['document-number'],
+    const docRefused = docked && !docType ? null : await run('add_eligibility', { player_id: id, record_id: recordId, document_type: docType, document_number: v['document-number'],
       ...(scan ? { scan_path: path, scan_name: scan.name } : {}) }, undefined,
     scan ? { bucket: scanBucket, path, blob: scan.blob, contentType: scan.blob.type || 'image/webp', upsert: false } : undefined, 'given')
     setBusy(false)
     setNotice(docRefused ? t("{name} added, but the document wasn't saved: {why} Open {name} below to add it.", { name, why: docRefused }) : t('{name} added.', { name }))
+    if (docked) setAdded((a) => [{ id, name, shirt: v['shirt-number']! }, ...a].slice(0, 8))
     reset()
     // Ready for the next Player: back to the top of the sheet, on the name.
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('form.squad-add input[name="player-name"]')?.focus())
   }
 
+  const documentFields = () => (
+      <fieldset className="choices squad-document">
+        <legend className="body-strong">{t('Document')}</legend>
+        <div className="ui-field">
+          <label htmlFor={typeId} className="body-strong">{t('Document type')}</label>
+          <select id={typeId} className="ui-input" value={docType} onChange={(ev) => (setDocType(ev.target.value), setProblem(null))}>
+            <option value="">{t('Choose a document type')}</option>
+            {DOCUMENT_TYPES.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
+          </select>
+        </div>
+        <Field label={t('Document number')} name="document-number" value="" onSave={() => {}} required={!docked || !!docType} requiredMessage={t(messages.document_number_required)}
+          validate={(v) => (v.length > 40 ? t(messages.number_long) : null)} showErrors={showErrors} autoComplete="off" />
+        <div className="ui-field">
+          <span className="body-strong">{needScan ? t('Document scan') : t('Document scan (optional for a paper sheet)')}</span>
+          {scan && <p className="body eligibility-file"><span>{scan.name}</span><span className="meta"> · {t('only the organiser sees it')}</span></p>}
+          <input id={fileId} className="ui-visually-hidden file-input" type="file" accept="image/*" disabled={reading}
+            onChange={(ev) => (void pick(ev.target.files?.[0]), (ev.target.value = ''))} />
+          <label htmlFor={fileId} className="ui-button ui-secondary file-button" aria-disabled={reading || undefined}>
+            {reading ? t('Reading the document scan…') : scan ? t('Replace the document scan') : t('Add a photo of the document')}
+          </label>
+        </div>
+      </fieldset>
+  )
+
   const fields = () => (
-    <form key={key} ref={ref} noValidate className="squad-add" onSubmit={(e) => (e.preventDefault(), void add())}>
+    <form key={key} ref={ref} noValidate className="squad-add" onSubmit={(e) => (e.preventDefault(), void add())}
+      // Docked on a laptop: Enter in any box adds the Player (the buttons aren't submit buttons).
+      onKeyDown={docked ? (e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') { e.preventDefault(); void add() } } : undefined}>
       <p role="status" className="body squad-toast">{notice}</p>
       <Field label={t("Player's name")} name="player-name" value="" onSave={look} required requiredMessage={t(messages.player_name_required)}
         validate={checkName} showErrors={showErrors} autoComplete="off" />
@@ -332,28 +397,9 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
           validate={checkDob} showErrors={showErrors} min="1940-01-01" max={today()} hint={formatDay} />
       </div>
       <PositionsBox value={positions} onChange={setPositions} />
-      <fieldset className="choices squad-document">
-        <legend className="body-strong">{t('Document')}</legend>
-        <div className="ui-field">
-          <label htmlFor={typeId} className="body-strong">{t('Document type')}</label>
-          <select id={typeId} className="ui-input" value={docType} onChange={(ev) => (setDocType(ev.target.value), setProblem(null))}>
-            <option value="">{t('Choose a document type')}</option>
-            {DOCUMENT_TYPES.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
-          </select>
-        </div>
-        <Field label={t('Document number')} name="document-number" value="" onSave={() => {}} required requiredMessage={t(messages.document_number_required)}
-          validate={(v) => (v.length > 40 ? t(messages.number_long) : null)} showErrors={showErrors} autoComplete="off" />
-        <div className="ui-field">
-          <span className="body-strong">{needScan ? t('Document scan') : t('Document scan (optional for a paper sheet)')}</span>
-          {scan && <p className="body eligibility-file"><span>{scan.name}</span><span className="meta"> · {t('only the organiser sees it')}</span></p>}
-          <input id={fileId} className="ui-visually-hidden file-input" type="file" accept="image/*" disabled={reading}
-            onChange={(ev) => (void pick(ev.target.files?.[0]), (ev.target.value = ''))} />
-          <label htmlFor={fileId} className="ui-button ui-secondary file-button" aria-disabled={reading || undefined}>
-            {reading ? t('Reading the document scan…') : scan ? t('Replace the document scan') : t('Add a photo of the document')}
-          </label>
-        </div>
-      </fieldset>
+      {docked ? <details className="squad-doc-fold"><summary className="body-strong">{t('Document (optional now)')}</summary>{documentFields()}</details> : documentFields()}
       <ConsentBox form={form} checked={consent} onChange={setConsent} />
+
       {isMinor(dob) && <NameConsentBox name={looked.name.trim() || t('this Player')} checked={nameConsent} onChange={setNameConsent} />}
       {consent && <Field label={who.label} name="given-by" value="" onSave={setPhotoBy} required requiredMessage={who.requiredMessage}
         validate={checkName} showErrors={showErrors} autoComplete="off" />}
@@ -364,6 +410,26 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
     </form>
   )
 
+  if (docked) {
+    return (
+      <aside className="squad-dock card" aria-labelledby={`${typeId}-dock`}>
+        <h3 id={`${typeId}-dock`} className="title">{t('Add a player')}</h3>
+        {fields()}
+        {added.length > 0 && (
+          <div className="squad-recent">
+            <h4 className="label">{t('Just added')}</h4>
+            {added.map((a) => (
+              <p key={a.id} className="body">
+                <span>#{a.shirt} {a.name}</span>
+                <SecondaryButton label={t('Undo adding {name}', { name: a.name })}
+                  onClick={() => void run('remove_player', { player_id: a.id }, a.id, undefined, 'given').then((why) => (why ? setProblem(why) : setAdded((x) => x.filter((y) => y.id !== a.id))))} />
+              </p>
+            ))}
+          </div>
+        )}
+      </aside>
+    )
+  }
   if (confirming) {
     return (
       <div className="squad-add-inline">
@@ -929,7 +995,9 @@ function Progress({ form }: { form: RegistrationForm }) {
       {g.noDocument.length > 0 && (
         <>
           <h3 className="body-strong">{t('Still needs a document')}</h3>
-          {g.noDocument.map((p) => <SecondaryButton key={p.id} label={t("Add {name}'s document", { name: p.name })} onClick={() => show(p.id)} />)}
+          <div className="squad-gaps">
+            {g.noDocument.map((p) => <SecondaryButton key={p.id} label={t("Add {name}'s document", { name: p.name })} onClick={() => show(p.id)} />)}
+          </div>
         </>
       )}
     </section>

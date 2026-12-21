@@ -14,6 +14,7 @@ import { StatusPill } from '../../ui/StatusPill'
 import { blocked } from '../auth/form'
 import { Problem } from '../auth/Screen'
 import { ClosedTeam, TeamEditor } from '../register/Register'
+import { SquadSlot } from '../register/Squad'
 import { UUID } from '../setup/Setup'
 import { seasonQs, type Head } from './Home'
 import { shareLink, teamStatusLabel, useTeams } from './Teams'
@@ -75,6 +76,7 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
   }
 
   const token = team ? linkToken(team.linkId) : null
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
     <div className="team-pane">
       <header className="team-bar">
@@ -98,6 +100,8 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
               <span className="body">Team code {team.code}</span>
               <StatusPill state={team.status === 'approved' ? 'done' : 'pending'} label={teamStatusLabel[team.status]} />
             </p>
+            {/* On a laptop the Squad's progress and Players render here, above the link and review cards (FT-11, design 4). */}
+            <div ref={setSlot} className="squad-top" />
             <section className="card">
               <h2 className="body-strong">Registration link</h2>
               {token ? (
@@ -122,7 +126,9 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
             </section>
             {(canReissue || h.season.status === 'started') && <Review team={team} tournamentId={tournamentId} seasonId={h.season.id} started={h.season.status === 'started'} done={reload}
               rearrange={() => navigate(`/t/${tournamentId}${seasonQs(h)}`, { state: { tab: 'matches' } })} deleted={back} />}
-            <TeamSheet key={team.status} tournamentId={tournamentId} seasonId={h.season.id} teamId={team.id} />
+            <SquadSlot.Provider value={slot}>
+              <TeamSheet key={team.status} tournamentId={tournamentId} seasonId={h.season.id} teamId={team.id} />
+            </SquadSlot.Provider>
           </>
         )}
       </div>

@@ -716,5 +716,9 @@ export const ne: Record<string, string> = {
   Midfielders: 'मिडफिल्डर',
   Forwards: 'फरवार्ड',
   Open: 'खोल्नुहोस्',
+  'Document (optional now)': 'कागजात (अहिले ऐच्छिक)',
+  'Just added': 'भर्खरै थपिएका',
+  'Undo adding {name}': '{name} थपेको रद्द गर्नुहोस्',
+  'No Players yet. Add the first one with the form.': 'अझै खेलाडी छैनन्। फारमबाट पहिलो थप्नुहोस्।',
   "Close {name}'s card": '{name} को कार्ड बन्द गर्नुहोस्',
 }

@@ -636,12 +636,13 @@
   text-decoration: underline;
 }
 @media (min-width: 1024.02px) {
+  /* FT-11 design 4: a narrow Team list, the open Team with its Squad grid and the docked add form taking the rest. */
   .home:has(.teams-split) {
-    max-width: 80rem;
+    max-width: 100rem;
   }
   .teams-split {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(16rem, 1fr) minmax(0, 3fr);
     gap: var(--spacing-5);
     align-items: start;
   }
@@ -1654,4 +1655,76 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
   display: flex;
   flex-direction: column;
   gap: var(--spacing-3);
+}
+
+/* The Organiser's desktop Squad (FT-11, design 4): cards on the left, the add form docked on the right and kept in view. */
+.squad-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+  gap: var(--spacing-4);
+  align-items: start;
+}
+.squad-dock {
+  position: sticky;
+  top: var(--spacing-3);
+  max-height: calc(100vh - 2 * var(--spacing-3));
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.squad-dock .squad-add {
+  border-top: 0;
+  padding-top: 0;
+}
+.squad-dock h3,
+.squad-dock h4 {
+  margin: 0;
+}
+.squad-doc-fold summary {
+  min-height: var(--spacing-touch-min);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.squad-recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  border-top: 1px solid var(--line);
+  padding-top: var(--spacing-3);
+}
+.squad-recent p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  margin: 0;
+}
+/* The slot at the top of the Organiser's Team page: its cards sit in the page's own column, with no box of its own. */
+.squad-top {
+  display: contents;
+}
+.squad-gaps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+/* On a laptop the progress is one row of counts and the "Add …'s document" buttons sit side by side. */
+@media (min-width: 1024.02px) {
+  .squad-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-4);
+  }
+  .squad-steps li {
+    border-top: 0;
+  }
+  .squad-gaps {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .squad-gaps .ui-button {
+    width: auto;
+  }
 }
