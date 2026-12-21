@@ -685,20 +685,108 @@
   flex: 1;
 }
 
-/* Players and Staff on the Registration link form (Story 2.3): a summary line per person that opens its card. */
-.squad-card {
-  border-top: 1px solid var(--line);
-  padding-top: var(--spacing-2);
+/* Players and Staff on the Registration link form (FT-11): a grid of cards grouped by position; an opened card takes the full row to edit. */
+.squad-group-title {
+  margin: var(--spacing-3) 0 var(--spacing-2);
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+.squad-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--spacing-3);
+}
+.squad-card,
+.squad-tile {
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-lg);
+  background: var(--surface);
+  padding: var(--spacing-3);
 }
 .squad-card summary {
-  min-height: var(--spacing-touch-min);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  min-height: 7rem;
   cursor: pointer;
   overflow-wrap: anywhere;
+  list-style: none;
+}
+.squad-card summary::-webkit-details-marker {
+  display: none;
 }
 .squad-card[open] {
+  grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-3);
+  border-color: var(--ink);
+}
+.squad-card[open] summary {
+  min-height: 0;
+}
+.squad-face {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.squad-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--rounded-full);
+  background: var(--bg);
+  color: var(--ink-muted);
+  object-fit: cover;
+}
+.squad-number {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-1);
+  color: var(--ink);
+}
+.squad-number .label {
+  color: var(--ink-muted);
+}
+.squad-name {
+  margin-top: var(--spacing-1);
+}
+.squad-needs {
+  color: var(--action-ink);
+}
+.squad-add-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  min-height: 7rem;
+  border: 2px dashed var(--ink);
+  color: var(--ink);
+  cursor: pointer;
+}
+.squad-add-tile::before {
+  content: '+' / '';
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--rounded-full);
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+/* "Ram Thapa added." as a green banner; empty, it takes no room but stays a live region. */
+.squad-toast:not(:empty) {
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--rounded-md);
+  background: color-mix(in srgb, var(--saved) 14%, var(--surface));
+  color: var(--ink);
+}
+.squad-toast:empty {
+  margin: 0;
 }
 .squad-add {
   display: flex;

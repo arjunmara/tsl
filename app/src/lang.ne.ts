@@ -710,4 +710,9 @@ export const ne: Record<string, string> = {
   'Add another player row': 'अर्को खेलाडीको पङ्क्ति थप्नुहोस्',
   'Add these players': 'यी खेलाडी थप्नुहोस्',
   'Adding the Players…': 'खेलाडी थप्दै…',
+  'No position yet': 'स्थान अझै छैन',
+  Goalkeepers: 'गोलकिपर',
+  Defenders: 'डिफेन्डर',
+  Midfielders: 'मिडफिल्डर',
+  Forwards: 'फरवार्ड',
 }

@@ -18,7 +18,7 @@ import { StatusPill } from '../../ui/StatusPill'
 import { blocked, useForm } from '../auth/form'
 import { Problem } from '../auth/Screen'
 import { PlayerHistory } from './PlayerHistory'
-import { squadProgress } from '../../domain/squadProgress'
+import { hasDocument, squadProgress } from '../../domain/squadProgress'
 
 /** Sends one Squad command for the Team (after its file, if any); returns the refusal in words (dropped from the queue), else null. */
 type Run = (name: string, args: Record<string, unknown>, versionOf?: string, upload?: Upload, change?: Ask | 'given') => Promise<string | null>
@@ -60,6 +60,18 @@ const documentLine = ({ eligibility: e }: SquadPlayer) =>
   (e?.documentType && e.documentNumber && e.scanName ? t('{document} added', { document: documentLabel(e.documentType) }) : t('document still needed'))
 /** "Goalkeeper, Defender": the Player's positions in words, '' when none. */
 const positionLine = (ps: readonly Position[]) => ps.map((k) => t(POSITIONS.find(([c]) => c === k)![1])).join(', ')
+const GROUPS: Record<Position, string> = { GK: 'Goalkeepers', DF: 'Defenders', MF: 'Midfielders', FW: 'Forwards' }
+/** The Squad as the cards show it: Players with no position first (beside the add tile), then by first position; each by shirt number. */
+const byPosition = (players: SquadPlayer[]): [string, SquadPlayer[]][] => {
+  const sorted = [...players].sort((a, b) => (a.shirtNumber ?? 100) - (b.shirtNumber ?? 100))
+  return [['No position yet', sorted.filter((p) => !p.positions.length)],
+    ...POSITIONS.map(([k]) => [GROUPS[k], sorted.filter((p) => p.positions[0] === k)] as [string, SquadPlayer[]])]
+}
+/** The person's photo, else their initials in a circle. */
+function Avatar({ name, photo }: { name: string; photo: Photo | null }) {
+  return photo?.url ? <img className="squad-avatar" src={photo.url} alt="" />
+    : <span className="squad-avatar label" aria-hidden="true">{name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => Array.from(w)[0]).join('').toUpperCase()}</span>
+}
 
 /** Tick boxes for the positions a Player plays (FT-11); a Player may have several. Shows a tick at once; remount it to show `value` again. */
 function PositionsBox({ value: saved, onChange }: { value: readonly Position[]; onChange: (v: Position[]) => void }) {
@@ -128,13 +140,21 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
         {starters !== null && maxBench !== null && (
           <p className="meta">{t('From {from} to {to} Players: {starters} starters and up to {bench} on the bench.', { from: starters, to: starters + maxBench, starters, bench: maxBench })}</p>
         )}
-        {form.players.map((p) => <PlayerCard key={p.id} player={p} form={form} run={run} />)}
-        <AddPlayer form={form} run={run} />
+        {byPosition(form.players).map(([label, players], i) => (i === 0 || players.length > 0) && (
+          <div key={label} className="squad-group">
+            {i > 0 || players.length > 0 ? <h3 className="label squad-group-title">{t(label)}</h3> : null}
+            <div className="squad-grid">
+              {i === 0 && !confirming && <AddPlayer form={form} run={run} />}
+              {players.map((p) => <PlayerCard key={p.id} player={p} form={form} run={run} />)}
+            </div>
+          </div>
+        ))}
+        {confirming && <AddPlayer form={form} run={run} />}
         {!confirming && <QuickAdd form={form} run={run} />}
       </section>
       <section className="card squad">
         <h2 className="body-strong">{t('Staff')} · {form.staff.length}</h2>
-        {form.staff.map((s) => <StaffCard key={s.id} staff={s} form={form} run={run} />)}
+        <div className="squad-grid">{form.staff.map((s) => <StaffCard key={s.id} staff={s} form={form} run={run} />)}</div>
         <AddStaff form={form} run={run} />
       </section>
       {!confirming && <Submit form={form} run={run} />}
@@ -193,7 +213,7 @@ const shirtCheck = (players: SquadPlayer[], self?: string) => (v: string) => {
  */
 function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
   const confirming = useContext(Confirming)
-  const { ref, showErrors, values } = useForm()
+  const { ref, showErrors, values, clearErrors } = useForm()
   const [open, setOpen] = useState(false)
   const [key, setKey] = useState(0)
   const [dob, setDob] = useState('')
@@ -251,6 +271,7 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
     setDocType('')
     setScan(null)
     setProblem(null)
+    clearErrors()
     setKey((n) => n + 1)
   }
 
@@ -294,7 +315,7 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
 
   const fields = () => (
     <form key={key} ref={ref} noValidate className="squad-add" onSubmit={(e) => (e.preventDefault(), void add())}>
-      <p role="status" className="body">{notice}</p>
+      <p role="status" className="body squad-toast">{notice}</p>
       <Field label={t("Player's name")} name="player-name" value="" onSave={look} required requiredMessage={t(messages.player_name_required)}
         validate={checkName} showErrors={showErrors} autoComplete="off" />
       {looked.found.map((c) => (
@@ -354,7 +375,9 @@ function AddPlayer({ form, run }: { form: RegistrationForm; run: Run }) {
   }
   return (
     <>
-      <PrimaryButton label={t('Add a player')} onClick={() => (setNotice(''), setOpen(true))} />
+      <button type="button" className="squad-tile squad-add-tile body-strong" onClick={() => (setNotice(''), setOpen(true))}>
+        {t('Add a player')}
+      </button>
       <Sheet open={open} title={t('Add a player')} onClose={() => (setOpen(false), setProblem(null))}>
         {({ close }) => (
           <>
@@ -421,9 +444,17 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
   return (
     <details className="squad-card" id={`player-${p.id}`}>
       <summary>
-        <span className="body-strong">{p.shirtNumber !== null && `#${p.shirtNumber} `}{p.name}</span>
-        {p.positions.length > 0 && <span className="meta"> · {positionLine(p.positions)}</span>}
-        <span className="meta squad-flags"> {documentLine(p)} · {consentLine(p)}</span>
+        <span className="squad-face">
+          <Avatar name={p.name} photo={p.photo} />
+          <span className="squad-number" aria-hidden="true">
+            {p.shirtNumber !== null && <span className="display-md">{p.shirtNumber}</span>}
+            <span className="label">{p.positions.join(' ')}</span>
+          </span>
+        </span>
+        <span className="body-strong squad-name">{p.shirtNumber !== null && <span className="ui-visually-hidden">#{p.shirtNumber} </span>}{p.name}</span>
+        {p.positions.length > 0 && <span className="ui-visually-hidden"> · {positionLine(p.positions)}</span>}
+        <span className={`meta squad-flags${hasDocument(p, form.organiser) ? '' : ' squad-needs'}`}>{documentLine(p)}</span>
+        <span className="ui-visually-hidden"> · {consentLine(p)}</span>
         {p.sameAs && <span className="meta"> · {t('Suggested: same as {name}', { name: p.name })}</span>}
       </summary>
       <div className="squad-card-body">
@@ -786,7 +817,7 @@ function RoleSelect({ roles, value, onChange }: { roles: string[]; value: string
 }
 
 function AddStaff({ form, run }: { form: RegistrationForm; run: Run }) {
-  const { ref, showErrors, values } = useForm()
+  const { ref, showErrors, values, clearErrors } = useForm()
   const roles = form.rules.staffRoles
   const [key, setKey] = useState(0)
   const [role, setRole] = useState(roles[0] ?? '')
@@ -811,13 +842,14 @@ function AddStaff({ form, run }: { form: RegistrationForm; run: Run }) {
     if (p === CANCELLED) return
     if (p) return setProblem(p)
     setNotice(t('{name} added as {role}.', { name: v['staff-name']!, role: roleLabel(picked) }))
+    clearErrors()
     setKey((n) => n + 1)
   }
 
   return (
     <form key={key} ref={ref} noValidate className="squad-add" onSubmit={(e) => (e.preventDefault(), void add())}>
       <h3 className="body-strong">{t('Add staff')}</h3>
-      <p role="status" className="body">{notice}</p>
+      <p role="status" className="body squad-toast">{notice}</p>
       <Field label={t("Staff member's name")} name="staff-name" value="" onSave={() => {}} required requiredMessage={t(messages.staff_name_required)}
         validate={checkName} showErrors={showErrors} autoComplete="off" />
       <RoleSelect roles={roles} value={picked} onChange={setRole} />
@@ -840,7 +872,8 @@ function StaffCard({ staff: s, form, run }: { staff: StaffMember; form: Registra
   return (
     <details className="squad-card">
       <summary>
-        <span className="body-strong">{s.name}</span>
+        <span className="squad-face"><Avatar name={s.name} photo={s.photo} /></span>
+        <span className="body-strong squad-name">{s.name}</span>
         <span className="meta"> {roleLabel(s.role)}</span>
       </summary>
       <Field key={rev} label={t("Staff member's name")} value={s.name} onSave={(name) => void save({ name })} required
@@ -947,7 +980,7 @@ function QuickAdd({ form, run }: { form: RegistrationForm; run: Run }) {
         {({ close }) => (
           <form noValidate className="squad-add" onSubmit={(e) => (e.preventDefault(), void save())}>
             <p className="meta">{t('Name, shirt number and date of birth now. Add documents and photos later from each Player.')}</p>
-            <p role="status" className="body">{notice}</p>
+            <p role="status" className="body squad-toast">{notice}</p>
             {rows.map((r, i) => (
               <fieldset key={r.id} className="squad-document">
                 <legend className="body-strong">{t('Player {n}', { n: i + 1 })}</legend>

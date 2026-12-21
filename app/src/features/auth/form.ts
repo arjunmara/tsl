@@ -22,7 +22,9 @@ export function useForm() {
       [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].map((i) => [i.name || i.autocomplete, i.type === 'password' ? i.value : i.value.trim()]),
     )
   }
-  return { ref, showErrors, values }
+  /** For a form that empties itself after a success: the fresh fields start without errors. */
+  const clearErrors = () => setShowErrors(false)
+  return { ref, showErrors, values, clearErrors }
 }
 
 /** PrimaryButton props: disabled with a reason while busy or blocked. */
