@@ -1551,3 +1551,24 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
 .history-scroll table { border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .history-scroll th, .history-scroll td { padding: var(--spacing-1) var(--spacing-2); text-align: left; }
 .history-scroll tfoot { font-weight: 600; }
+
+/* Registration progress at the top of the Squad: one line per requirement, its count and a status pill. */
+.squad-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.squad-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  min-height: var(--spacing-touch-min);
+  border-top: 1px solid var(--line);
+}
+.squad-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}

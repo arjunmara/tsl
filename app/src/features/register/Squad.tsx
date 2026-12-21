@@ -18,6 +18,7 @@ import { StatusPill } from '../../ui/StatusPill'
 import { blocked, useForm } from '../auth/form'
 import { Problem } from '../auth/Screen'
 import { PlayerHistory } from './PlayerHistory'
+import { squadProgress } from '../../domain/squadProgress'
 
 /** Sends one Squad command for the Team (after its file, if any); returns the refusal in words (dropped from the queue), else null. */
 type Run = (name: string, args: Record<string, unknown>, versionOf?: string, upload?: Upload, change?: Ask | 'given') => Promise<string | null>
@@ -121,6 +122,7 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
       <ConfirmSheet open={!!asking} title={asking?.title ?? ''} before={asking?.before ?? ''} after={asking?.after ?? ''}
         actionLabel={asking?.actionLabel ?? t('Confirm this change')} note={t(messages.logged_note)}
         onConfirm={() => asking?.answer(true)} onClose={() => (asking?.answer(false), setAsking(null))} />
+      {!confirming && <Progress form={form} />}
       <section className="card squad">
         <h2 className="body-strong">{t('Players')} · {form.players.length}</h2>
         {starters !== null && maxBench !== null && (
@@ -128,6 +130,7 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
         )}
         {form.players.map((p) => <PlayerCard key={p.id} player={p} form={form} run={run} />)}
         <AddPlayer form={form} run={run} />
+        {!confirming && <QuickAdd form={form} run={run} />}
       </section>
       <section className="card squad">
         <h2 className="body-strong">{t('Staff')} · {form.staff.length}</h2>
@@ -416,7 +419,7 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
   }
 
   return (
-    <details className="squad-card">
+    <details className="squad-card" id={`player-${p.id}`}>
       <summary>
         <span className="body-strong">{p.shirtNumber !== null && `#${p.shirtNumber} `}{p.name}</span>
         {p.positions.length > 0 && <span className="meta"> · {positionLine(p.positions)}</span>}
@@ -850,6 +853,134 @@ function StaffCard({ staff: s, form, run }: { staff: StaffMember; form: Registra
         note={confirming ? t(messages.logged_note) : undefined}
         onConfirm={() => void run('remove_staff', { staff_id: s.id }, s.id, undefined, 'given').then(setProblem)} />
     </details>
+  )
+}
+
+/** What the Squad still needs before it can be sent, counted from the form itself; each Player without a document opens their card. */
+function Progress({ form }: { form: RegistrationForm }) {
+  const { starters, maxBench } = form.rules
+  const g = squadProgress(form.players, starters, starters !== null && maxBench !== null ? starters + maxBench : null, form.organiser)
+  const show = (id: string) => {
+    const d = document.getElementById(`player-${id}`) as HTMLDetailsElement | null
+    if (!d) return
+    d.open = true
+    d.scrollIntoView({ block: 'start' })
+    d.querySelector('summary')?.focus()
+  }
+  return (
+    <section className="card squad-progress">
+      <h2 className="body-strong">{t('Registration progress')}</h2>
+      <ul className="squad-steps">
+        <li>
+          <span className="body">{t('Players')} <span className="body-strong">{g.max !== null ? `${g.count} / ${g.max}` : g.count}</span></span>
+          {g.short ? <StatusPill state="pending" label={t('{n} more needed', { n: g.short })} />
+            : g.over ? <StatusPill state="pending" label={t('{n} over the limit', { n: g.over })} />
+            : g.count > 0 && <StatusPill state="done" label={t('Enough Players')} />}
+        </li>
+        <li>
+          <span className="body">{t('Documents')} <span className="body-strong">{g.documents} / {g.count}</span></span>
+          {g.count > 0 && (g.noDocument.length ? <StatusPill state="pending" label={t('{n} missing', { n: g.noDocument.length })} />
+            : <StatusPill state="done" label={t('All added')} />)}
+        </li>
+        <li>
+          <span className="body">{t('Photos')} <span className="body-strong">{g.photos} / {g.count}</span></span>
+          <span className="meta">{t('optional')}</span>
+        </li>
+      </ul>
+      {g.noDocument.length > 0 && (
+        <>
+          <h3 className="body-strong">{t('Still needs a document')}</h3>
+          {g.noDocument.map((p) => <SecondaryButton key={p.id} label={t("Add {name}'s document", { name: p.name })} onClick={() => show(p.id)} />)}
+        </>
+      )}
+    </section>
+  )
+}
+
+type Row = { id: string; name: string; shirt: string; dob: string; error: string | null }
+const blankRows = (): Row[] => [0, 1, 2].map(() => ({ id: crypto.randomUUID(), name: '', shirt: '', dob: '', error: null }))
+
+/**
+ * Quick add: several Players at once with only name, shirt number and date of birth (what add_player needs); documents and
+ * photos are added later in each Player's card. Rows with a problem stay with it in words; the others are sent. A row keeps
+ * its Player id until it is sent, so a retry never adds the same Player twice.
+ */
+function QuickAdd({ form, run }: { form: RegistrationForm; run: Run }) {
+  const [open, setOpen] = useState(false)
+  const [rows, setRows] = useState(blankRows)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const set = (id: string, f: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...f, error: null } : r)))
+
+  async function save() {
+    if (busy) return
+    const filled = rows.filter((r) => r.name.trim() || r.shirt.trim() || r.dob)
+    const check = (r: Row) => {
+      const shirt = r.shirt.trim()
+      if (!r.name.trim()) return t(messages.player_name_required)
+      if (!shirt) return t(messages.shirt_required)
+      if (filled.some((o) => o !== r && o.shirt.trim() !== '' && Number(o.shirt) === Number(shirt))) return t('Shirt number {v} is used twice in this list.', { v: shirt })
+      if (!r.dob) return t(messages.dob_required)
+      return checkName(r.name.trim()) ?? shirtCheck(form.players)(shirt) ?? checkDob(r.dob)
+    }
+    setBusy(true)
+    setNotice('')
+    let added = 0
+    const kept: Row[] = []
+    for (const r of filled) {
+      const error = check(r)
+      if (error) { kept.push({ ...r, error }); continue }
+      await noteNew(r.id)
+      const why = await run('add_player', { player_id: r.id, name: r.name.trim(), shirt_number: Number(r.shirt), date_of_birth: r.dob, consent: false })
+      if (why) kept.push({ ...r, error: why })
+      else added++
+    }
+    setBusy(false)
+    setRows(kept.length ? kept : blankRows())
+    setNotice(kept.length ? t('{added} added. Fix the rows below.', { added }) : t('{added} added.', { added }))
+  }
+
+  return (
+    <>
+      <SecondaryButton label={t('Add several players at once')} onClick={() => (setNotice(''), setOpen(true))} />
+      <Sheet open={open} title={t('Add several players')} onClose={() => setOpen(false)}>
+        {({ close }) => (
+          <form noValidate className="squad-add" onSubmit={(e) => (e.preventDefault(), void save())}>
+            <p className="meta">{t('Name, shirt number and date of birth now. Add documents and photos later from each Player.')}</p>
+            <p role="status" className="body">{notice}</p>
+            {rows.map((r, i) => (
+              <fieldset key={r.id} className="squad-document">
+                <legend className="body-strong">{t('Player {n}', { n: i + 1 })}</legend>
+                <div className="ui-field">
+                  <label htmlFor={`${r.id}-name`} className="body-strong">{t("Player's name")}</label>
+                  <input id={`${r.id}-name`} className="ui-input" value={r.name} autoComplete="off" aria-invalid={!!r.error || undefined}
+                    onChange={(e) => set(r.id, { name: e.target.value })} />
+                </div>
+                <div className="squad-pair">
+                  <div className="ui-field">
+                    <label htmlFor={`${r.id}-shirt`} className="body-strong">{t('Shirt number')}</label>
+                    <input id={`${r.id}-shirt`} className="ui-input" value={r.shirt} inputMode="numeric" autoComplete="off" aria-invalid={!!r.error || undefined}
+                      onChange={(e) => set(r.id, { shirt: e.target.value })} />
+                  </div>
+                  <div className="ui-field">
+                    <label htmlFor={`${r.id}-dob`} className="body-strong">{t('Date of birth')}</label>
+                    <input id={`${r.id}-dob`} className="ui-input" type="date" value={r.dob} min="1940-01-01" max={today()} aria-invalid={!!r.error || undefined}
+                      onChange={(e) => set(r.id, { dob: e.target.value })} />
+                    {r.dob && <span className="meta">{formatDay(r.dob)}</span>}
+                  </div>
+                </div>
+                <Problem text={r.error} />
+                {rows.length > 1 && <SecondaryButton label={t('Remove player {n} from this list', { n: i + 1 })}
+                  onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))} />}
+              </fieldset>
+            ))}
+            <SecondaryButton label={t('Add another player row')} onClick={() => setRows((rs) => [...rs, ...blankRows().slice(0, 1)])} />
+            <PrimaryButton label={t('Add these players')} onClick={() => void save()} {...blocked(busy ? t('Adding the Players…') : false)} />
+            <SecondaryButton label={t('Finish adding players')} onClick={close} />
+          </form>
+        )}
+      </Sheet>
+    </>
   )
 }
 

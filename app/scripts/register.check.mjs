@@ -159,7 +159,7 @@ try {
     assert.deepEqual(await stored(page), ['tsl-register-auth'], 'session not under the link route key')
     assert.equal(await page.locator('a, [role="tab"], nav').count(), 0, 'a link, tab or navigation on the sealed page')
     // Only the Squad's own buttons (Story 2.3) and the language toggle (FT-4); none leads anywhere else.
-    const squad = ['नेपालीमा पढ्नुहोस्', 'Add a player', 'Add this Staff member', 'Send this Team for review']
+    const squad = ['नेपालीमा पढ्नुहोस्', 'Add a player', 'Add several players at once', 'Add this Staff member', 'Send this Team for review']
     for (const b of await page.getByRole('button').allTextContents()) assert.ok(squad.includes(b), `button on the open form: ${b}`)
     const banner = await page.locator('.deadline-banner').evaluate((el) => getComputedStyle(el).borderTopWidth)
     assert.equal(banner, '2px')

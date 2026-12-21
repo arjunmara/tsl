@@ -28,6 +28,7 @@
     "check:lang": "node scripts/lang.check.mjs",
     "check:register": "node scripts/register.check.mjs",
     "check:squad": "node scripts/squad.check.mjs",
+    "check:progress": "node scripts/progress.check.mjs",
     "check:eligibility": "node scripts/eligibility.check.mjs",
     "check:photos": "node scripts/photos.check.mjs",
     "check:paper": "node scripts/paper.check.mjs",

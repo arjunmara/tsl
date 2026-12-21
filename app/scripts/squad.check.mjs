@@ -669,6 +669,46 @@ try {
     await context.close()
   }
 
+  // --- FT-11: the progress card counts from the form and opens a Player missing a document; quick add sends the good rows and keeps the bad.
+  {
+    const { context, mock, page } = await fresh({ players: [player('p-num', 'Sita KC', 7, ADULT)] })
+    const prog = page.locator('.squad-progress')
+    await text(prog, '1 / 3').waitFor()
+    await text(prog, '1 more needed').waitFor()
+    await button(prog, "Add Sita KC's document").click()
+    assert.equal(await page.locator('#player-p-num').evaluate((d) => d.open), true, 'card not opened')
+    await button(page, 'Add several players at once').click()
+    const d = page.locator('dialog[open]')
+    const row = async (n, name, shirt) => {
+      const g = d.getByRole('group', { name: `Player ${n}`, exact: true })
+      await g.getByLabel("Player's name").fill(name)
+      await g.getByLabel('Shirt number').fill(shirt)
+      await g.getByLabel('Date of birth').fill(ADULT)
+    }
+    await row(1, 'Ram Thapa', '1')
+    await row(2, 'Hari BK', '1')
+    await row(3, 'Gita Rana', '7')
+    await button(d, 'Add another player row').click()
+    await row(4, 'Mina KC', '9')
+    await button(d, 'Add these players').click()
+    await text(d, '1 added. Fix the rows below.').waitFor()
+    assert.equal(await d.getByText('Shirt number 1 is used twice in this list.').count(), 2)
+    await text(d, 'Shirt number 7 is already used by Sita KC. Choose another number.').waitFor()
+    assert.deepEqual(calls(mock, 'add_player').map((a) => [a.name, a.shirt_number, a.consent]), [['Mina KC', 9, false]])
+    await d.getByRole('group', { name: 'Player 2', exact: true }).getByLabel('Shirt number').fill('2')
+    await d.getByRole('group', { name: 'Player 3', exact: true }).getByLabel('Shirt number').fill('3')
+    await button(d, 'Add these players').click()
+    // The server's Squad limit (3) refuses the last two: they stay in the list with its reason, the first is added.
+    await until(page, async () => (await d.getByText('Squad can have at most 3 Players. You have 4.').count()) === 2, 'refused rows not kept')
+    await text(d, '1 added. Fix the rows below.').waitFor()
+    assert.deepEqual(await d.getByLabel("Player's name").evaluateAll((es) => es.map((e) => e.value)), ['Hari BK', 'Gita Rana'])
+    const adds = calls(mock, 'add_player')
+    assert.deepEqual(adds.map((a) => a.name), ['Mina KC', 'Ram Thapa', 'Hari BK', 'Gita Rana'])
+    assert.equal(new Set(adds.map((a) => a.player_id)).size, 4)
+    await noScroll(page)
+    await context.close()
+  }
+
   console.log('ok')
 } finally {
   await browser.close()
