@@ -125,7 +125,7 @@ try {
 
     // Tap a card: the minimal Match detail.
     await card(page, 'SF · SF1').click()
-    await page.getByRole('heading', { name: 'Match' }).waitFor()
+    await page.getByRole('heading', { name: 'Match', exact: true }).waitFor()
     await text(page, 'SF · SF1').waitFor()
     await text(page, 'Kick-off not set').waitFor()
     await context.close()

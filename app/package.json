@@ -39,6 +39,7 @@
     "check:draw": "node scripts/draw.check.mjs",
     "check:arrange": "node scripts/arrange.check.mjs",
     "check:confirm": "node scripts/confirm.check.mjs",
+    "check:match-settings": "node scripts/match-settings.check.mjs",
     "check:standings": "node scripts/standings.check.mjs",
     "check:activity": "node scripts/activity.check.mjs",
     "check:start": "node scripts/start.check.mjs",

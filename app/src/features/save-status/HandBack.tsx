@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { discard, resend, sendMine, type OutboxEntry } from '../../domain/commands'
 import { playerNames } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
+import { formatText, type MatchFormat } from '../../domain/matches'
 import { messageFor, messages } from '../../domain/messages'
 import { t } from '../../lang'
 import { LAYER_NAMES, LAYERS, placeOf, type Layout } from '../../domain/overlay'
@@ -33,6 +34,7 @@ const layoutWords = (v: unknown) =>
  */
 export const show = (k: string, v: unknown): string =>
   typeof v === 'string' && (k === 'player_id' || k === 'assist_id') && playerNames.has(v) ? playerNames.get(v)!
+  : k === 'settings' ? formatText(v as Partial<MatchFormat> | null) || "The Season's settings"
   : k === 'layout' && v == null ? 'The default layout' : v == null || v === '' ? t('Not set') : typeof v === 'boolean' ? (v ? t('On') : t('Off'))
     : Array.isArray(v) ? (v.length ? v.map((x) => show(k, x)).join(', ') : t('None'))
       : k === 'layout' ? layoutWords(v) : typeof v !== 'string' ? JSON.stringify(v) : DATES.has(k) ? formatDate(v) || v : k === 'kick_off' ? when(v) : WORDS[v] ? t(WORDS[v]) : v

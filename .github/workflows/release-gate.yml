@@ -94,6 +94,8 @@ jobs:
         run: npm run check:start
       - name: Confirm before changes after start (Story 3.6)
         run: npm run check:confirm
+      - name: A Match's own match settings (FT-13)
+        run: npm run check:match-settings
       - name: Browse the Activity log (Story 3.7)
         run: npm run check:activity
       - name: Finish the Season (Story 3.8)

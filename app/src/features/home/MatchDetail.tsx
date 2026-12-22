@@ -3,6 +3,7 @@ import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands
 import { formatDay, formatDate, inZone, toBs } from '../../domain/format'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { matchMeta, matchSeason, overlayMatches, seasonMatches, type Match } from '../../domain/matches'
+import type { MatchSettings } from '../../domain/tournaments'
 import { messageFor, messages } from '../../domain/messages'
 import { backIcon, IconButton, PrimaryButton } from '../../ui/Button'
 import { ConfirmSheet } from '../../ui/ConfirmSheet'
@@ -10,6 +11,7 @@ import { Field } from '../../ui/Field'
 import { Problem } from '../auth/Screen'
 import { PackLink } from '../graphics/Pack'
 import { Unavailable, UUID } from '../setup/Setup'
+import { MatchSettingsForm } from './MatchSettingsForm'
 import { kickOffText, sideText } from './Fixtures'
 import { readHead } from './Home'
 import { Result } from './Result'
@@ -27,7 +29,7 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
   const seasonParam = useSearchParams()[0].get('season') ?? undefined
   const qs = seasonParam ? `?season=${seasonParam}` : ''
   const [seasonId, setSeasonId] = useState<string | null>(null)
-  const [season, setSeason] = useState<{ editable: boolean; started: boolean; finished: boolean; starts: string; ends: string }>({ editable: false, started: false, finished: false, starts: '', ends: '' })
+  const [season, setSeason] = useState<{ editable: boolean; started: boolean; finished: boolean; starts: string; ends: string; settings: MatchSettings | null }>({ editable: false, started: false, finished: false, starts: '', ends: '', settings: null })
   const pending = useOutbox().entries.length
   const [notice, setNotice] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -39,7 +41,7 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
       if (!live) return
       if (typeof h === 'string') return setMatch(h === 'missing' ? 'missing' : h)
       setSeasonId(h.season.id)
-      setSeason({ editable: h.season.status === 'registration' || h.season.status === 'started', started: h.season.status === 'started', finished: h.season.status === 'finished', starts: h.season.answers.starts_on, ends: h.season.answers.ends_on })
+      setSeason({ editable: h.season.status === 'registration' || h.season.status === 'started', started: h.season.status === 'started', finished: h.season.status === 'finished', starts: h.season.answers.starts_on, ends: h.season.answers.ends_on, settings: h.season.settings })
       const r = await seasonMatches(h.season.id)
       const queued = await queuedFor(tournamentId)
       const m = 'code' in r ? r.code : overlayMatches(r.matches, queued, h.season.id).find((x) => x.id === matchId) ?? 'missing'
@@ -88,6 +90,10 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
         {typeof match === 'object' && match && season.editable && seasonId && (
           <KickOffForm key={match.version} notice={notice} setNotice={setNotice} tournamentId={tournamentId} seasonId={seasonId} match={match} starts={season.starts} ends={season.ends}
             started={season.started} name={`${sideText(match.homeTeamId, match.homeSrc, byId)} v ${sideText(match.awayTeamId, match.awaySrc, byId)}`} />
+        )}
+        {typeof match === 'object' && match && season.editable && season.settings && seasonId && (
+          <MatchSettingsForm seasonId={seasonId} season={season.settings} match={match} started={season.started} onChanged={() => setAttempt((n) => n + 1)}
+            name={`${sideText(match.homeTeamId, match.homeSrc, byId)} v ${sideText(match.awayTeamId, match.awaySrc, byId)}`} />
         )}
       </div>
     </main>

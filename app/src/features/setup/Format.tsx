@@ -10,29 +10,29 @@ import { useForm } from '../auth/form'
 import { Frame, useLeave } from './Frame'
 
 type Props = { tournamentId: string; seasonId: string; initial: MatchSettings; presets: FormatPreset[] }
-type NumKey = 'periods' | 'half_time_minutes' | 'extra_time_periods' | 'extra_time_minutes' | 'max_substitutions'
+export type NumKey = 'periods' | 'half_time_minutes' | 'extra_time_periods' | 'extra_time_minutes' | 'max_substitutions'
   | 'foul_warning' | 'timeouts_per_period' | 'power_play_minutes'
 
 // The ranges app.season's check allows.
-const RANGES: Record<NumKey, [number, number]> = {
+export const RANGES: Record<NumKey, [number, number]> = {
   periods: [1, 4], half_time_minutes: [0, 30], extra_time_periods: [1, 2], extra_time_minutes: [1, 30],
   max_substitutions: [1, 50], foul_warning: [1, 20], timeouts_per_period: [0, 3], power_play_minutes: [1, 5],
 }
 const NUMS = Object.keys(RANGES) as NumKey[]
 const KEYS = SETTINGS.filter((k) => k !== 'format_preset')
 
-const LENGTH: [number, number] = [1, 60]
+export const LENGTH: [number, number] = [1, 60]
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** The length of each regular period: the saved list, or period_minutes for every period. */
 const lengthsOf = (s: MatchSettings, periods = s.periods): number[] => Array.from({ length: periods ?? 0 }, (_, i) => s.period_lengths?.[i] ?? s.period_minutes ?? 0)
 /** The settings that say these lengths: equal ones are just period_minutes (the server clears the list). */
 const lengthFields = (l: number[]): Partial<MatchSettings> => ({ period_lengths: l.every((x) => x === l[0]) ? null : l, period_minutes: l[0] ?? null })
-const checkLength = (v: string) => {
+export const checkLength = (v: string) => {
   const n = /^\d+$/.test(v) ? Number(v) : NaN
   return n >= LENGTH[0] && n <= LENGTH[1] ? null : numberRange(...LENGTH)
 }
 
-const checkNumber = (k: NumKey) => (v: string) => {
+export const checkNumber = (k: NumKey) => (v: string) => {
   const [min, max] = RANGES[k]
   const n = /^\d+$/.test(v) ? Number(v) : NaN
   if (k === 'max_substitutions' && !(n >= 1)) return messages.substitutions_max_needed

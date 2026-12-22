@@ -1,5 +1,10 @@
 import type { OutboxEntry } from './commands'
 import { supabase } from './supabase'
+import type { MatchSettings } from './tournaments'
+
+/** What one Match can set for itself (FT-13), keyed as app.match.settings. */
+export type MatchFormat = { periods: number; period_minutes: number; period_lengths: number[]; half_time_minutes: number
+  extra_time: boolean; extra_time_periods: number; extra_time_minutes: number }
 
 /** A Fixture: a side is a Team id, or while unknown a source label ("A1", "Winner SF1"); src is "Bye" for a Team that skipped round 1. */
 export type Match = {
@@ -13,10 +18,13 @@ export type Match = {
   walkover?: boolean
   /** A forfeit (FT-9): the Team that wins it 3–0 because the other side withdrew; hg and ag stay as played. */
   forfeitTo?: string | null
+  /** Only what differs from the Season's match settings; null: the Season's apply (FT-13). */
+  settings?: Partial<MatchFormat> | null
 }
 type Row = { id: string; stage: Match['stage']; round: string; label: string | null; ord: number; home_team_id: string | null; away_team_id: string | null
   home_src: string | null; away_src: string | null; kick_off: string | null; version: number; status?: string
-  hg?: number | null; ag?: number | null; home_pens?: number | null; away_pens?: number | null; walkover?: boolean; forfeit_to?: string | null }
+  hg?: number | null; ag?: number | null; home_pens?: number | null; away_pens?: number | null; walkover?: boolean; forfeit_to?: string | null
+  settings?: Partial<MatchFormat> | null }
 
 // The last read per Season, kept on the device (ids and labels only): offline, the cards show it.
 const key = (seasonId: string) => `tsl-matches:${seasonId}`
@@ -36,13 +44,13 @@ export async function seasonMatches(seasonId: string): Promise<{ matches: Match[
   if (!navigator.onLine) return kept()
   try {
     const { data, error, status } = await supabase.schema('app').from('match')
-      .select('id, stage, round, label, ord, home_team_id, away_team_id, home_src, away_src, kick_off, version, status, hg, ag, home_pens, away_pens, walkover, forfeit_to').eq('season_id', seasonId).order('ord')
+      .select('id, stage, round, label, ord, home_team_id, away_team_id, home_src, away_src, kick_off, version, status, hg, ag, home_pens, away_pens, walkover, forfeit_to, settings').eq('season_id', seasonId).order('ord')
     const season = await supabase.schema('app').from('season').select('fixtures_published_at').eq('id', seasonId)
     const bad = error ?? season.error ? (error ? status : season.status) : null
     if (bad !== null) return bad === 0 || !navigator.onLine ? kept() : { code: 'unknown' }
     const matches = (data as Row[]).map((r): Match => ({ id: r.id, stage: r.stage, round: r.round, label: r.label, ord: r.ord, homeTeamId: r.home_team_id,
       awayTeamId: r.away_team_id, homeSrc: r.home_src, awaySrc: r.away_src, kickOff: r.kick_off, version: r.version ?? 1, status: r.status ?? 'scheduled',
-      hg: r.hg, ag: r.ag, homePens: r.home_pens, awayPens: r.away_pens, walkover: !!r.walkover, forfeitTo: r.forfeit_to ?? null }))
+      hg: r.hg, ag: r.ag, homePens: r.home_pens, awayPens: r.away_pens, walkover: !!r.walkover, forfeitTo: r.forfeit_to ?? null, settings: r.settings ?? null }))
     const published = !!(season.data as { fixtures_published_at: string | null }[] | null)?.[0]?.fixtures_published_at
     try {
       localStorage.setItem(key(seasonId), JSON.stringify({ matches, published }))
@@ -54,6 +62,46 @@ export async function seasonMatches(seasonId: string): Promise<{ matches: Match[
     return kept()
   }
 }
+
+/** Every setting this Match is played with: its own laid over the Season's, with the server's defaults. */
+export function matchFormat(season: MatchSettings, own?: Partial<MatchFormat> | null): MatchFormat {
+  const periods = season.periods ?? 2
+  const minutes = season.period_minutes ?? 20
+  return { periods, period_minutes: minutes, period_lengths: season.period_lengths ?? Array<number>(periods).fill(minutes), half_time_minutes: season.half_time_minutes ?? 0,
+    extra_time: season.extra_time ?? false, extra_time_periods: season.extra_time_periods ?? 2, extra_time_minutes: season.extra_time_minutes ?? 5, ...own }
+}
+
+/** What of `f` differs from the Season's, as the server stores it, or null for nothing: the periods go together; extra time is for a knockout, and its lengths count only when it is on. */
+export function formatDiff(season: MatchSettings, stage: Match['stage'], f: MatchFormat): Partial<MatchFormat> | null {
+  const s = matchFormat(season)
+  const d: Partial<MatchFormat> = {}
+  if (f.period_lengths.join() !== s.period_lengths.join()) Object.assign(d, { periods: f.period_lengths.length, period_minutes: f.period_lengths[0], period_lengths: f.period_lengths })
+  if (f.half_time_minutes !== s.half_time_minutes) d.half_time_minutes = f.half_time_minutes
+  if (stage === 'knockout') {
+    if (f.extra_time !== s.extra_time) d.extra_time = f.extra_time
+    if (f.extra_time && f.extra_time_periods !== s.extra_time_periods) d.extra_time_periods = f.extra_time_periods
+    if (f.extra_time && f.extra_time_minutes !== s.extra_time_minutes) d.extra_time_minutes = f.extra_time_minutes
+  }
+  return Object.keys(d).length ? d : null
+}
+
+/** "2 × 15 min · straight to penalties": the settings given, in words; `season` fills in the half of the extra time that isn't. */
+export function formatText(f: Partial<MatchFormat> | null | undefined, season?: MatchSettings): string {
+  if (!f) return ''
+  const l = f.period_lengths
+  const extra = f.extra_time ?? (f.extra_time_periods != null || f.extra_time_minutes != null ? true : null)
+  const n = f.extra_time_periods ?? (season ? matchFormat(season).extra_time_periods : null)
+  const min = f.extra_time_minutes ?? (season ? matchFormat(season).extra_time_minutes : null)
+  return [
+    l && (l.every((x) => x === l[0]) ? `${l.length} × ${l[0]} min` : `${l.join(' + ')} min`),
+    f.half_time_minutes != null && `half-time ${f.half_time_minutes} min`,
+    extra === false && 'straight to penalties',
+    extra && `extra time${n != null && min != null ? ` ${n} × ${min} min` : min != null ? ` ${min} min` : n != null ? ` in ${n} ${n === 1 ? 'period' : 'periods'}` : ''}`,
+  ].filter(Boolean).join(' · ')
+}
+
+/** How this Match differs from the Season's settings now, in words; empty when it doesn't. */
+export const ownFormatText = (season: MatchSettings, m: Match) => (m.settings ? formatText(formatDiff(season, m.stage, matchFormat(season, m.settings)), season) : '')
 
 /** "SF · SF1", "Group A": the round, with the label when it adds something. */
 export const matchMeta = (m: Match) => (m.label && m.label !== m.round ? `${m.round} · ${m.label}` : m.round)

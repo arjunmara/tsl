@@ -5,7 +5,7 @@ import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, use
 import { forgetRefused, queuedFor, runCommand, send, useOutbox } from '../../domain/commands'
 import { suggestFixtures } from '../../domain/fixtures'
 import { formatDate, inZone } from '../../domain/format'
-import { matchMeta, overlayMatches, seasonMatches, staleFixtures, type Match } from '../../domain/matches'
+import { matchMeta, overlayMatches, ownFormatText, seasonMatches, staleFixtures, type Match } from '../../domain/matches'
 import { messageFor, messages } from '../../domain/messages'
 import type { Team } from '../../domain/teams'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
@@ -221,6 +221,7 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
     const s = sides.get(m.id)
     const home = sideText(s ? s.homeTeamId : m.homeTeamId, m.homeSrc, byId)
     const away = sideText(s ? s.awayTeamId : m.awayTeamId, m.awaySrc, byId)
+    const own = ownFormatText(h.season.settings, m)
     const body = (
       <>
         <span className="meta">{matchMeta(m)}</span>
@@ -234,6 +235,7 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
           : m.status === 'live'
             ? <span className="match-result"><StatusPill state="live" label="Live" /><span className="body-strong">{resultText(m) || '0–0'}</span></span>
             : <span className="meta">{kickOffText(m.kickOff)}</span>}
+        {own && <span className="meta">{own}</span>}
       </>
     )
     return { home, away, body }

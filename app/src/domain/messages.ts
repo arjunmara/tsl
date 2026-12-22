@@ -230,6 +230,9 @@ export const messages = {
   lineup_invalid: "The line-ups aren't valid. Check the Players and the kit colours.",
   match_started: 'The Match has kicked off, so the line-ups are fixed.',
   match_finished: 'This Match is finished.',
+  // A Match's own settings (FT-13)
+  match_settings_locked: 'The Match has kicked off, so its settings are fixed.',
+  match_settings_offline: "Changing this Match's settings needs a signal.",
   sides_unknown: 'This Match has no Teams yet.',
   take_offline: 'Opening a match needs a signal. Try opening the match again when you have one.',
   // Hand over and take over scoring (Story 4.8)

@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { queuedFor } from '../../domain/commands'
 import { messages } from '../../domain/messages'
-import { logoUrl, tournamentSetup, type SeasonAnswers, type SeasonSummary, type Structure } from '../../domain/tournaments'
+import { logoUrl, tournamentSetup, type MatchSettings, type SeasonAnswers, type SeasonSummary, type Structure } from '../../domain/tournaments'
 import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Problem } from '../auth/Screen'
 import { SaveStatusBar } from '../save-status/SaveStatusBar'
@@ -17,7 +17,7 @@ import { TeamPage } from './TeamPage'
 import { Teams } from './Teams'
 
 export type Head = {
-  name: string; logoPath: string | null; logoBlob: Blob | null; season: SeasonSummary & { answers: SeasonAnswers; structure: Structure }
+  name: string; logoPath: string | null; logoBlob: Blob | null; season: SeasonSummary & { answers: SeasonAnswers; settings: MatchSettings; structure: Structure }
   /** Every Season, newest first. */
   seasons: SeasonSummary[]
 }

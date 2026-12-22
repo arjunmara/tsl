@@ -126,7 +126,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live,apply_link,apply_info}"
+helpers="{match_rules,int_within,is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live,apply_link,apply_info}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -5116,6 +5116,96 @@ q "update app.season set registration_deadline = '2099-11-20' where id = '$S80'"
 [ "$(sal $A 80034 true)|$(apt $GA2 80035 $k80 5 'Late FC' '9800000002')|$(akey)" = "ok|ok|$k80" ] || fail "0080: the link on again keeps its key"
 q "update app.season set status = 'started' where id = '$S80'" >/dev/null
 [ "$(apt $GA2 80036 $k80 6 'Later FC' '9800000002')|$(sal $A 80037 false)|$(q "select app.apply_info('$k80')->>'open'")|$(ateams)" = 'season_started|season_started|false|4' ] || fail "0080: a started Season"
+
+# --- 0081 (FT-13): a Match's own settings over the Season's. S81 of T15 (started, 2 x 20, half-time 15, extra time 2 x 5; A organises, D9 scores):
+# group Matches G1 G2 G3 of one round, semi-finals F1 F2 F3, and F4 of another round. S82 has no extra time (H1) and is in registration.
+S81=21111111-0000-4000-8000-000000008101 S82=21111111-0000-4000-8000-000000008102
+f81() { printf '51111111-0000-4000-8000-0000000081%02d' "$1"; }
+t81() { printf '41111111-0000-4000-8000-0000000081%02d' "$1"; }
+q "insert into app.season (id, tournament_id, number, status, starters, max_bench, format_preset, periods, period_minutes, clock, half_time_minutes, extra_time, extra_time_periods, extra_time_minutes, shootout) values
+  ('$S81', '$T15', 81, 'started', 2, 2, 'custom', 2, 20, 'stopped', 15, true, 2, 5, true), ('$S82', '$T15', 82, 'registration', 2, 2, 'custom', 2, 20, 'stopped', 15, false, 2, 5, true);
+insert into app.team (id, tournament_id, season_id, name, code, kit_colour, status) values
+  ('$(t81 1)', '$T15', '$S81', 'Set A', 'STA', '#ff0000', 'approved'), ('$(t81 2)', '$T15', '$S81', 'Set B', 'STB', '#0000ff', 'approved'),
+  ('$(t81 3)', '$T15', '$S82', 'Set C', 'STC', '#ff0000', 'approved'), ('$(t81 4)', '$T15', '$S82', 'Set D', 'STD', '#0000ff', 'approved');
+insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id) values
+  ('$(f81 1)', '$T15', '$S81', 'group', 'Group A', 1, '$(t81 1)', '$(t81 2)'), ('$(f81 2)', '$T15', '$S81', 'group', 'Group A', 2, '$(t81 1)', '$(t81 2)'),
+  ('$(f81 3)', '$T15', '$S81', 'group', 'Group B', 3, '$(t81 1)', '$(t81 2)'),
+  ('$(f81 11)', '$T15', '$S81', 'knockout', 'Semi-final', 4, '$(t81 1)', '$(t81 2)'), ('$(f81 12)', '$T15', '$S81', 'knockout', 'Semi-final', 5, '$(t81 1)', '$(t81 2)'),
+  ('$(f81 13)', '$T15', '$S81', 'knockout', 'Semi-final', 6, '$(t81 1)', '$(t81 2)'), ('$(f81 14)', '$T15', '$S81', 'knockout', 'Final', 7, '$(t81 1)', '$(t81 2)'),
+  ('$(f81 21)', '$T15', '$S82', 'knockout', 'Final', 1, '$(t81 3)', '$(t81 4)');
+insert into app.match_lineup (tournament_id, season_id, match_id, team_id, side, starters, kit_colour)
+  select '$T15', m.season_id, m.id, t.team, t.side, '{}', '#ff0000' from app.match m join lateral (values (m.home_team_id, 'home'), (m.away_team_id, 'away')) t (team, side) on true
+  where m.season_id in ('$S81', '$S82');
+insert into app.scorer_device (tournament_id, season_id, user_id, label, status, number_hash, expires_at) values
+  ('$T15', '$S81', '$D9', 'Settings phone', 'approved', repeat('0', 64), now() + interval '1 hour'), ('$T15', '$S82', '$D9', 'Settings phone', 'approved', repeat('0', 64), now() + interval '1 hour');
+update app.match set scoring_device = '$D9' where season_id in ('$S81', '$S82')" >/dev/null
+# smf <user> <match> <settings> [whole] [confirmed] [version]; sf81 <match>: settings and version; ck81 <command> <match>
+s81() { q "select season_id from app.match where id = '$1'"; }
+smf() { tc "$1" "set_match_format(gen_random_uuid(), '$(s81 "$2")', '$2', ${6:-$(mver "$2")}, $([ "$3" = null ] && echo null || echo "'$3'::jsonb"), ${4:-false}, ${5:-true})"; }
+sf81() { q "select coalesce(settings::text, 'null') from app.match where id = '$1'"; }
+ck81() { tc $D9 "$1(gen_random_uuid(), '$(s81 "$2")', '$2', $(mver "$2"))"; }
+rules81() { as $D9 "select concat_ws('|', j->'rules'->>'periods', j->'rules'->>'period_lengths', j->'rules'->>'extra_time_periods', j->'rules'->>'extra_time_minutes') from (select app.console_match('$1') j) x"; }
+# Who may: an Organiser, confirmed once started; before the start with no confirmation. Clients can't call the resolver.
+[ "$(smf $A $(f81 1) '{"half_time_minutes": 5}' false false)|$(smf $B $(f81 1) '{"half_time_minutes": 5}')|$(smf $D9 $(f81 1) '{"half_time_minutes": 5}')" = 'confirmation_required|not_authorized|not_authorized' ] || fail "0081: who may change"
+out=$(as anon "select app.set_match_format(gen_random_uuid(), '$S81', '$(f81 1)', 1, null)" 2>&1 || true)
+[[ $out == *"permission denied for function"* ]] || fail "0081: anon can execute set_match_format: $out"
+out=$(as $A "select app.match_rules(m) from app.match m where m.id = '$(f81 1)'" 2>&1 || true)
+[[ $out == *"permission denied for function"* ]] || fail "0081: a client can execute match_rules: $out"
+# Refusals change nothing: out of range, wrong type, unknown key, list of another size, extra time on a group Match, not an object.
+for bad in '{"periods": 0}' '{"periods": 5}' '{"period_minutes": 0}' '{"period_minutes": 61}' '{"period_lengths": [61, 20]}' '{"periods": 2, "period_lengths": [10, 10, 10]}' '{"period_lengths": [10, 10, 10]}' \
+  '{"periods": 1, "period_lengths": []}' '{"period_lengths": [10, "x"]}' '{"period_lengths": 10}' '{"half_time_minutes": 31}' '{"half_time_minutes": 1.5}' '{"half_time_minutes": 5.0}' '{"half_time_minutes": "5"}' '{"half_time_minutes": null}' '{"clock": "running"}' '[1]' '5' \
+  '{"extra_time": false}' '{"extra_time_minutes": 5}' '{"extra_time_periods": 1}'; do
+  [ "$(smf $A $(f81 1) "$bad")" = settings_invalid ] || fail "0081: accepted on a group Match: $bad"
+done
+for bad in '{"extra_time": "yes"}' '{"extra_time_periods": 3}' '{"extra_time_minutes": 31}' '{"extra_time_minutes": 0}'; do
+  [ "$(smf $A $(f81 11) "$bad")" = settings_invalid ] || fail "0081: accepted on a knockout: $bad"
+done
+[ "$(smf $A $(f81 1) '{"half_time_minutes": 5}' false true 9)|$(tc $A "set_match_format(gen_random_uuid(), '$S82', '$(f81 1)', 1, null, false, true)")" = 'version_conflict|match_missing' ] || fail "0081: stale version or another Season's Match"
+[ "$(q "select count(*) from app.match where season_id = '$S81' and (settings is not null or version <> 1)")" = 0 ] || fail "0081: a refused change wrote"
+# A shorter Match: only the differences are kept, its clock limit is 15 min, the next Match keeps 20. The change is logged; a repeat answers alike.
+r1=$(as $A "select app.set_match_format('$(cmd 81001)', '$S81', '$(f81 1)', 1, '{\"periods\": 2, \"period_lengths\": [15, 15], \"half_time_minutes\": 15}', false, true)")
+r2=$(as $A "select app.set_match_format('$(cmd 81001)', '$S81', '$(f81 1)', 1, '{\"periods\": 2, \"period_lengths\": [15, 15], \"half_time_minutes\": 15}', false, true)")
+[ "$r1" = "$r2" ] && [ "$(q "select version || '|' || (settings = '{\"periods\": 2, \"period_minutes\": 15, \"period_lengths\": [15, 15]}') from app.match where id = '$(f81 1)'")" = '2|true' ] || fail "0081: shorter Match $r1 / $(sf81 $(f81 1))"
+[ "$(q "select count(*) from app.activity_log where command_id = '$(cmd 81001)' and row_id = '$(f81 1)' and after ? 'settings'")" = 1 ] || fail "0081: not logged"
+[ "$(rules81 $(f81 1))|$(rules81 $(f81 2))" = '2|[15, 15]|0|5|2|[20, 20]|0|5' ] || fail "0081: console rules $(rules81 $(f81 1))"
+[ "$(ck81 start_clock $(f81 1))|$(ck81 start_clock $(f81 2))|$(lim $(f81 1))|$(lim $(f81 2))" = 'ok|ok|900000:false:0|1200000:false:0' ] || fail "0081: limits $(lim $(f81 1)) $(lim $(f81 2))"
+# After kick-off, live or finished: locked, whatever the version.
+[ "$(smf $A $(f81 1) null)|$(smf $A $(f81 1) null false true 1)|$(sf81 $(f81 1) | grep -c 15)" = 'match_started|match_started|1' ] || fail "0081: changed after kick-off"
+[ "$(ck81 end_match $(f81 1))|$(smf $A $(f81 1) null)" = 'ok|match_started' ] || fail "0081: changed after the end"
+# One period: a single next_period can't start a second one.
+[ "$(smf $A $(f81 3) '{"periods": 1, "period_minutes": 30}')|$(ck81 start_clock $(f81 3))|$(lim $(f81 3))|$(ck81 next_period $(f81 3))" = 'ok|ok|1800000:false:0|clock_invalid' ] || fail "0081: one period"
+# Values equal to the Season's, and extra-time lengths with no extra time, are not kept; null goes back to the Season's.
+[ "$(smf $A $(f81 14) '{"periods": 2, "period_minutes": 20, "half_time_minutes": 15, "extra_time": true, "extra_time_periods": 2, "extra_time_minutes": 5}')|$(sf81 $(f81 14))" = 'ok|null' ] || fail "0081: same as the Season"
+[ "$(smf $A $(f81 14) '{"extra_time": false, "extra_time_minutes": 9}')|$(sf81 $(f81 14))|$(smf $A $(f81 14) null)|$(sf81 $(f81 14))" = 'ok|{"extra_time": false}|ok|null' ] || fail "0081: reset"
+[ "$(smf $A $(f81 14) '{"extra_time_periods": 1, "extra_time_minutes": 10}')|$(rules81 $(f81 14))" = 'ok|2|[20, 20]|1|10' ] || fail "0081: extra time of its own $(rules81 $(f81 14))"
+# Whole round, one Match live: the two scheduled ones change (one version each), the live one and the Final do not.
+[ "$(ck81 start_clock $(f81 13))" = ok ] || fail "0081: F3 start"
+v13=$(mver $(f81 13)) v14=$(mver $(f81 14)) f14=$(sf81 $(f81 14))
+[ "$(smf $A $(f81 11) '{"extra_time": false}' true)" = ok ] || fail "0081: whole round"
+[ "$(sf81 $(f81 11))|$(sf81 $(f81 12))|$(sf81 $(f81 13))|$(mver $(f81 11))|$(mver $(f81 12))" = '{"extra_time": false}|{"extra_time": false}|null|2|2' ] || fail "0081: whole round result"
+[ "$(mver $(f81 13))|$(mver $(f81 14))|$(sf81 $(f81 14))" = "$v13|$v14|$f14" ] || fail "0081: whole round touched another Match"
+# Straight to penalties: level at full time there is no extra period, the end asks for the shootout; the live Match with the Season's settings still needs extra time.
+[ "$(ck81 start_clock $(f81 11))|$(ck81 next_period $(f81 11))|$(ck81 next_period $(f81 11))|$(ck81 next_period $(f81 11))|$(ck81 end_match $(f81 11))" = 'ok|ok|ok|clock_invalid|shootout_needed' ] || fail "0081: straight to penalties"
+[ "$(ck81 next_period $(f81 13))|$(ck81 next_period $(f81 13))|$(ck81 end_match $(f81 13))" = 'ok|ok|extra_time_needed' ] || fail "0081: the Season's extra time"
+[ "$(tc $D9 "end_match(gen_random_uuid(), '$S81', '$(f81 11)', $(mver $(f81 11)), now(), 3, 2)")" = ok ] || fail "0081: shootout"
+# Extra time only here (the Season has none); in registration nothing needs confirming.
+[ "$(smf $A $(f81 21) '{"extra_time": true, "extra_time_periods": 2, "extra_time_minutes": 5}' false false)|$(sf81 $(f81 21))" = 'ok|{"extra_time": true}' ] || fail "0081: extra time only here"
+q "update app.season set status = 'started' where id = '$S82'" >/dev/null
+[ "$(ck81 start_clock $(f81 21))|$(ck81 next_period $(f81 21))|$(ck81 next_period $(f81 21))|$(ck81 end_match $(f81 21))|$(ck81 next_period $(f81 21))|$(lim $(f81 21))" = 'ok|ok|ok|extra_time_needed|ok|300000:false:0' ] || fail "0081: extra time only here, played $(lim $(f81 21))"
+# A Match without its own settings follows a later change to the Season; one with its own periods keeps them.
+[ "$(smf $A $(f81 12) '{"periods": 3, "period_minutes": 10}')" = ok ] || fail "0081: three periods"
+q "update app.season set period_minutes = 25, half_time_minutes = 10, extra_time_minutes = 7 where id = '$S81'" >/dev/null
+[ "$(rules81 $(f81 12))|$(rules81 $(f81 2))" = '3|[10, 10, 10]|2|7|2|[25, 25]|0|7' ] || fail "0081: following the Season $(rules81 $(f81 12)) $(rules81 $(f81 2))"
+# The Overlay names periods by the Match's own number of them.
+prev81=$(q "select on_air_match_id from app.live_state where tournament_id = '$T15'")
+q "insert into app.entitlement (season_id, kind, source) values ('$S81', 'paid_season', 'complimentary')" >/dev/null
+q "insert into app.live_state (tournament_id, on_air_match_id) values ('$T15', '$(f81 12)') on conflict (tournament_id) do update set on_air_match_id = excluded.on_air_match_id; select app.overlay_refresh('$T15')" >/dev/null
+[ "$(q "select state#>>'{match,id}' || '|' || (state#>>'{match,periods}') from app.overlay_state where tournament_id = '$T15'")" = "$(f81 12)|3" ] || fail "0081: Overlay periods: $(q "select state->'match' from app.overlay_state where tournament_id = '$T15'")"
+q "update app.live_state set on_air_match_id = $([ -n "$prev81" ] && echo "'$prev81'" || echo null) where tournament_id = '$T15'" >/dev/null
+rm_ent $S81
+# A finished Season is locked.
+q "update app.season set status = 'finished' where id = '$S81'" >/dev/null
+[ "$(smf $A $(f81 12) null)" = season_finished ] || fail "0081: changed in a finished Season"
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.
