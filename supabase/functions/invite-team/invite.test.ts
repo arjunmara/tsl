@@ -26,11 +26,12 @@ Deno.test('sendMail: posts secret, recipient, subject and text to the script; fa
     let answer: unknown = { ok: true }
     globalThis.fetch = (u: string | URL | Request, init?: RequestInit) => { calls.push({ url: String(u), init: init ?? {} }); return Promise.resolve(Response.json(answer)) }
     const m = message('Gulmi Cup', 1, 'https://tsl-eby.pages.dev/register#T')
-    eq(await sendMail('https://script.google.com/macros/s/X/exec', 'S', 'ram@example.com', m), true)
+    eq(await sendMail('https://script.google.com/macros/s/X/exec', 'S', 'ram@example.com', m, 'sita@example.com'), true)
     eq(calls[0].url, 'https://script.google.com/macros/s/X/exec')
     eq(calls[0].init.method, 'POST')
     const b = JSON.parse(String(calls[0].init.body))
     eq([b.secret, b.to, b.subject], ['S', 'ram@example.com', 'Register your team for Gulmi Cup'])
+    eq([b.from, b.replyTo], ['Gulmi Cup', 'sita@example.com'])
     if (!b.body.includes('Season 1') || !b.body.includes('https://tsl-eby.pages.dev/register#T')) throw new Error('text')
     console.error = () => {}
     answer = { ok: false, error: 'bad secret' }

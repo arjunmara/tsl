@@ -9,7 +9,12 @@ function doPost(e) {
     var secret = PropertiesService.getScriptProperties().getProperty('SECRET')
     if (!secret || m.secret !== secret) return out({ ok: false, error: 'bad secret' })
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.to || '')) return out({ ok: false, error: 'bad address' })
-    MailApp.sendEmail({ to: m.to, subject: String(m.subject).slice(0, 200), body: String(m.body).slice(0, 5000), name: 'Tamghas Super League' })
+    // The sender's name is the Tournament's; the address stays this Gmail's. Replies go to the Organiser who sent the invite.
+    var mail = { to: m.to, subject: String(m.subject).slice(0, 200), body: String(m.body).slice(0, 5000) }
+    var from = String(m.from || '').replace(/[\r\n<>"]/g, ' ').trim().slice(0, 100)
+    if (from) mail.name = from
+    if (/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(m.replyTo || '')) mail.replyTo = m.replyTo
+    MailApp.sendEmail(mail)
     return out({ ok: true })
   } catch (err) {
     return out({ ok: false, error: String(err) })

@@ -25,6 +25,7 @@ export function linkBase(origin: string | null, appUrl: string): string {
 /** The invite email: plain text only, so names from the database need no escaping. */
 export function message(tournament: string, season: number, link: string) {
   return {
+    from: tournament,
     subject: `Register your team for ${tournament}`,
     textContent: `You're invited to register your team for ${tournament} Season ${season}.\n\n` +
       `Open this link, set your team's name, add your Players and Staff, then send it:\n${link}\n\n` +
@@ -34,13 +35,14 @@ export function message(tournament: string, season: number, link: string) {
 
 /**
  * Sends one email through the Organiser's Google Apps Script web app (apps-script.gs), which sends it from their own Gmail.
+ * The manager sees the Tournament as the sender, and a reply goes to the Organiser who sent it (replyTo).
  * True when the script answered {ok: true}. The script runs on the POST; fetch follows Google's redirect to read its answer.
  */
-export async function sendMail(url: string, secret: string, to: string, m: { subject: string; textContent: string }): Promise<boolean> {
+export async function sendMail(url: string, secret: string, to: string, m: { from: string; subject: string; textContent: string }, replyTo?: string): Promise<boolean> {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'text/plain' }, // Apps Script reads e.postData.contents whatever the type
-    body: JSON.stringify({ secret, to, subject: m.subject, body: m.textContent }),
+    body: JSON.stringify({ secret, to, subject: m.subject, body: m.textContent, from: m.from, replyTo }),
     signal: AbortSignal.timeout(15000),
   })
   const out = await res.json().catch(() => null) as { ok?: boolean; error?: string } | null

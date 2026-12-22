@@ -31,9 +31,11 @@ Deno.serve(async (req) => {
   const season = (link?.team as { season?: { number: number; tournament: { name: string } } } | null)?.season
   if (!season) return json({ ok: false, code: 'not_found' }, 404)
 
+  // The Organiser who sends it gets the replies.
+  const { data: who } = await user.auth.getUser((req.headers.get('authorization') ?? '').replace(/^Bearer /i, ''))
   const m = message(season.tournament.name, season.number, `${linkBase(req.headers.get('origin'), appUrl)}/register#${token}`)
   try {
-    return (await sendMail(url, secret, email, m)) ? json({ ok: true }) : json({ ok: false, code: 'provider_refused' }, 502)
+    return (await sendMail(url, secret, email, m, who.user?.email)) ? json({ ok: true }) : json({ ok: false, code: 'provider_refused' }, 502)
   } catch (e) {
     console.error('invite-team: mail script not reachable', (e as Error).message)
     return json({ ok: false, code: 'provider_unreachable' }, 502)
