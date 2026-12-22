@@ -55,8 +55,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
         manifest: {
-          name: 'Tamghas Super League',
-          short_name: 'TSL',
+          name: 'HostACup',
+          short_name: 'HostACup',
           start_url: '.',
           display: 'standalone',
           background_color: '#ffffff',

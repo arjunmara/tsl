@@ -1,4 +1,4 @@
-# TSL app
+# HostACup (the organiser app)
 
 The multi-organiser PWA. Unlike the rest of the repo it has a build step (Vite) and deploys to Cloudflare Pages.
 
@@ -67,7 +67,7 @@ Founder setup, in each Supabase project (test, then live):
 4. Authentication > Email Templates:
    - Confirm signup: show the code `{{ .Token }}` and the link `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=signup`.
    - Reset password: show `{{ .Token }}` and `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery`.
-   - Magic Link (Story 1.14b; **tsl-test only for now**): the invite page and Sign in → "Email me a sign-in code" send it to existing, verified accounts, and the app asks for the code. Subject `Your Tamghas Super League sign-in code`, body:
+   - Magic Link (Story 1.14b; **tsl-test only for now**): the invite page and Sign in → "Email me a sign-in code" send it to existing, verified accounts, and the app asks for the code. Subject `Your HostACup sign-in code`, body:
      ```html
      <h2>Your sign-in code</h2>
      <p>Enter this code in the app: <strong>{{ .Token }}</strong></p>
@@ -204,7 +204,7 @@ GitHub > `arjunmara/tsl` > Settings > Rules > Rulesets (or Branches > Branch pro
 
 ## Result Graphic (Story 5.1)
 
-`src/features/graphics`: a finished Match page (`MatchDetail.tsx`) shows a Result Graphic card. `Classic.tsx` is the Classic Template at a fixed 1080×1350 and serves the thumbnail (scaled with CSS) and the PNG (`modern-screenshot`, `scale: 1`, after `document.fonts.ready`, rendered twice for iOS Safari). `domain/graphics.ts` builds its data and the caption (also the thumbnail's alt text) from `readConsole`, the Tournament and the Season's Sponsors. "Share this Graphic" opens the share sheet with the PNG and caption where files can be shared; otherwise, and for "Download this Graphic", the PNG `{home code}-v-{away code}.png` is saved and the caption copied (shown as text if the clipboard is blocked). Nothing is uploaded or stored. The "Made with" name is `VITE_PLATFORM_NAME` (per environment, default "Tamghas Super League"); no Tournament can change it. The Season's venue (migration 0037, `set_season_venue`) is set in Settings → Dates and stays editable after the Season starts. `npm run check:graphic` (needs Google Chrome) runs every case against a mocked server; `GRAPHIC_SAVE=<file>` also saves the full Graphic's PNG for a look.
+`src/features/graphics`: a finished Match page (`MatchDetail.tsx`) shows a Result Graphic card. `Classic.tsx` is the Classic Template at a fixed 1080×1350 and serves the thumbnail (scaled with CSS) and the PNG (`modern-screenshot`, `scale: 1`, after `document.fonts.ready`, rendered twice for iOS Safari). `domain/graphics.ts` builds its data and the caption (also the thumbnail's alt text) from `readConsole`, the Tournament and the Season's Sponsors. "Share this Graphic" opens the share sheet with the PNG and caption where files can be shared; otherwise, and for "Download this Graphic", the PNG `{home code}-v-{away code}.png` is saved and the caption copied (shown as text if the clipboard is blocked). Nothing is uploaded or stored. The "Made with" name is `VITE_PLATFORM_NAME` (per environment, default "HostACup"); no Tournament can change it. The Season's venue (migration 0037, `set_season_venue`) is set in Settings → Dates and stays editable after the Season starts. `npm run check:graphic` (needs Google Chrome) runs every case against a mocked server; `GRAPHIC_SAVE=<file>` also saves the full Graphic's PNG for a look.
 
 ## Templates (Story 5.7)
 

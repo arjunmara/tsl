@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { platformName } from '../../domain/env'
 import { runCommand } from '../../domain/commands'
 import { serverNow } from '../../domain/clock'
 import { messageFor, messages } from '../../domain/messages'
@@ -88,7 +89,7 @@ function Manage({ tournamentId }: { tournamentId: string }) {
   async function share(link: string) {
     const text = 'Help me score our matches. Open this link, name your phone and show me the number on your screen.'
     try {
-      if (navigator.share) return void (await navigator.share({ title: 'Score matches with TSL', text, url: link }))
+      if (navigator.share) return void (await navigator.share({ title: `Score matches with ${platformName}`, text, url: link }))
     } catch (e) {
       if ((e as Error).name === 'AbortError') return
     }

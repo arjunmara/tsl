@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { platformName } from '../../domain/env'
 import { inviteUrl } from '../../domain/appUrl'
 import { forgetRefused, send, useOutbox, type CommandResult } from '../../domain/commands'
 import { formatDate, inZone } from '../../domain/format'
@@ -89,7 +90,7 @@ function Manage({ tournamentId }: { tournamentId: string }) {
 
   async function share(email: string, link: string) {
     setNotice('')
-    const text = 'Help me run our tournament on TSL. Open this link and sign in with this email address to join.'
+    const text = `Help me run our tournament on ${platformName}. Open this link and sign in with this email address to join.`
     try {
       if (navigator.share) return void (await navigator.share({ title: 'Invite to organise a tournament', text, url: link }))
     } catch (e) {
