@@ -9,7 +9,8 @@ import { messageFor, messages } from '../../domain/messages'
 import { newLink } from '../../domain/teamCode'
 import { linkToken, registrationUrl, rememberLink, type Team } from '../../domain/teams'
 import { backIcon, DestructiveButton, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
-import { KitDot } from '../../ui/KitDot'
+import { TeamMark } from '../../ui/TeamMark'
+import { teamLogoUrl } from '../../domain/teamLogo'
 import { StatusPill } from '../../ui/StatusPill'
 import { blocked } from '../auth/form'
 import { Problem } from '../auth/Screen'
@@ -96,7 +97,7 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
         ) : !team ? <Problem text={messages.team_missing} /> : (
           <>
             <p className="team-name">
-              <KitDot colour={team.kitColour} />
+              <TeamMark src={teamLogoUrl(team.logoPath)} colour={team.kitColour} />
               <span className="body">Team code {team.code}</span>
               <StatusPill state={team.status === 'approved' ? 'done' : 'pending'} label={teamStatusLabel[team.status]} />
             </p>

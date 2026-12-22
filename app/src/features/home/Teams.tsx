@@ -7,7 +7,8 @@ import { CODE, newLink, suggestCode } from '../../domain/teamCode'
 import { emailInvite, linkToken, openRegistration, overlayTeams, registrationUrl, rememberLink, seasonTeams, type Team, type TeamStatus } from '../../domain/teams'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Field } from '../../ui/Field'
-import { KitDot } from '../../ui/KitDot'
+import { TeamMark } from '../../ui/TeamMark'
+import { teamLogoUrl } from '../../domain/teamLogo'
 import { StatusPill } from '../../ui/StatusPill'
 import { blocked, useForm } from '../auth/form'
 import { Problem } from '../auth/Screen'
@@ -227,7 +228,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
             {teams.map((t) => (
               <li key={t.id} className="card team-row">
                 <button type="button" className="team-open" aria-label={`Open ${t.name}`} aria-current={t.id === openId || undefined} onClick={() => openTeam(t)}>
-                  <KitDot colour={t.kitColour} />
+                  <TeamMark src={teamLogoUrl(t.logoPath)} colour={t.kitColour} />
                   <span className="team-name">
                     <span className="body-strong">{t.name}</span>
                     <span className="team-meta">

@@ -46,6 +46,7 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   add_staff: (a) => t('Add ‘{name}’ to the Staff', { name: String(a.name ?? '') }),
   edit_staff: () => t('Change a Staff member'),
   remove_staff: () => t('Remove a Staff member'),
+  set_team_profile: (a) => (a.logo_path != null ? t('Change the Team logo') : t("Change the Team's contact")),
   submit_team: () => t('Send the Team for review'),
   add_eligibility: () => t("Add a Player's document"),
   set_positions: () => t("Change a Player's positions"),

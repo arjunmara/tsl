@@ -212,7 +212,8 @@ function LoadHome({ tournamentId }: { tournamentId: string }) {
             </div>
           </div>
         ) : <div className="home-title" />}
-        <IconButton label="Open settings" onClick={() => navigate(`/t/${tournamentId}/settings${qs}`)}>{gearIcon}</IconButton>
+        {/* On a phone Settings is in the bottom bar. */}
+        <IconButton label="Open settings" className={h ? 'not-phone' : undefined} onClick={() => navigate(`/t/${tournamentId}/settings${qs}`)}>{gearIcon}</IconButton>
         <SaveStatusBar />
       </header>
       {!h ? (
@@ -230,11 +231,15 @@ function LoadHome({ tournamentId }: { tournamentId: string }) {
       ) : (
         <>
           {note && <p role="status" aria-live="polite" className="body-strong">{note}</p>}
-          <div role="tablist" aria-label="Tournament" className="tab-bar" onKeyDown={keys}>
-            {TABS.map(([k, label]) => (
-              <button key={k} type="button" role="tab" id={`${ids}-tab-${k}`} aria-selected={tab === k} aria-controls={`${ids}-panel`}
-                tabIndex={tab === k ? 0 : -1} className="tab body-strong" onClick={() => choose(k)}>{label}</button>
-            ))}
+          {/* On a phone this whole row sits at the bottom of the screen, with Settings beside the tabs (FT-17). */}
+          <div className="phone-dock">
+            <div role="tablist" aria-label="Tournament" className="tab-bar" onKeyDown={keys}>
+              {TABS.map(([k, label]) => (
+                <button key={k} type="button" role="tab" id={`${ids}-tab-${k}`} aria-selected={tab === k} aria-controls={`${ids}-panel`}
+                  tabIndex={tab === k ? 0 : -1} className="tab body-strong" onClick={() => choose(k)}>{label}</button>
+              ))}
+            </div>
+            <button type="button" className="tab body-strong phone-only" aria-label="Open settings" onClick={() => navigate(`/t/${tournamentId}/settings${qs}`)}>Settings</button>
           </div>
           <section role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-tab-${tab}`} tabIndex={0} className="home-panel">
             {tab === 'matches' && (h.season.status === 'setup' && h.season.setupStep < 7 ? (

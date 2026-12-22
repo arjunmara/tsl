@@ -3,7 +3,8 @@ import { useParams } from 'react-router'
 import { formatDate, inZone } from '../../domain/format'
 import { capMs, clockText, serverNow, syncClock } from '../../domain/clock'
 import { POLL, readPublicLive, readPublicPage, watchPublicLive, type LiveMatch, type PublicLive, type PublicPage } from '../../domain/publicPage'
-import { KitDot } from '../../ui/KitDot'
+import { TeamMark } from '../../ui/TeamMark'
+import { teamLogoUrl } from '../../domain/teamLogo'
 import { SecondaryButton } from '../../ui/Button'
 import { Problem } from '../auth/Screen'
 
@@ -277,7 +278,7 @@ function Teams({ page }: { page: PublicPage }) {
   return (
     <ul className="cards">
       {list.map((x) => (
-        <li key={x.id} className="card"><KitDot colour={x.kit} /> <span className="body-strong">{x.name}</span> <span className="meta">{x.code}{x.withdrawn && ' · withdrawn'}</span></li>
+        <li key={x.id} className="card"><TeamMark src={teamLogoUrl(x.logo)} colour={x.kit} /> <span className="body-strong">{x.name}</span> <span className="meta">{x.code}{x.withdrawn && ' · withdrawn'}</span></li>
       ))}
     </ul>
   )

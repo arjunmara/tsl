@@ -9,6 +9,7 @@ import { ResetPassword } from './features/auth/ResetPassword'
 import { RequireSession, RequireVerified, SessionProvider } from './features/auth/session'
 import { SignIn, SignInCode } from './features/auth/SignIn'
 import { SignUp } from './features/auth/SignUp'
+import { PhoneNav } from './features/home/PhoneNav'
 import { SaveStatusBar } from './features/save-status/SaveStatusBar'
 import { PrimaryButton } from './ui/Button'
 
@@ -127,6 +128,7 @@ function TournamentShell() {
         <TakeoverPrompt />
       </Suspense>
       <Outlet />
+      <PhoneNav />
     </>
   )
 }

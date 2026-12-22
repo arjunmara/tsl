@@ -121,7 +121,10 @@ try {
     const logo = await bar.locator('.home-logo').evaluate((el) => [el.getBoundingClientRect().width, getComputedStyle(el).borderRadius, el.textContent])
     assert.deepEqual([logo[0], logo[2]], [32, 'G'], 'logo not a 32px initial')
     assert.ok(parseFloat(logo[1]) >= 16, 'logo not round')
-    await bar.getByRole('button', { name: 'Open settings', exact: true }).waitFor()
+    // On a phone the tabs and Settings sit at the bottom of the screen, and stay there on the other pages (FT-17).
+    await page.locator('.phone-dock').getByRole('button', { name: 'Open settings', exact: true }).waitFor()
+    const dock = await page.locator('.phone-dock').boundingBox()
+    assert.deepEqual([Math.round(dock.x), Math.round(dock.width), Math.round(dock.y + dock.height)], [0, 390, 844], 'bottom bar not at the bottom')
     await bar.getByRole('button', { name: 'Back to My tournaments', exact: true }).waitFor()
     assert.equal(await page.locator('.save-bar').count(), 1, 'more than one Save status')
     assert.ok(await page.locator('.home-bar .save-bar-empty').count(), 'Save status shown with nothing pending')
@@ -143,9 +146,16 @@ try {
     assert.ok(await button(page, 'Start new season').isDisabled(), 'Start new season enabled while Season 1 is in setup')
     await bar.getByText('Season 1 is still running. Finish it before starting Season 2.', { exact: true }).waitFor()
     await noScroll(page, 390)
-    // Phone: the Tab bar sits right under the App bar.
-    const [hb, tb] = [await bar.boundingBox(), await page.getByRole('tablist').boundingBox()]
-    assert.ok(tb.y >= hb.y + hb.height && tb.y - (hb.y + hb.height) < 32, 'Tab bar not under the App bar')
+    // The other pages keep the bar: Settings is marked, and a tab opens its list (FT-17).
+    await button(page, 'Open settings').click()
+    await page.waitForURL((u) => u.pathname === `/t/${T}/settings`)
+    const nav = page.getByRole('navigation', { name: 'Tournament', exact: true })
+    assert.equal(await nav.getByRole('button', { name: 'Open settings' }).getAttribute('aria-current'), 'true')
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/settings.png` })
+    await nav.getByRole('button', { name: 'Open Teams' }).click()
+    await page.getByRole('tab', { name: 'Teams', selected: true }).waitFor()
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/home.png` })
+    await page.getByRole('tab', { name: 'Matches' }).click()
     await panel.getByRole('button', { name: 'Continue setup' }).click()
     await page.waitForURL((u) => u.pathname === `/t/${T}/setup/4`)
     await page.goto(base + `/t/${T}`)

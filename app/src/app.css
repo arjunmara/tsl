@@ -513,6 +513,124 @@
   font-weight: 800;
   box-shadow: inset 0 -2px 0 var(--ink), inset 0 -5px 0 var(--action);
 }
+/* FT-17: on a phone the tabs and Settings stay at the bottom of the screen; wider, the tabs are where they were and nothing else shows. */
+.phone-nav,
+.phone-only {
+  display: none;
+}
+@media (max-width: 599.98px) {
+  .phone-dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+    display: flex;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+  .phone-dock .tab-bar {
+    flex: 3 1 0;
+    border-bottom: 0;
+  }
+  .phone-dock .tab {
+    min-height: 3.5rem;
+  }
+  .phone-dock .phone-only {
+    display: block;
+  }
+  .phone-dock .tab[aria-current] {
+    color: var(--ink);
+    font-weight: 800;
+    box-shadow: inset 0 -2px 0 var(--ink), inset 0 -5px 0 var(--action);
+  }
+  .not-phone.not-phone {
+    display: none;
+  }
+  /* A setup page keeps its own button at the bottom instead. */
+  body:has(.wizard-bar) .phone-nav {
+    display: none;
+  }
+  body:has(.phone-dock):not(:has(.wizard-bar)) {
+    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+  body:has(.phone-dock) .undo-toast {
+    bottom: calc(3.5rem + env(safe-area-inset-bottom) + var(--spacing-2));
+  }
+  html:has(.phone-dock) {
+    scroll-padding-bottom: 4.5rem;
+  }
+}
+.team-logo {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  object-fit: contain;
+}
+/* The Team form's steps, kept at the top while the page scrolls. */
+.register-steps {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 calc(-1 * var(--spacing-gutter));
+  padding: var(--spacing-2) var(--spacing-gutter);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+html:has(.register-steps) {
+  scroll-padding-top: 9rem;
+}
+.register-steps progress {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  margin: var(--spacing-1) 0;
+  accent-color: var(--action);
+}
+.register-steps ol {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.register-steps li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.register-steps button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--spacing-touch-min);
+  padding: var(--spacing-1) 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.register-steps .step-next {
+  color: var(--ink);
+  font-weight: 800;
+}
+.step-mark {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid currentcolor;
+  border-radius: var(--rounded-full);
+  font-weight: 700;
+}
+.step-done .step-mark {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+
 .home-panel {
   display: flex;
   flex-direction: column;

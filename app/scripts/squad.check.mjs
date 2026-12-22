@@ -46,7 +46,7 @@ const player = (id, name, shirt, dob, consent = false, givenBy = null) => ({ id,
  */
 async function fresh({ deadline = OPEN_DAY, players = [], staff = [], roles = ['manager', 'coach'] } = {}) {
   const mock = {
-    team: { id: TEAM, name: 'Friends Sporting Wing', code: 'FSW', kit_colour: null, status: 'invited', version: 1 },
+    team: { id: TEAM, name: 'Friends Sporting Wing', code: 'FSW', kit_colour: null, status: 'invited', version: 1, logo_path: 'x/logo.webp', contact_phone: '9800000001', contact_email: null },
     form: { tournament_name: 'Gulmi Cup', season_number: 1, season_status: 'registration', registration_deadline: deadline },
     rules: { consent_statement: "Photos can be used on the Gulmi Cup's posts and stream.", starters: 2, max_bench: 1, staff_roles: roles },
     players, staff, terms: '', uploads: [], down: false, calls: [], answers: {}, candidates: [], history: [], historyFails: 0,
@@ -66,6 +66,7 @@ async function fresh({ deadline = OPEN_DAY, players = [], staff = [], roles = ['
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const path = decodeURIComponent(new URL(req.url()).pathname.replace('/storage/v1/object/', ''))
+    if (req.method() === 'GET') return route.abort() // the Team's logo (FT-17)
     mock.uploads.push({ path, type: req.headers()['content-type'], bytes: req.postDataBuffer() })
     return json(route, { Key: path, Id: crypto.randomUUID() })
   })

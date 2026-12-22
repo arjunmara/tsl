@@ -78,9 +78,9 @@ export function DestructiveButton({ label, accessibleLabel, sheetTitle, before, 
 }
 
 /** An icon-only button: its action is in the accessible name. children: the SVG's paths (24×24, drawn in currentColor). */
-export function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+export function IconButton({ label, onClick, className = '', children }: { label: string; onClick: () => void; className?: string; children: ReactNode }) {
   return (
-    <button type="button" className="ui-button ui-secondary icon-button" aria-label={label} onClick={onClick}>
+    <button type="button" className={`ui-button ui-secondary icon-button ${className}`.trim()} aria-label={label} onClick={onClick}>
       <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
         strokeLinejoin="round" aria-hidden="true">{children}</svg>
     </button>

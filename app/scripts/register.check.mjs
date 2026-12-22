@@ -11,6 +11,7 @@ import { formatDay } from '../src/domain/format.ts'
 const SUPA = 'https://fake.supabase.co'
 const ORG = '00000000-0000-4000-8000-000000000001'
 const ANON = '00000000-0000-4000-8000-0000000000a1'
+const TOURNAMENT = '11111111-1111-4111-8111-111111111111'
 const TEAM = '55555555-0000-4000-8000-000000000001'
 const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde'
 const OPEN_DAY = '2033-11-03'
@@ -50,9 +51,9 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
  */
 async function fresh({ deadline = OPEN_DAY, status = 'registration', organiser = false } = {}) {
   const mock = {
-    team: { id: TEAM, name: 'Friends Sporting Wing', code: 'FSW', kit_colour: null, status: 'invited', version: 1 },
+    team: { id: TEAM, tournament_id: TOURNAMENT, logo_path: null, contact_phone: null, contact_email: null, name: 'Friends Sporting Wing', code: 'FSW', kit_colour: null, status: 'invited', version: 1 },
     form: { tournament_name: 'Gulmi Cup', season_number: 1, season_status: status, registration_deadline: deadline },
-    dead: false, down: false, downFor: null, calls: [], signups: [], answers: {},
+    dead: false, down: false, downFor: null, calls: [], signups: [], uploads: [], answers: {},
     apply: { tournament: 'Gulmi Cup', season: 1, deadline, open: true },
   }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
@@ -71,6 +72,12 @@ async function fresh({ deadline = OPEN_DAY, status = 'registration', organiser =
       return json(route, session(ANON, true))
     }
     return json(route, session(subOf(req) ?? ORG, subOf(req) === ANON))
+  })
+  await context.route(`${SUPA}/storage/v1/**`, (route) => {
+    const req = route.request()
+    if (req.method() === 'GET') return route.fulfill({ headers: cors, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9" fill="red"/></svg>' })
+    if (req.method() !== 'OPTIONS') mock.uploads.push(new URL(req.url()).pathname.replace('/storage/v1/object/', ''))
+    return json(route, { Key: 'x' })
   })
   await context.route(`${SUPA}/rest/v1/**`, (route) => {
     const req = route.request()
@@ -98,6 +105,11 @@ async function fresh({ deadline = OPEN_DAY, status = 'registration', organiser =
     if (given) return json(route, given)
     if (cmd === 'redeem_registration_link') {
       return json(route, mock.dead || a.token !== TOKEN ? { ok: false, code: 'link_dead', message: 'No.' } : { ok: true, code: null, team_id: TEAM })
+    }
+    if (cmd === 'set_team_profile') {
+      if (a.logo_path != null) mock.team.logo_path = a.logo_path
+      for (const k of ['phone', 'email']) if (a[k] != null) mock.team[`contact_${k}`] = a[k] || null
+      return json(route, { ok: true, code: null, message: 'Team updated.' })
     }
     if (cmd === 'edit_team') {
       if (sub !== ANON || mock.dead) return json(route, { ok: false, code: 'not_authorized', message: 'No.' })
@@ -161,10 +173,10 @@ try {
     assert.equal(await page.getByLabel('Team code', { exact: true }).inputValue(), 'FSW')
     assert.equal(await page.locator('.ui-kit-dot').count(), 1)
     assert.deepEqual(await stored(page), ['tsl-register-auth'], 'session not under the link route key')
-    assert.equal(await page.locator('a, [role="tab"], nav').count(), 0, 'a link, tab or navigation on the sealed page')
+    assert.equal(await page.locator('a, [role="tab"], nav:not(.register-steps)').count(), 0, 'a link, tab or navigation out of the sealed page')
     // Only the Squad's own buttons (Story 2.3) and the language toggle (FT-4); none leads anywhere else.
     const squad = ['नेपालीमा पढ्नुहोस्', 'Add a player', 'Add several players at once', 'Add this Staff member', 'Send this Team for review']
-    for (const b of await page.getByRole('button').allTextContents()) assert.ok(squad.includes(b), `button on the open form: ${b}`)
+    for (const b of await page.getByRole('button').and(page.locator('button:not(.register-steps button)')).allTextContents()) assert.ok(squad.includes(b), `button on the open form: ${b}`)
     const banner = await page.locator('.deadline-banner').evaluate((el) => getComputedStyle(el).borderTopWidth)
     assert.equal(banner, '2px')
     await noScroll(page)
@@ -187,6 +199,35 @@ try {
     assert.equal(await page.locator('.register-kit .ui-kit-dot').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(255, 215, 0)')
     assert.equal(await page.locator('.register-kit .ui-kit-dot').evaluate((el) => getComputedStyle(el).borderTopWidth), '2px')
     await until(page, async () => (await page.getByLabel('Team code', { exact: true }).inputValue()) === 'FSW1', 'code not shown upper-case')
+
+    // Logo and contact (FT-17): the step bar says what is next and jumps there; the logo goes to the Team's folder of the public bucket, then
+    // set_team_profile; the last contact can't be emptied.
+    const steps = page.getByRole('navigation', { name: 'Registration steps' })
+    await steps.getByText('0 of 4 steps done', { exact: true }).waitFor()
+    await steps.getByText('Next: Team, add the logo').waitFor()
+    await steps.getByRole('button', { name: /Players/ }).click()
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Players · 0', 'the step did not move to its part')
+    const [barBox, headBox] = [await steps.boundingBox(), await page.locator('#step-players h2').first().boundingBox()]
+    assert.ok(Math.round(barBox.y) === 0 && headBox.y >= barBox.y + barBox.height, `the part is hidden under the step bar: ${JSON.stringify([barBox, headBox])}`)
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+    await page.locator('#step-team input[type="file"]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png })
+    await until(page, async () => calls(mock, 'set_team_profile').length === 1, 'logo not sent')
+    const logo = calls(mock, 'set_team_profile')[0].logo_path
+    assert.match(logo, new RegExp(`^${TOURNAMENT}/${TEAM}/[0-9a-f-]{36}\\.webp$`))
+    assert.deepEqual(mock.uploads, [`team-logos/${logo}`])
+    await page.getByRole('img', { name: "Friends Sporting Wing FC's logo" }).waitFor()
+    await steps.getByText('Next: Team, add a phone number or an email').waitFor()
+    await edit(page, 'Email', 'manager@x')
+    await text(page, 'Enter an email address like name@example.com.').waitFor()
+    await edit(page, 'Email', 'manager@x.test')
+    await until(page, async () => mock.team.contact_email === 'manager@x.test', 'email not sent')
+    await steps.getByText('1 of 4 steps done', { exact: true }).waitFor()
+    await steps.getByText('Next: Players', { exact: false }).waitFor()
+    await edit(page, 'Email', '')
+    await text(page, 'Add a phone number or an email, so the organiser can reach you.').waitFor()
+    assert.equal(calls(mock, 'set_team_profile').length, 2, 'the last contact was emptied')
+    await edit(page, 'Email', 'manager@x.test')
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/form.png` })
 
     // A code another Team uses: said beside the field, and the change is dropped (nothing waits).
     mock.answers.edit_team = [{ ok: false, code: 'team_code_taken', message: 'No.' }]
@@ -364,6 +405,8 @@ try {
     await button(page, 'Register this Team').click()
     await text(page, "Add the Team's name.").waitFor()
     await edit(page, 'Team name', '14 Star Youth Club')
+    await button(page, 'Register this Team').click()
+    await text(page, 'Add a phone number or an email, so the organiser can reach you.').waitFor()
     await edit(page, 'Your phone number', 'call me')
     await button(page, 'Register this Team').click()
     await text(page, 'Use a phone number of 6 to 19 digits.').waitFor()
@@ -386,6 +429,8 @@ try {
     assert.equal(mock.signups.length, 1, 'no anonymous sign-in')
     assert.deepEqual(await stored(page), ['tsl-register-auth'], 'sign-up session not under the Registration key')
     await edit(page, 'Team name', 'Star Youth B')
+    await edit(page, 'Your phone number', '')
+    await edit(page, 'Your email', 'm@x.test')
     await button(page, 'Register this Team').click()
     await page.getByRole('heading', { name: 'Star Youth B is registered' }).waitFor()
     const [first, sent] = calls(mock, 'apply_team')
@@ -393,7 +438,7 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('tsl-apply-draft:abcdef012345')), null, 'a finished try is still kept')
     assert.equal(mock.signups.length, 1, 'signed in twice')
     assert.notEqual(first.command_id, sent.command_id, 'a refused try was resent as the same command')
-    assert.deepEqual([sent.key, sent.name, sent.contact, sent.sub], ['abcdef012345', 'Star Youth B', '9800000001', ANON])
+    assert.deepEqual([first.contact, first.email, sent.key, sent.name, sent.contact, sent.email, sent.sub], ['9800000001', null, 'abcdef012345', 'Star Youth B', null, 'm@x.test', ANON])
     const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('tsl-applied:abcdef012345')))
     assert.equal(kept.length, 1)
     assert.equal(kept[0].name, 'Star Youth B')

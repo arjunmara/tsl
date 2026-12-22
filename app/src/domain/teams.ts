@@ -6,11 +6,11 @@ import { supabase } from './supabase'
 
 export type TeamStatus = 'invited' | 'submitted' | 'approved' | 'returned' | 'withdrawn'
 /** A Team as its row and the Teams tab show it; linkId is its active Registration link, null when it has none. */
-export type Team = { id: string; name: string; code: string; kitColour: string | null; status: TeamStatus; linkId: string | null
+export type Team = { id: string; name: string; code: string; kitColour: string | null; logoPath?: string | null; status: TeamStatus; linkId: string | null
   /** The previous Season's Team this one was pre-filled from (Story 6.2), else null. */ returningFrom?: string | null
-  /** The applicant's phone number when the Team registered itself from the open link (FT-12), else null. */ contact?: string | null }
+  /** The applicant's phone number (or email) when the Team registered itself from the open link (FT-12), else null. */ contact?: string | null }
 
-type Row = { id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; returning_from: string | null; applied_contact: string | null; registration_link: { id: string; revoked_at: string | null }[] }
+type Row = { id: string; name: string; code: string; kit_colour: string | null; logo_path?: string | null; status: TeamStatus; returning_from: string | null; applied_contact: string | null; registration_link: { id: string; revoked_at: string | null }[] }
 
 // The last read per Season, kept on the device (names and codes only: no tokens, no phone numbers): offline, the tab shows it.
 const teamsKey = (seasonId: string) => `tsl-teams:${seasonId}`
@@ -28,10 +28,10 @@ export async function seasonTeams(seasonId: string): Promise<{ teams: Team[] } |
   }
   try {
     const { data, error, status } = await supabase.schema('app').from('team')
-      .select('id, name, code, kit_colour, status, returning_from, applied_contact, registration_link(id, revoked_at)').eq('season_id', seasonId).is('registration_link.revoked_at', null).order('created_at').order('id')
+      .select('id, name, code, kit_colour, logo_path, status, returning_from, applied_contact, registration_link(id, revoked_at)').eq('season_id', seasonId).is('registration_link.revoked_at', null).order('created_at').order('id')
     if (error) return status === 0 || !navigator.onLine ? kept() : { code: 'unknown' }
     const teams = ((data ?? []) as Row[]).map((r) => ({
-      id: r.id, name: r.name, code: r.code, kitColour: r.kit_colour, status: r.status, returningFrom: r.returning_from ?? null, contact: r.applied_contact ?? null,
+      id: r.id, name: r.name, code: r.code, kitColour: r.kit_colour, logoPath: r.logo_path ?? null, status: r.status, returningFrom: r.returning_from ?? null, contact: r.applied_contact ?? null,
       linkId: r.registration_link.find((l) => !l.revoked_at)?.id ?? null,
     }))
     try {

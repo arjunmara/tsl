@@ -6,7 +6,7 @@ export type PublicPage = {
   key?: string
   tournament: string
   season: { number: number; status: string; starts_on: string | null; venue: string | null } | null
-  teams?: { id: string; name: string; code: string; kit: string | null; withdrawn: boolean }[]
+  teams?: { id: string; name: string; code: string; kit: string | null; logo?: string | null; withdrawn: boolean }[]
   matches?: { id: string; ord: number; stage: 'group' | 'knockout' | 'league'; round: string; label: string | null; home: string | null; away: string | null
     home_src: string | null; away_src: string | null; kick_off: string | null; status: string; hg: number | null; ag: number | null
     home_pens: number | null; away_pens: number | null; walkover: boolean; forfeit_to: string | null }[]

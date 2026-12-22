@@ -8,17 +8,17 @@ import { t } from '../../lang'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { LangToggle } from '../../ui/LangToggle'
-import { blocked, useForm } from '../auth/form'
+import { blocked, checkEmail, useForm } from '../auth/form'
 import { Problem } from '../auth/Screen'
 import { Turnstile } from '../auth/Turnstile'
 
 // As the server's check (0080): 6 to 19 digits, single spaces or hyphens between them, an optional + first.
-const PHONE = /^\+?[0-9]([ -]?[0-9]){5,18}$/
+export const PHONE = /^\+?[0-9]([ -]?[0-9]){5,18}$/
 const problemFor = (code: string | null) =>
   code === 'registration_closed' || code?.startsWith('season_') ? t(messages.apply_closed) : code === 'link_dead' ? t(messages.apply_off) : messageFor(code)
 
 /**
- * /register?apply=<key>: the Season's open sign-up link (FT-12). A Team's manager types the Team's name and a phone number; the Team is
+ * /register?apply=<key>: the Season's open sign-up link (FT-12). A Team's manager types the Team's name and a phone number, an email or both; the Team is
  * added as invited with a Registration link made on this phone, and the manager goes on to its form like any invited Team. The anonymous
  * session (and its CAPTCHA) starts only when they register, not when the page opens.
  */
@@ -38,6 +38,7 @@ export function Apply({ applyKey }: { applyKey: string }) {
   const draft = useRef<Application | null>(kept)
   const [name, setName] = useState(kept?.name ?? '')
   const [contact, setContact] = useState(kept?.contact ?? '')
+  const [email, setEmail] = useState(kept?.email ?? '')
   const { ref, showErrors, values } = useForm()
 
   useEffect(() => {
@@ -80,7 +81,9 @@ export function Apply({ applyKey }: { applyKey: string }) {
     setProblem(null)
     const n = v['team-name']!
     const c = v['contact']!
-    if (draft.current?.name !== n || draft.current.contact !== c) draft.current = await newApplication(n, c)
+    const m = v['email']!
+    if (!c && !m) return setProblem(t(messages.contact_required))
+    if (draft.current?.name !== n || draft.current.contact !== c || (draft.current.email ?? '') !== m) draft.current = await newApplication(n, c, m)
     keepDraft(applyKey, draft.current)
     if (await hasSession()) return send(false)
     setBusy('captcha')
@@ -150,9 +153,12 @@ export function Apply({ applyKey }: { applyKey: string }) {
               <form ref={ref} noValidate onSubmit={(e) => (e.preventDefault(), void submit())}>
                 <Field label={t('Team name')} name="team-name" value={name} onSave={setName} required requiredMessage={t(messages.team_name_required)}
                   validate={(v) => (v.length > 80 ? t(messages.name_long) : null)} showErrors={showErrors} autoComplete="organization" />
-                <Field label={t('Your phone number')} name="contact" value={contact} onSave={setContact} required inputMode="tel" autoComplete="tel"
+                <Field label={t('Your phone number')} name="contact" value={contact} onSave={setContact} inputMode="tel" autoComplete="tel"
                   validate={(v) => (PHONE.test(v) ? null : t(messages.contact_invalid))} showErrors={showErrors}
                   emptyHint={t('The organiser calls this number about your Team.')} />
+                <Field label={t('Your email')} name="email" type="email" value={email} onSave={setEmail} inputMode="email" autoComplete="email"
+                  validate={(v) => checkEmail(v) && t(messages.contact_email_invalid)} showErrors={showErrors}
+                  emptyHint={t('A phone number or an email is needed. You can add both.')} />
                 <Problem text={problem} />
                 {busy === 'captcha' && (
                   <>

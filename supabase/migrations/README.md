@@ -1008,3 +1008,11 @@ Apply after 0081 on **tsl-test**, **before** opening a preview of this branch. P
 Then redeploy the file job once, or deleted Teams' signatures stay in storage: `supabase functions deploy delete-scans --project-ref <project ref> --no-verify-jwt`.
 
 Check, on a throwaway tournament: add a Team with a Player, open it, tap "Delete team"; it leaves the Teams list. Then Settings → "Reset tournament", type the name; the Teams tab is empty and registration is open. `check.sh` covers who may, Players shared with another Team or Season, the queued files, what a reset keeps and the started-to-registration guard.
+
+## Apply 0083_team_logo_contact.sql (FT-17)
+
+Apply after 0082 on **tsl-test**, **before** opening a preview of this branch. Paste it into the SQL Editor as `postgres` and run it; running it again changes nothing (after running 0080 or an earlier file again, run it again too). Older previews keep working, except that their Team managers can't send a Team for review any more, since they can't add a logo. It adds `team.logo_path`, `contact_phone` and `contact_email` (contacts are logged by name only and never public), the public bucket `team-logos` (1 MB a file, 20 files a Team), and `app.set_team_profile(command_id, team_id, logo_path, phone, email)`. `apply_team` takes a phone number, an email or both; `submit_team` refuses a Team manager without a logo (`logo_missing`) or a contact (`contact_missing`), never an Organiser; `public_page` gives each Team's `logo`; a returning Team brings its logo and contacts.
+
+Then redeploy the file job once, or replaced logos stay in storage: `supabase functions deploy delete-scans --project-ref <project ref> --no-verify-jwt`.
+
+Check: open a Team's Registration link on a phone, choose a logo and add an email; the bar at the top moves to "Next: Players", and the logo shows in the Teams tab. `check.sh` covers who may upload and edit, the older app's sign-up, each refusal, the log, the public page, returning Teams and which logos the job deletes.

@@ -126,7 +126,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{wipe_teams,signatures_to_delete,match_rules,int_within,is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live,apply_link,apply_info}"
+helpers="{can_upload_logo,logos_to_delete,team_returns,wipe_teams,signatures_to_delete,match_rules,int_within,is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live,apply_link,apply_info}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -239,7 +239,7 @@ undeclared=$(psql <<<"$decl_sql")
 [ -z "$undeclared" ] || fail "tenant tables without a personal-field declaration: $undeclared"
 [ "$(q "select string_agg(c.relname || '=' || (string_to_array(encode(t.tgargs, 'escape'), '\\000'))[2], ' ' order by c.relname) from pg_trigger t join pg_class c on c.oid = t.tgrelid
          where t.tgfoid = 'app.log_change'::regproc and (string_to_array(encode(t.tgargs, 'escape'), '\\000'))[2] <> '{}'")" \
-  = 'eligibility_record={document_number,scan_path,scan_name} organiser_invite={email,token} photo_consent={given_by,name_given_by} player={date_of_birth,photo_path} staff={photo_path} team={applied_contact} terms_acceptance={signer_name,signature_path}' ] || fail "personal-field declarations changed"
+  = 'eligibility_record={document_number,scan_path,scan_name} organiser_invite={email,token} photo_consent={given_by,name_given_by} player={date_of_birth,photo_path} staff={photo_path} team={applied_contact,contact_phone,contact_email} terms_acceptance={signer_name,signature_path}' ] || fail "personal-field declarations changed"
 q "create table app.probe_a (id uuid primary key, tournament_id uuid, x text);
    create trigger log_change after insert on app.probe_a for each row execute function app.log_change('tournament_id');
    create table app.probe_b (id uuid primary key, tournament_id uuid, x text);
@@ -970,7 +970,7 @@ others=$(q "select string_agg(format('%s(%s)', p.proname, (select string_agg(for
     when a.t in ('text[]'::regtype, 'uuid[]'::regtype, 'int[]'::regtype, 'jsonb'::regtype) then '''{}''' else '''x''' end), ', ' order by a.o)
     from unnest(p.proargnames, p.proargtypes::oid[]::regtype[]) with ordinality a(n, t, o))), E'\n' order by p.proname)
   from pg_proc p where p.pronamespace = 'app'::regnamespace and p.prorettype = 'jsonb'::regtype
-    and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,accept_terms,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person,set_name_public,set_positions,apply_team}'::name[])")
+    and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,accept_terms,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person,set_name_public,set_positions,apply_team,set_team_profile}'::name[])")
 [ "$(wc -l <<<"$others")" -ge 20 ] || fail "grant: too few commands listed: $others"
 refused_all() {
   while IFS= read -r f; do
@@ -1228,6 +1228,11 @@ sp() { tc "$1" "set_positions('$(cmd "$2")', '$3', '$4', $5)"; }
 [ "$(sp $G1 8203 $X $P5 "'{FW,GK,FW}'")|$(q "select array_to_string(positions, ',') from app.squad_entry where player_id='$P5'")|$(sp $G1 8204 $X $P5 "'{ST}'")|$(sp $G1 8205 $X $P3 "'{GK}'")|$(sp $B 8206 $X $P5 "'{GK}'")" \
   = 'ok|GK,FW|positions_invalid|player_missing|not_authorized' ] || fail "set_positions"
 [ "$(q "select string_agg(table_name||':'||op, ',') from app.activity_log where command_id='$(cmd 8203)'")" = squad_entry:update ] || fail "set_positions: not logged"
+# FT-17: a manager also needs the Team's logo and a contact (0083); each refusal leaves the Team as it is.
+[ "$(tc $G1 "submit_team('$(cmd 8207)', '$X')")" = logo_missing ] || fail "submit_team: sent without a logo"
+q "update app.team set logo_path = 'x' where id = '$X'" >/dev/null
+[ "$(tc $G1 "submit_team('$(cmd 8208)', '$X')")|$(q "select status from app.team where id='$X'")" = 'contact_missing|invited' ] || fail "submit_team: sent without a contact"
+q "update app.team set contact_phone = '9800000000' where id = '$X'" >/dev/null
 tv=$(ver $X)
 [ "$(tc $G1 "submit_team('$(cmd 686)', '$X')")|$(q "select status from app.team where id='$X'")|$(ver $X)|$(tc $G1 "submit_team('$(cmd 687)', '$X')")" = "ok|submitted|$tv|ok" ] \
   || fail "submit_team"
@@ -1722,6 +1727,8 @@ qv=$(ver $Q)
 [ "$(ret $A 1620 $Q "'  Add the coach''s name.  '")|$(qst)" = "ok|returned/Add the coach's name./$qv" ] || fail "return: $(qst)"
 [ "$(as $G6 "select status||'/'||return_note from app.team")|$(as $B "select count(*) from app.team where id='$Q'")|$(draw $A)" \
   = "returned/Add the coach's name.|0|none" ] || fail "return: reads"
+# FT-17: a Team sent on paper has neither logo nor contact; its manager adds both before sending again.
+q "update app.team set logo_path = 'x', contact_phone = '9800000000' where id = '$Q'" >/dev/null
 # FT-11: a manager sending needs a scan (or a verified record) for every Player.
 q "insert into app.eligibility_record (id, tournament_id, player_id, season_id, document_type, document_number, scan_path, scan_name)
    select gen_random_uuid(), '$T5', e.player_id, '$S5', 'emis', '1', 'x/'||e.player_id||'.webp', 'doc.webp' from app.squad_entry e where e.team_id = '$Q'
@@ -5057,6 +5064,7 @@ q "insert into app.team (id, tournament_id, season_id, name, code, status) value
 q "update app.team set status = 'withdrawn', results_void = true where id = '$(fwt 113)'" >/dev/null
 q "insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id, status, hg, ag) values ('$(fwm 114)', '$T15', '$S77', 'league', 'Group', 114, '$(fwt 111)', '$(fwt 113)', 'finished', 4, 1)" >/dev/null
 psql < "$dir/0076_withdrawn_forfeits.sql" >/dev/null || fail "0076: re-run failed"
+psql < "$dir/0083_team_logo_contact.sql" >/dev/null || fail "0083: re-run failed"  # 0076 re-created public_page without the logos
 [ "$(ffo 114)|$(q "select results_void from app.team where id = '$(fwt 113)'")|$(ffo 111)" = 'F111:4-1|f|F111:0-2' ] || fail "0076: backfill: $(ffo 114)"
 
 # --- 0080 (FT-12): Teams register themselves from the Season's open link. A organises T80 (S80 in registration, deadline 2099); B is not a member;
@@ -5307,6 +5315,60 @@ q "update app.season set status = 'started' where id = '$S82R'" >/dev/null
 # In setup it stays in setup.
 q "insert into app.season (id, tournament_id, number) values ('$(m82 99)', '$T82', 3); insert into app.team (id, tournament_id, season_id, name, code) values ('$(t82 9)', '$T82', '$(m82 99)', 'Early', 'ERL')" >/dev/null
 [ "$(rs82 $A 82019 'Wipe Cup' $(m82 99))|$(q "select status || (select count(*) from app.team where season_id = '$(m82 99)') from app.season where id = '$(m82 99)'")" = 'ok|setup0' ] || fail "0082: reset in setup"
+
+# --- 0083 (FT-17): a Team's logo and contact. T83 (A organises, B does not): S83 in registration with an open sign-up link; GL1 and GL2 are anonymous sessions.
+T83=11111111-0000-4000-8000-000000000083 S83=21111111-0000-4000-8000-000000008300
+GL1=f1111111-0000-4000-8000-000000008301 GL2=f1111111-0000-4000-8000-000000008302
+t83() { printf '7e111111-0000-4000-8000-%012d' "$1"; }
+l83() { echo "$T83/$(t83 "$1")/7f111111-0000-4000-8000-$(printf %012d "$2").${3:-webp}"; }
+# ap83 <who> <cmd> <n> <name> <phone or null> <email or null>; pr83 <who> <cmd> <n> <args>; row83 <n>
+ap83() { tc "$1" "apply_team('$(cmd "$2")', '$k83', '$(t83 "$3")', '$4', $5, '$(t83 "$3")', '$(hash "logo$3")', $6)"; }
+pr83() { tc "$1" "set_team_profile('$(cmd "$2")', '$(t83 "$3")', $4)"; }
+row83() { q "select concat_ws('|', coalesce(right(logo_path, 6), '-'), coalesce(contact_phone, '-'), coalesce(contact_email, '-'), coalesce(applied_contact, '-')) from app.team where id = '$(t83 "$1")'"; }
+up83() { as "$1" "insert into storage.objects (bucket_id, name) values ('team-logos', '$2')" 2>&1 | grep -c 'row-level security' || true; }
+q "insert into auth.users (id, is_anonymous) values ('$GL1', true), ('$GL2', true);
+insert into app.tournament (id, name) values ('$T83', 'Logo Cup'); insert into app.organiser_membership (tournament_id, user_id) values ('$T83', '$A');
+insert into app.season (id, tournament_id, number, status) values ('$S83', '$T83', 1, 'registration')" >/dev/null
+[ "$(tc $A "set_apply_link('$(cmd 83000)', '$S83', true)")" = ok ] || fail "0083: sign-up link"
+k83=$(q "select key from app.apply_key where season_id = '$S83'")
+# Signing up: a phone number, an email or both; neither, or a bad one, is refused and writes nothing.
+[ "$(ap83 $GL1 83001 1 'No Contact' null null)|$(ap83 $GL1 83002 1 'No Contact' "' '" "''")|$(ap83 $GL1 83003 1 'Bad' null "'a@b'")|$(ap83 $GL1 83004 1 'Bad' "'98'" "'a@b.np'")|$(q "select count(*) from app.team where season_id = '$S83'")" \
+  = 'contact_required|contact_required|contact_email_invalid|contact_invalid|0' ] || fail "0083: sign-up refusals"
+[ "$(ap83 $GL1 83005 1 'Phone FC' "'9800000083'" null)|$(ap83 $GL1 83006 2 'Email FC' null "' m83@x.test '")|$(ap83 $GL2 83007 3 'Both FC' "'9800000084'" "'n83@x.test'")" = 'ok|ok|ok' ] || fail "0083: sign-up"
+[ "$(row83 1) $(row83 2) $(row83 3)" = '-|9800000083|-|9800000083 -|-|m83@x.test|m83@x.test -|9800000084|n83@x.test|9800000084' ] || fail "0083: contacts $(row83 1) $(row83 2) $(row83 3)"
+# The app before 0083 calls with the seven arguments it knows.
+[ "$(tc $GL2 "apply_team(command_id => '$(cmd 83008)', key => '$k83', team_id => '$(t83 4)', name => 'Old App', contact => '9800000085', link_id => '$(t83 4)', token_hash => '$(hash logo4)')")" = ok ] || fail "0083: the older app's sign-up"
+[ "$(tc $GL1 "redeem_registration_link('$(cmd 83009)', 'logo1')")|$(tc $GL2 "redeem_registration_link('$(cmd 83010)', 'logo3')")" = 'ok|ok' ] || fail "0083: redeem"
+# Upload: the manager into their own Team's folder, an Organiser into any; not another Team's, another kind of name, or a non-member; at most 20.
+[ "$(up83 $GL1 "$(l83 1 1)")|$(up83 $A "$(l83 1 2)")|$(up83 $GL1 "$(l83 3 1)")|$(up83 $GL1 "$(l83 1 3 svg)")|$(up83 $GL1 "$T83/x.webp")|$(up83 $B "$(l83 1 4)")" = '0|0|1|1|1|1' ] || fail "0083: who uploads"
+q "insert into storage.objects (bucket_id, name) select 'team-logos', '$T83/$(t83 1)/fill' || i from generate_series(1, 18) i" >/dev/null
+[ "$(up83 $GL1 "$(l83 1 5)")" = 1 ] || fail "0083: a 21st logo"
+q "delete from storage.objects where bucket_id = 'team-logos' and name like '%/fill%'" >/dev/null
+[ "$(q "select public::text || file_size_limit from storage.buckets where id = 'team-logos'")" = true1048576 ] || fail "0083: bucket"
+# The profile: the logo must be uploaded and in the Team's folder; each field on its own; the last contact stays; a repeat answers alike.
+[ "$(pr83 $GL1 83011 1 "logo_path => '$(l83 1 1)'")|$(pr83 $GL1 83011 1 "logo_path => '$(l83 1 1)'")|$(pr83 $GL1 83012 1 "logo_path => '$(l83 1 9)'")|$(pr83 $GL1 83013 1 "logo_path => '$(l83 3 1)'")" = 'ok|ok|logo_invalid|logo_invalid' ] || fail "0083: logo"
+[ "$(pr83 $GL1 83014 1 "phone => ''")|$(pr83 $GL1 83015 1 "email => 'me@x.test'")|$(pr83 $GL1 83016 1 "phone => ''")|$(pr83 $GL1 83017 1 "email => ''")|$(pr83 $GL1 83018 1 "phone => 'x'")|$(pr83 $GL1 83019 1 "email => 'x'")" \
+  = 'contact_required|ok|ok|contact_required|contact_invalid|contact_email_invalid' ] || fail "0083: contact"
+[ "$(row83 1)" = '1.webp|-|me@x.test|me@x.test' ] || fail "0083: profile row $(row83 1)"
+[ "$(pr83 $GL1 83020 3 "phone => '9811111111'")|$(pr83 $B 83021 1 "phone => '9811111111'")|$(pr83 $A 83022 1 "phone => '9811111111'")" = 'not_authorized|not_authorized|ok' ] || fail "0083: who edits"
+out=$(as anon "select app.set_team_profile('$(cmd 83023)', '$(t83 1)', phone => '1234567')" 2>&1 || true)
+[[ $out == *"permission denied for function"* ]] || fail "0083: anon edits: $out"
+[ "$(q "select count(*) from app.activity_log where tournament_id = '$T83' and (coalesce(before::text, '') || coalesce(after::text, '')) ~ '98000000|981111|@x.test'")" = 0 ] || fail "0083: a contact in the log"
+[ "$(q "select count(*) from app.activity_log where command_id = '$(cmd 83011)' and after ->> 'logo_path' = '$(l83 1 1)'")" = 1 ] || fail "0083: the logo change is not logged"
+# An Organiser sends a paper Team without either.
+q "insert into app.team (id, tournament_id, season_id, name, code) values ('$(t83 5)', '$T83', '$S83', 'Paper', 'PPR')" >/dev/null
+[ "$(tc $A "submit_team('$(cmd 83024)', '$(t83 5)')")|$(tc $GL2 "submit_team('$(cmd 83025)', '$(t83 3)')")" = 'ok|logo_missing' ] || fail "0083: paper Team"
+# The public page gives the logo, never a contact. The job takes only unused logos over a day old.
+q "update app.team set status = 'approved' where id = '$(t83 1)'; insert into app.public_page_key (tournament_id, enabled) values ('$T83', true) on conflict (tournament_id) do update set enabled = true" >/dev/null
+pub=$(as anon "select app.public_page((select '$(q "select key from app.public_page_key where tournament_id = '$T83'")'))")
+[[ $pub == *"$(l83 1 1)"* && $pub != *9811111111* && $pub != *x.test* ]] || fail "0083: public page $pub"
+[ "$(svc "select count(*) from app.logos_to_delete()")" = 0 ] || fail "0083: a new logo is deleted"
+q "update storage.objects set created_at = now() - interval '2 days' where bucket_id = 'team-logos'" >/dev/null
+[ "$(svc "select app.logos_to_delete()")" = "$(l83 1 2)" ] || fail "0083: unused logos"
+# A returning Team brings its logo and contacts.
+q "update app.season set status = 'started' where id = '$S83'; update app.season set status = 'finished' where id = '$S83';
+insert into app.season (id, tournament_id, number, status) values ('$(t83 90)', '$T83', 2, 'registration')" >/dev/null
+[ "$(tc $A "add_returning_teams('$(cmd 83030)', '$(t83 90)', '[{\"from_team_id\": \"$(t83 1)\", \"team_id\": \"$(t83 91)\", \"link_id\": \"$(t83 91)\", \"token_hash\": \"$(hash logo91)\"}]')")|$(row83 91)" = 'ok|1.webp|9811111111|me@x.test|-' ] || fail "0083: returning Team $(row83 91)"
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

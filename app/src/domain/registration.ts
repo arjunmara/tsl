@@ -16,6 +16,8 @@ export type RegistrationTeam = {
   returnNote?: string | null
   /** The link is open through this day for this reason, even after the deadline (Story 2.9). */
   reopenedUntil?: string | null; reopenReason?: string | null
+  /** The logo in the public team-logos bucket and the Team's contacts (FT-17); absent in a copy kept before them. logoBlob: picked here, still to send. */
+  logoPath?: string | null; logoBlob?: Blob | null; phone?: string | null; email?: string | null
 }
 /** Eligibility documents a Player can prove eligibility with, and their words. */
 export const DOCUMENT_TYPES = [
@@ -83,12 +85,12 @@ export async function applyInfo(key: string): Promise<{ info: ApplyInfo | null }
 }
 
 /** One try at registering a Team: its ids and its new Registration link, made once so a resend after a lost answer is the same command. */
-export type Application = { commandId: string; teamId: string; linkId: string; token: string; hash: string; name: string; contact: string }
-export const newApplication = async (name: string, contact: string): Promise<Application> =>
-  ({ commandId: crypto.randomUUID(), teamId: crypto.randomUUID(), linkId: crypto.randomUUID(), name, contact, ...(await newLink()) })
+export type Application = { commandId: string; teamId: string; linkId: string; token: string; hash: string; name: string; contact: string; email?: string }
+export const newApplication = async (name: string, contact: string, email: string): Promise<Application> =>
+  ({ commandId: crypto.randomUUID(), teamId: crypto.randomUUID(), linkId: crypto.randomUUID(), name, contact, email, ...(await newLink()) })
 /** Registers the Team through the sign-up link (this page's anonymous session); only the link's hash is sent. */
 export const applyTeam = (key: string, a: Application): Promise<CommandResult> =>
-  runCommand('apply_team', { key, team_id: a.teamId, name: a.name, contact: a.contact, link_id: a.linkId, token_hash: a.hash }, a.commandId)
+  runCommand('apply_team', { key, team_id: a.teamId, name: a.name, contact: a.contact || null, email: a.email || null, link_id: a.linkId, token_hash: a.hash }, a.commandId)
 
 // The Teams this phone registered through a sign-up link, with their tokens: the only copy of each Team's link until its manager saves it.
 export type Applied = { name: string; token: string }
@@ -151,7 +153,7 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
   try {
     const app = supabase.schema('app')
     const [t, f, ru, tm, sq, st, el, ac] = await Promise.all([
-      app.from('team').select('id, tournament_id, name, code, kit_colour, status, return_note, reopened_until, reopen_reason, version').limit(2),
+      app.from('team').select('id, tournament_id, name, code, kit_colour, status, return_note, reopened_until, reopen_reason, version, logo_path, contact_phone, contact_email').limit(2),
       app.rpc('registration_form'),
       app.rpc('registration_rules'),
       app.rpc('registration_terms'),
@@ -164,7 +166,7 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
     const all = [t, f, ru, tm, sq, st, el, ac]
     if (all.some((x) => x.error)) return all.some((x) => x.error && x.status === 0) || !navigator.onLine ? kept() : { code: 'unknown' }
     const row = (t.data ?? [])[0] as {
-      id: string; tournament_id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; return_note: string | null
+      id: string; tournament_id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; return_note: string | null; logo_path?: string | null; contact_phone?: string | null; contact_email?: string | null
       reopened_until: string | null; reopen_reason: string | null; version: number
     } | undefined
     const s = ((f.data ?? []) as { tournament_name: string; season_number: number; season_status: SeasonStatus; registration_deadline: string | null }[])[0]
@@ -174,7 +176,7 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
     }
     const form: RegistrationForm = {
       team: { id: row.id, tournamentId: row.tournament_id, name: row.name, code: row.code, kitColour: row.kit_colour, status: row.status, returnNote: row.return_note,
-        reopenedUntil: row.reopened_until, reopenReason: row.reopen_reason, version: row.version },
+        reopenedUntil: row.reopened_until, reopenReason: row.reopen_reason, version: row.version, logoPath: row.logo_path ?? null, phone: row.contact_phone ?? null, email: row.contact_email ?? null },
       tournamentName: s.tournament_name, seasonNumber: s.season_number, seasonStatus: s.season_status, deadline: s.registration_deadline,
       // RLS already limits the grant to its Team; the filter keeps any other Team's rows out of this form regardless.
       rules: rulesFrom([{ ...((ru.data ?? []) as object[])[0], ...((tm.data ?? []) as object[])[0] }]), acceptance: acceptanceFrom(ac.data), players: withEligibility(((sq.data ?? []) as unknown as EntryRow[]).filter((e) => e.team_id === row.id)
@@ -186,11 +188,11 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
     const records = form.players.flatMap((p) => (p.eligibility ? [p.eligibility] : []))
     await Promise.all([row, ...form.players, ...form.staff, ...records].map((x) => noteVersion(x.id, x.version)))
     try {
-      // Once closed the form never shows a date of birth, document number or scan file name, so this phone stops keeping them.
+      // Once closed the form never shows a contact, date of birth, document number or scan file name, so this phone stops keeping them.
       // Signed photo URLs expire within the hour, so none is kept.
       const unsigned = { ...form, players: form.players.map((p) => ({ ...p, photo: p.photo && { ...p.photo, url: null } })),
         staff: form.staff.map((x) => ({ ...x, photo: x.photo && { ...x.photo, url: null } })) }
-      const keep = registrationClosed(form) ? { ...unsigned, players: unsigned.players.map((p) => ({ ...p, dateOfBirth: '',
+      const keep = registrationClosed(form) ? { ...unsigned, team: { ...unsigned.team, phone: null, email: null }, players: unsigned.players.map((p) => ({ ...p, dateOfBirth: '',
         eligibility: p.eligibility && { ...p.eligibility, documentNumber: '', scanName: null } })) } : unsigned
       localStorage.setItem(formKey, JSON.stringify({ hash, form: keep } satisfies Kept))
     } catch {
@@ -210,7 +212,7 @@ export async function teamForm(seasonId: string, teamId: string): Promise<{ form
   try {
     const app = supabase.schema('app')
     const [t, sq, st, el, ac] = await Promise.all([
-      app.from('team').select('id, tournament_id, name, code, kit_colour, status, return_note, reopened_until, reopen_reason, version, tournament(name), '
+      app.from('team').select('id, tournament_id, name, code, kit_colour, status, return_note, reopened_until, reopen_reason, version, logo_path, contact_phone, contact_email, tournament(name), '
         + 'season(number, status, registration_deadline, photo_consent, rules, starters, max_bench, staff_roles)').eq('season_id', seasonId).eq('id', teamId),
       app.from('squad_entry').select('team_id, shirt_number, positions, player(id, name, date_of_birth, version, photo_path, is_cutout, same_as, photo_consent(season_id, consent_given, given_by, name_public, name_given_by))')
         .eq('team_id', teamId).order('shirt_number'),
@@ -221,7 +223,7 @@ export async function teamForm(seasonId: string, teamId: string): Promise<{ form
     const all = [t, sq, st, el, ac]
     if (all.some((x) => x.error)) return { code: all.some((x) => x.error && x.status === 0) || !navigator.onLine ? 'offline' : 'unknown' }
     type TeamRow = {
-      id: string; tournament_id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; return_note: string | null
+      id: string; tournament_id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; return_note: string | null; logo_path?: string | null; contact_phone?: string | null; contact_email?: string | null
       reopened_until: string | null; reopen_reason: string | null; version: number
       tournament: { name: string } | null
       season: { number: number; status: SeasonStatus; registration_deadline: string | null; photo_consent: string | null; rules: string | null; starters: number | null
@@ -237,7 +239,7 @@ export async function teamForm(seasonId: string, teamId: string): Promise<{ form
     const records = (Array.isArray(el.data) ? el.data as { verified_at: string | null }[] : []).map((r) => ({ ...r, verified: !!r.verified_at }))
     const form: RegistrationForm = {
       team: { id: row.id, tournamentId: row.tournament_id, name: row.name, code: row.code, kitColour: row.kit_colour, status: row.status, returnNote: row.return_note,
-        reopenedUntil: row.reopened_until, reopenReason: row.reopen_reason, version: row.version },
+        reopenedUntil: row.reopened_until, reopenReason: row.reopen_reason, version: row.version, logoPath: row.logo_path ?? null, phone: row.contact_phone ?? null, email: row.contact_email ?? null },
       tournamentName: row.tournament?.name ?? '', seasonNumber: s.number, seasonStatus: s.status, deadline: s.registration_deadline,
       rules: rulesFrom([{ consent_statement: s.photo_consent, starters: s.starters, max_bench: s.max_bench, staff_roles: s.staff_roles, rules: s.rules }]),
       acceptance: acceptanceFrom(ac.data),
@@ -267,7 +269,12 @@ export function forgetForm() {
 /** The Team with this session's pending edit_team changes laid over, in order. */
 export function overlayTeam(team: RegistrationTeam, queued: OutboxEntry[]): RegistrationTeam {
   const t = { ...team }
-  for (const { name, args: a } of queued) {
+  for (const { name, args: a, upload } of queued) {
+    if (name === 'set_team_profile' && a.team_id === t.id) {
+      if (typeof a.logo_path === 'string') Object.assign(t, { logoPath: a.logo_path, logoBlob: upload?.path === a.logo_path ? upload.blob : null })
+      if (typeof a.phone === 'string') t.phone = a.phone || null
+      if (typeof a.email === 'string') t.email = a.email || null
+    }
     if (name !== 'edit_team' || a.team_id !== t.id) continue
     if (typeof a.name === 'string') t.name = a.name
     if (typeof a.code === 'string') t.code = a.code

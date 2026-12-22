@@ -138,7 +138,7 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
   const players = (
     <>
           {!confirming && <Progress form={form} />}
-          <section className="card squad">
+          <section className="card squad" id="step-players">
             <h2 className="body-strong">{t('Players')} · {form.players.length}</h2>
             {starters !== null && maxBench !== null && (
               <p className="meta">{t('From {from} to {to} Players: {starters} starters and up to {bench} on the bench.', { from: starters, to: starters + maxBench, starters, bench: maxBench })}</p>
@@ -170,7 +170,7 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
       {/* An Organiser on a laptop gets the progress and the Players at the top of the Team page (design 4): moved there in the
           page's own order, so the keyboard follows what is seen. */}
       {top ? createPortal(<>{players}</>, top) : players}
-      <section className="card squad">
+      <section className="card squad" id="step-staff">
         <h2 className="body-strong">{t('Staff')} · {form.staff.length}</h2>
         <div className="squad-grid">{form.staff.map((s) => <StaffCard key={s.id} staff={s} form={form} run={run} />)}</div>
         <AddStaff form={form} run={run} />
@@ -973,7 +973,7 @@ function Progress({ form }: { form: RegistrationForm }) {
     document.getElementById(`player-${id}`)?.querySelector<HTMLButtonElement>('.squad-open')?.click()
   }
   return (
-    <section className="card squad-progress">
+    <section className="card squad-progress" id="step-documents">
       <h2 className="body-strong">{t('Registration progress')}</h2>
       <ul className="squad-steps">
         <li>
@@ -1123,10 +1123,11 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
     setProblem(refused ?? await run('submit_team', {}))
     setBusy(false)
   }
-  const missing = !signing ? false : !agreed ? t('Tick that you agree to the rules first.') : signer.trim().length < 2 ? t('Type your full name first.')
+  const tm = form.team
+  const missing = !form.organiser && !tm.logoPath ? t(messages.logo_missing) : !form.organiser && !tm.phone && !tm.email ? t(messages.contact_missing) : !signing ? false : !agreed ? t('Tick that you agree to the rules first.') : signer.trim().length < 2 ? t('Type your full name first.')
     : !inked ? t('Draw your signature first.') : false
   return (
-    <section className="card">
+    <section className="card" id="step-send">
       <h2 className="body-strong">{t('Review')}</h2>
       {status === 'submitted' || status === 'approved' ? (
         <>

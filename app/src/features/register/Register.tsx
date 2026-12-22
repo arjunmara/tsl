@@ -1,27 +1,31 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { hasSession, signInAnonymously, signOut } from '../../domain/auth'
 import { serverNow } from '../../domain/clock'
-import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands'
+import { forgetRefused, queuedFor, send, useOutbox, type Upload } from '../../domain/commands'
 import { formatDay } from '../../domain/format'
+import { resizeImage } from '../../domain/image'
 import { messageFor, messages } from '../../domain/messages'
 import { t } from '../../lang'
 import {
   closesAt, forgetForm, lastOpenDay, overlayForm, redeem, reopened, registrationClosed, registrationForm, type RegistrationForm,
 } from '../../domain/registration'
+import { teamLogoBucket, teamLogoUrl } from '../../domain/teamLogo'
 import { CODE, sha256Hex, TOKEN } from '../../domain/teamCode'
 import { SecondaryButton } from '../../ui/Button'
 import { LangToggle } from '../../ui/LangToggle'
 import { Field } from '../../ui/Field'
 import { KitDot } from '../../ui/KitDot'
 import { StatusPill } from '../../ui/StatusPill'
+import { checkEmail } from '../auth/form'
 import { Problem } from '../auth/Screen'
 import { Turnstile } from '../auth/Turnstile'
 import { teamStatusLabel } from '../home/Teams'
 import { SaveStatusBar } from '../save-status/SaveStatusBar'
 import { token } from '../../ui/brand'
 import { ColourField } from '../setup/Setup'
-import { Apply } from './Apply'
+import { Apply, PHONE } from './Apply'
 import { ClosedSquad, Squad } from './Squad'
+import { Steps } from './Steps'
 
 type State = { step: 'loading' | 'captcha' | 'bad' | 'dead' } | { step: 'problem'; text: string } | { step: 'form'; form: RegistrationForm; hash: string }
 
@@ -145,6 +149,7 @@ function TeamForm({ initial, hash }: { initial: RegistrationForm; hash: string }
         <h1 className="title">{t('Team registration')}</h1>
         <LangToggle />
       </header>
+      {!closed && !locked && <Steps form={form} />}
       {((!closed && !locked) || waiting) && <SaveStatusBar />}
       {status === 'returned' && (
         <section className="deadline-banner">
@@ -199,6 +204,8 @@ function TeamCard({ form }: { form: RegistrationForm }) {
       <StatusPill state={tm.status === 'approved' ? 'done' : 'pending'} label={t(teamStatusLabel[tm.status])} />
       <p className="body">{t('Team code {code}', { code: tm.code })}</p>
       <p className="body register-kit">{tm.kitColour ? <>{t('Kit colour')} <KitDot colour={tm.kitColour} /></> : t('No kit colour yet')}</p>
+      {form.organiser && tm.phone && <p className="body">{t('Phone number')}: <a href={`tel:${tm.phone}`}>{tm.phone}</a></p>}
+      {form.organiser && tm.email && <p className="body">{t('Email')}: <a href={`mailto:${tm.email}`}>{tm.email}</a></p>}
     </section>
   )
 }
@@ -236,12 +243,26 @@ export function TeamEditor({ form, setForm, load }: {
     void reload()
   }
 
+  /** The logo or a contact (FT-17): each on its own, so nothing here can conflict with a change to the name, code or colour. */
+  async function saveProfile(change: { logo_path?: string; phone?: string; email?: string }, upload?: Upload) {
+    setProblem(null)
+    setForm((f) => ({ ...f, team: { ...f.team, ...(upload ? { logoPath: upload.path, logoBlob: upload.blob } : {}),
+      ...('phone' in change ? { phone: change.phone || null } : {}), ...('email' in change ? { email: change.email || null } : {}) } }))
+    const r = await send('set_team_profile', { team_id: tm.id, ...change }, { scope: tm.id, ...(upload ? { upload } : {}) })
+    if (!r.ok && r.code !== 'queued') {
+      if (r.commandId) void forgetRefused(r.commandId)
+      setProblem(r.uploadFailed ? t(messages.team_logo_failed) : messageFor(r.code))
+    }
+    void reload()
+  }
+
   // A started Season: the Team's own details are fixed; only the Squad changes, each change confirmed first.
   if (form.seasonStatus === 'started') return <><TeamCard form={form} /><Squad form={form} reload={reload} /></>
   return (
     <>
-      <section className="card">
+      <section className="card" id="step-team">
         <h2 className="body-strong">{t('Team')}</h2>
+        <LogoField form={form} onPick={(upload) => void saveProfile({ logo_path: upload.path }, upload)} />
         <Field label={t('Team name')} value={tm.name} required requiredMessage={t(messages.team_name_required)} autoComplete="off"
           validate={(v) => (v.length > 80 ? t(messages.name_long) : null)} onSave={(name) => void save({ name })} />
         <Field label={t('Team code')} value={tm.code} required requiredMessage={t(messages.team_code_required)} autoComplete="off"
@@ -253,9 +274,46 @@ export function TeamEditor({ form, setForm, load }: {
           <ColourField label={t('Kit colour')} value={kit ?? token('--ink-dark')} onInput={(c) => ((picked.current = true), setKit(c))}
             onSave={(c) => (tm.kitColour !== null || picked.current) && c !== tm.kitColour && void save({ kit_colour: c })} />
         </div>
+        <h3 className="body-strong">{t('Contact')}</h3>
+        <p className="meta">{t('Add a phone number, an email or both. Only the organiser sees them.')}</p>
+        <Field label={t('Phone number')} value={tm.phone ?? ''} required={!form.organiser && !tm.email} requiredMessage={t(messages.contact_required)} inputMode="tel" autoComplete="tel"
+          validate={(v) => (PHONE.test(v) ? null : t(messages.contact_invalid))} onSave={(phone) => phone !== (tm.phone ?? '') && void saveProfile({ phone })} />
+        <Field label={t('Email')} value={tm.email ?? ''} required={!form.organiser && !tm.phone} requiredMessage={t(messages.contact_required)} type="email" inputMode="email" autoComplete="email"
+          validate={(v) => checkEmail(v) && t(messages.contact_email_invalid)} onSave={(email) => email !== (tm.email ?? '') && void saveProfile({ email })} />
         <Problem text={problem} />
       </section>
       <Squad form={form} reload={reload} />
     </>
+  )
+}
+
+/** The Team's logo: chosen from the camera or gallery, scaled down on the phone, saved at once (FT-17). */
+function LogoField({ form, onPick }: { form: RegistrationForm; onPick: (upload: Upload) => void }) {
+  const { logoBlob, logoPath, tournamentId, id } = form.team
+  const [problem, setProblem] = useState<string | null>(null)
+  const fileId = useId()
+  // ponytail: object URLs of picked logos are not revoked; a handful per visit.
+  const picked = useMemo(() => (logoBlob ? URL.createObjectURL(logoBlob) : null), [logoBlob])
+  const src = picked ?? teamLogoUrl(logoPath)
+  async function pick(file: File | undefined) {
+    if (!file) return
+    setProblem(null)
+    try {
+      const blob = await resizeImage(file)
+      onPick({ bucket: teamLogoBucket, path: `${tournamentId}/${id}/${crypto.randomUUID()}.webp`, blob, contentType: blob.type || 'image/webp', upsert: false })
+    } catch (e) {
+      setProblem(t(e instanceof RangeError ? messages.image_too_large : messages.logo_unreadable))
+    }
+  }
+  return (
+    <div className="ui-field">
+      <span className="body-strong">{t('Team logo')}</span>
+      {src ? <img className="logo-preview" src={src} alt={t("{name}'s logo", { name: form.team.name })} />
+        : <p className="meta">{form.organiser ? t('No logo yet.') : t('Needed before you can send the Team.')}</p>}
+      <input id={fileId} className="ui-visually-hidden file-input" type="file" accept="image/*"
+        onChange={(e) => (void pick(e.target.files?.[0]), (e.target.value = ''))} />
+      <label htmlFor={fileId} className="ui-button ui-secondary file-button">{src ? t('Change the logo') : t('Choose a logo')}</label>
+      <Problem text={problem} />
+    </div>
   )
 }
