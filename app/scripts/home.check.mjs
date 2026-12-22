@@ -59,6 +59,7 @@ async function fresh({ viewport = { width: 390, height: 844 }, setupStep = 3, bl
     const path = new URL(req.url()).pathname
     if (path === '/rest/v1/tournament') return json(route, mock.rows)
     if (path === '/rest/v1/format_preset') return json(route, [FUTSAL])
+    if (mock.readDelay && req.method() === 'GET') await new Promise((r) => setTimeout(r, mock.readDelay))
     if (mock.read?.[path]) return json(route, mock.read[path](new URL(req.url()).searchParams.get('season_id') ?? '', new URL(req.url()).searchParams))
     if (path === '/rest/v1/sponsor' || path === '/rest/v1/custom_template' || path === '/rest/v1/team' || path === '/rest/v1/draw_slot') return json(route, [])
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
@@ -212,7 +213,11 @@ try {
   // set_setup_step; an invalid one says why and isn't sent; Back returns to the Settings list.
   {
     const { context, mock, page } = await fresh()
+    mock.readDelay = 700
     await page.goto(base + `/t/${T}`)
+    await page.locator('div.skeleton-card').waitFor()
+    assert.equal(await button(page, 'Open settings').count(), 0, 'a Settings button that moves once the page has loaded')
+    mock.readDelay = 0
     await button(page, 'Open settings').click()
     await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor()
     await button(page, 'Reset tournament').waitFor() // it shows once the Season is read

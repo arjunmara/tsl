@@ -5065,6 +5065,7 @@ q "update app.team set status = 'withdrawn', results_void = true where id = '$(f
 q "insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id, status, hg, ag) values ('$(fwm 114)', '$T15', '$S77', 'league', 'Group', 114, '$(fwt 111)', '$(fwt 113)', 'finished', 4, 1)" >/dev/null
 psql < "$dir/0076_withdrawn_forfeits.sql" >/dev/null || fail "0076: re-run failed"
 psql < "$dir/0083_team_logo_contact.sql" >/dev/null || fail "0083: re-run failed"  # 0076 re-created public_page without the logos
+psql < "$dir/0084_deleted_team_logos.sql" >/dev/null || fail "0084: re-run failed"
 [ "$(ffo 114)|$(q "select results_void from app.team where id = '$(fwt 113)'")|$(ffo 111)" = 'F111:4-1|f|F111:0-2' ] || fail "0076: backfill: $(ffo 114)"
 
 # --- 0080 (FT-12): Teams register themselves from the Season's open link. A organises T80 (S80 in registration, deadline 2099); B is not a member;
@@ -5365,6 +5366,10 @@ pub=$(as anon "select app.public_page((select '$(q "select key from app.public_p
 [ "$(svc "select count(*) from app.logos_to_delete()")" = 0 ] || fail "0083: a new logo is deleted"
 q "update storage.objects set created_at = now() - interval '2 days' where bucket_id = 'team-logos'" >/dev/null
 [ "$(svc "select app.logos_to_delete()")" = "$(l83 1 2)" ] || fail "0083: unused logos"
+# 0084: a deleted Team's logo goes on the next run, however new; a logo another Team still uses stays.
+q "insert into storage.objects (bucket_id, name) values ('team-logos', '$(l83 2 1)'), ('team-logos', '$(l83 2 2)'); update app.team set logo_path = '$(l83 2 1)' where id = '$(t83 2)'; update app.team set logo_path = '$(l83 2 2)' where id = '$(t83 3)'" >/dev/null
+[ "$(svc "select app.logos_to_delete()")" = "$(l83 1 2)" ] || fail "0084: a Team's own logo is listed"
+[ "$(tc $A "delete_team('$(cmd 84001)', '$(t83 2)')")|$(svc "select string_agg(x, ',' order by x) from app.logos_to_delete() x")" = "ok|$(l83 1 2),$(l83 2 1)" ] || fail "0084: a deleted Team's logo"
 # A returning Team brings its logo and contacts.
 q "update app.season set status = 'started' where id = '$S83'; update app.season set status = 'finished' where id = '$S83';
 insert into app.season (id, tournament_id, number, status) values ('$(t83 90)', '$T83', 2, 'registration')" >/dev/null

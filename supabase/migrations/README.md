@@ -1016,3 +1016,7 @@ Apply after 0082 on **tsl-test**, **before** opening a preview of this branch. P
 Then redeploy the file job once, or replaced logos stay in storage: `supabase functions deploy delete-scans --project-ref <project ref> --no-verify-jwt`.
 
 Check: open a Team's Registration link on a phone, choose a logo and add an email; the bar at the top moves to "Next: Players", and the logo shows in the Teams tab. `check.sh` covers who may upload and edit, the older app's sign-up, each refusal, the log, the public page, returning Teams and which logos the job deletes.
+
+## Apply 0084_deleted_team_logos.sql (FT-18)
+
+Apply after 0083 on **tsl-test**, as `postgres` in the SQL Editor; safe to run again, and run it again if 0083 is ever run again. A deleted Team's logos are now removed on the next hourly `delete-scans` run, like its photos, documents and signatures, instead of waiting until they are a day old. The function itself needs no new deploy if it was redeployed for 0083.

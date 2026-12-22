@@ -212,8 +212,8 @@ function LoadHome({ tournamentId }: { tournamentId: string }) {
             </div>
           </div>
         ) : <div className="home-title" />}
-        {/* On a phone Settings is in the bottom bar. */}
-        <IconButton label="Open settings" className={h ? 'not-phone' : undefined} onClick={() => navigate(`/t/${tournamentId}/settings${qs}`)}>{gearIcon}</IconButton>
+        {/* On a phone Settings is in the bottom bar, which only a failed load leaves out. */}
+        <IconButton label="Open settings" className={typeof head === 'string' ? undefined : 'not-phone'} onClick={() => navigate(`/t/${tournamentId}/settings${qs}`)}>{gearIcon}</IconButton>
         <SaveStatusBar />
       </header>
       {!h ? (
