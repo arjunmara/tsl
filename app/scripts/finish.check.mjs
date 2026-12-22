@@ -63,6 +63,10 @@ async function fresh({ check = ready, status = 'started' } = {}) {
     const a = JSON.parse(req.postData())
     const cmd = path.replace('/rest/v1/rpc/', '')
     mock.calls.push({ ...a, cmd })
+    if (cmd === 'reset_season') {
+      if (mock.refuse) return json(route, mock.refuse)
+      mock.status = 'registration'
+    }
     if (cmd !== 'finish_season') return json(route, { ok: true, code: null, message: 'ok' })
     if (mock.refuse) return json(route, mock.refuse)
     mock.status = 'finished'
@@ -81,6 +85,51 @@ const text = (page, t) => page.getByText(t, { exact: true })
 const finishes = (mock) => mock.calls.filter((c) => c.cmd === 'finish_season')
 
 try {
+  // --- Reset (FT-16), in Settings: focus on Cancel, the name must be typed, a refusal is said in words, then the Teams tab of a Season in registration.
+  {
+    const { context, mock, page } = await fresh()
+    await page.goto(`${base}/t/${T}/settings`)
+    const resets = () => mock.calls.filter((c) => c.cmd === 'reset_season')
+    const card = page.locator('li.card', { hasText: 'Clear Season 7 and open registration again' })
+    const sheet = page.getByRole('dialog', { name: 'Reset Gulmi Cup?' })
+    await button(card, 'Reset tournament').click()
+    await sheet.getByText(/every Team, Player and Staff member in Season 7.*This can't be undone\./).waitFor()
+    assert.ok(await button(sheet, 'Cancel').evaluate((e) => e === document.activeElement), 'reset: focus not on Cancel')
+    assert.equal(await button(sheet, 'Reset tournament').isDisabled(), true)
+    const name = sheet.getByLabel('Type Gulmi Cup to reset it')
+    await name.fill('Gulmi')
+    assert.equal(await button(sheet, 'Reset tournament').isDisabled(), true, 'reset: half the name is enough')
+    await name.fill('gulmi cup ')
+    await button(sheet, 'Cancel').click()
+    assert.equal(resets().length, 0)
+    await button(card, 'Reset tournament').click()
+    assert.equal(await name.inputValue(), '', 'reset: the typed name was kept')
+    await name.fill('gulmi cup ')
+    mock.refuse = { ok: false, code: 'name_mismatch', message: 'No.' }
+    await button(sheet, 'Reset tournament').click()
+    await card.getByRole('alert').getByText("That isn't this tournament's name. Type it exactly as shown.", { exact: true }).waitFor()
+    mock.refuse = null
+    await context.setOffline(true)
+    await card.getByText('Resetting the tournament needs a signal.', { exact: true }).waitFor()
+    assert.equal(await button(card, 'Reset tournament').count(), 0)
+    await context.setOffline(false)
+    await button(card, 'Reset tournament').click()
+    await name.fill('gulmi cup ')
+    await button(sheet, 'Reset tournament').click()
+    await page.waitForURL((u) => u.pathname === `/t/${T}`)
+    assert.equal(await page.getByRole('tab', { name: 'Teams' }).getAttribute('aria-selected'), 'true')
+    assert.deepEqual([resets().length, resets()[1].season_id, resets()[1].tournament_name], [2, S, 'gulmi cup '])
+    await context.close()
+  }
+  {
+    const { context, page } = await fresh({ status: 'finished' })
+    await page.goto(`${base}/t/${T}/settings`)
+    await button(page, 'Open the Activity log').waitFor()
+    await page.getByText('Gulmi Cup').first().waitFor()
+    assert.equal(await button(page, 'Reset tournament').count(), 0, 'reset offered on a finished Season')
+    await context.close()
+  }
+
   // --- Blocked rows: the reason in words, the button disabled.
   for (const reason of ["Can't finish yet: 3 Matches aren't finished.", "Can't finish yet: 1 Match isn't finished."]) {
     const { context, page } = await fresh({ check: { ready: false, reason } })

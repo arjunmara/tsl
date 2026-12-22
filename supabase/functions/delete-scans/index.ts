@@ -3,8 +3,9 @@
 // - eligibility-scans: every scan of a verified record or a finished Season, every file no record points to (after a
 //   day), and every scan queued by an erase (0019);
 // - player-photos (0019): every photo no Player or Staff member points to (after a day), and every photo queued by an
-//   erase.
-// Which files is decided in SQL (app.scans_to_delete(), app.photos_to_delete()); app.scans_deleted() then clears the scan
+//   erase;
+// - registration-signatures (0082): every signature queued by a deleted Team or a reset.
+// Which files is decided in SQL (app.scans_to_delete(), app.photos_to_delete(), app.signatures_to_delete()); app.scans_deleted() then clears the scan
 // path on their records and app.files_deleted() drops them from the erase queue. A file that fails to delete stays
 // selected, so the next run retries it; failures are logged (Supabase > Edge Functions > delete-scans > Logs).
 // Deployed with --no-verify-jwt: the caller must send x-cleanup-secret equal to the SCAN_CLEANUP_SECRET secret.
@@ -13,6 +14,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 const JOBS = [
   { bucket: 'eligibility-scans', list: 'scans_to_delete', done: 'scans_deleted' },
   { bucket: 'player-photos', list: 'photos_to_delete', done: null },
+  { bucket: 'registration-signatures', list: 'signatures_to_delete', done: null },
 ] as const
 
 /** Compares without stopping at the first different character. */

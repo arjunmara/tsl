@@ -66,6 +66,7 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   publish_fixtures: () => 'Publish the Fixtures',
   start_season: () => 'Start the tournament',
   finish_season: () => 'Finish the season',
+  reset_season: () => 'Reset the tournament',
   create_scorer_link: () => 'Create a Scorer link',
   revoke_scorer_link: () => 'Revoke the Scorer link',
   request_scorer_approval: () => t('Ask for approval to score'),

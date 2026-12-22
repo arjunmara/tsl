@@ -5,8 +5,9 @@ import { backIcon, IconButton, SecondaryButton } from '../../ui/Button'
 import { SaveStatusBar } from '../save-status/SaveStatusBar'
 import { STEPS } from '../setup/Frame'
 import { SECTIONS, Unavailable, UUID } from '../setup/Setup'
-import { readHead } from './Home'
+import { readHead, type Head } from './Home'
 import { PublicPageCard } from './PublicPageCard'
+import { ResetCard } from './ResetCard'
 
 /** /t/:tournamentId/settings: every setup answer, each opening its wizard step as a Settings section. */
 export function Settings() {
@@ -22,7 +23,7 @@ function SettingsList({ tournamentId }: { tournamentId: string }) {
   const q = season ? `?season=${season}` : ''
   // Only a Tournament not on the server (or not the caller's) is refused; offline the list still opens.
   const [missing, setMissing] = useState(false)
-  const [head, setHead] = useState<{ name: string; logoPath: string | null } | null>(null)
+  const [head, setHead] = useState<Head | null>(null)
   useEffect(() => {
     let live = true
     void readHead(tournamentId).then((h) => {
@@ -79,6 +80,9 @@ function SettingsList({ tournamentId }: { tournamentId: string }) {
         {card('Plan', 'plan', 'Open the plan')}
         {card('Activity log', 'activity', 'Open the Activity log')}
       </>)}
+      {!season && head && head.season.status !== 'finished' && group('Start over',
+        <ResetCard tournamentId={tournamentId} seasonId={head.season.id} number={head.season.number} name={head.name}
+          onReset={() => navigate(`/t/${tournamentId}`, { state: { tab: 'teams' } })} />)}
     </main>
   )
 }

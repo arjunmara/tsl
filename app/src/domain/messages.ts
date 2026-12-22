@@ -110,7 +110,7 @@ export const messages = {
   team_approved: 'This Team is already approved. Ask the organiser to change it.',
   team_withdrawn: 'The organiser withdrew this Team, so it can no longer change.',
   team_name_or_email: "Add the Team's name, the Team manager's email, or both.",
-  team_not_empty: 'This Team already has Players, Staff or a place in the Draw, so it can\'t be deleted. Withdraw it instead.',
+  name_mismatch: "That isn't this tournament's name. Type it exactly as shown.",
   team_not_submitted: "This Team hasn't been sent for review, or was already returned. Reload the page.",
   team_not_approved: 'Only approved Teams can be in the Draw or have Fixtures. Reload the page.',
   slot_invalid: 'That slot is not in the Draw. Reload the page.',

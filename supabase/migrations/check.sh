@@ -126,7 +126,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{match_rules,int_within,is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live,apply_link,apply_info}"
+helpers="{wipe_teams,signatures_to_delete,match_rules,int_within,is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live,apply_link,apply_info}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -808,8 +808,8 @@ for f in "add_team('$(cmd 346)', '$TM2', '$S1', 'x', 'XX', '$L6', '$H6')" "open_
 done
 
 
-# --- Delete a Team (FT-11): an Organiser deletes an empty Team in setup or registration, with its links and grants; anything pointing
-# at it refuses team_not_empty and changes nothing; another Tournament, a started Season and anon can't.
+# --- Delete a Team (FT-11): an Organiser deletes an empty Team in setup or registration, with its links and grants (one with
+# Players: 0082 below); another Tournament, a started Season and anon can't.
 dt() { tc "$1" "delete_team('$(cmd "$2")', '$3')"; }
 TD1=51111111-0000-4000-8000-0000000000d1 TD2=51111111-0000-4000-8000-0000000000d2 TD3=51111111-0000-4000-8000-0000000000d3
 LD1=61111111-0000-4000-8000-0000000000d1 LD2=61111111-0000-4000-8000-0000000000d2
@@ -821,10 +821,6 @@ q "insert into app.registration_grant (id, link_id, team_id, season_id, tourname
 [ "$(q "select string_agg(table_name||':'||op, ',' order by id) from app.activity_log where command_id='$(cmd 363)' and actor='$A'")" \
   = registration_grant:delete,registration_link:delete,team:delete ] || fail "delete_team: not logged"
 [ "$(dt $A 363 $TD1)" = ok ] || fail "delete_team: repeat gave another answer"
-# Something points at it (here a later Season's returning Team): refused, nothing deleted; the code stays taken.
-q "insert into app.team (id, tournament_id, season_id, name, code, returning_from) values ('$TD3', '$T2', '$S2', 'Back FC', 'BCK', '$TD2')" >/dev/null
-[ "$(dt $A 364 $TD2)|$(q "select count(*) from app.team where id='$TD2'")|$(active $TD2)" = "team_not_empty|1|$LD2" ] || fail "delete_team: Team in use deleted"
-q "delete from app.team where id='$TD3'" >/dev/null
 # A started Season refuses.
 q "insert into app.team (id, tournament_id, season_id, name, code) values ('$TD3', '$T1', '$S9', 'Late FC', 'LTE')" >/dev/null
 [ "$(dt $A 365 $TD3)|$(q "select count(*) from app.team where id='$TD3'")" = 'season_started|1' ] || fail "delete_team: started Season"
@@ -1558,7 +1554,7 @@ obj $A player-photos "$T5/$Q/$Q1/$QV.webp" >/dev/null || fail "paper: Organiser 
 q "delete from app.eligibility_record where id = 'b1111111-0000-4000-8000-000000000012'" >/dev/null # the verify section adds Rita's own
 [ "$(q "select count(*) filter (where actor is distinct from '$A')||'/'||(count(*) > 0) from app.activity_log where command_id between '$(cmd 1400)' and '$(cmd 1414)'")" = 0/true ] \
   || fail "paper: log rows not the Organiser's"
-[ "$(q "select count(*) from app.activity_log where strpos(coalesce(before::text, '') || coalesce(after::text, ''), 'Gita Rana') + strpos(coalesce(before::text, '') || coalesce(after::text, ''), '"12-34"') > 0")" = 0 ] \
+[ "$(q "select count(*) from app.activity_log where strpos(coalesce(before::text, '') || coalesce(after::text, ''), 'Gita Rana') + strpos(coalesce(before::text, '') || coalesce(after::text, ''), '\"12-34\"') > 0")" = 0 ] \
   || fail "paper: personal fields logged by value"
 # The Organiser reads every section the form shows (Team, Squad, consent, Staff, Eligibility, photos).
 [ "$(as $A "select concat_ws('|', (select status||kit_colour from app.team where id='$Q'), (select count(*) from app.squad_entry where team_id='$Q'),
@@ -5206,6 +5202,111 @@ rm_ent $S81
 # A finished Season is locked.
 q "update app.season set status = 'finished' where id = '$S81'" >/dev/null
 [ "$(smf $A $(f81 12) null)" = season_finished ] || fail "0081: changed in a finished Season"
+
+# --- 0082 (FT-16): delete a Team with everything in it, and reset a Season. T82 (A organises, B does not): S820 finished (R0 with Old, who also
+# plays in S82), S82 in registration: R1 (Old, Kid and a Staff member), R2 (Kid too, and Two), R3 empty; Draw, published Fixtures.
+T82=11111111-0000-4000-8000-000000000082 S820=21111111-0000-4000-8000-000000008200 S82R=21111111-0000-4000-8000-000000008201
+t82() { printf '41111111-0000-4000-8000-0000000082%02d' "$1"; }
+p82() { printf '71111111-0000-4000-8000-0000000082%02d' "$1"; }
+m82() { printf '51111111-0000-4000-8000-0000000082%02d' "$1"; }
+seed82() {
+  q "insert into app.team (id, tournament_id, season_id, name, code, status, returning_from) values ('$(t82 1)', '$T82', '$S82R', 'Wipe One', 'WPA', 'approved', '$(t82 0)'),
+    ('$(t82 2)', '$T82', '$S82R', 'Wipe Two', 'WPB', 'approved', null), ('$(t82 3)', '$T82', '$S82R', 'Wipe Three', 'WPC', 'approved', null);
+  insert into app.player (id, tournament_id, name, date_of_birth, photo_path, is_cutout) values ('$(p82 1)', '$T82', 'Kid', '2012-03-04', '$T82/$(t82 1)/$(p82 1)/$(m82 91).webp', true),
+    ('$(p82 2)', '$T82', 'Two', '2001-03-04', null, null);
+  insert into app.squad_entry (tournament_id, team_id, player_id, shirt_number) values ('$T82', '$(t82 1)', '$(p82 0)', 1), ('$T82', '$(t82 1)', '$(p82 1)', 2),
+    ('$T82', '$(t82 2)', '$(p82 1)', 2), ('$T82', '$(t82 2)', '$(p82 2)', 3);
+  insert into app.staff (id, tournament_id, team_id, name, role, photo_path, is_cutout) values ('$(m82 81)', '$T82', '$(t82 1)', 'Boss', 'manager', '$T82/$(t82 1)/$(m82 81)/$(m82 92).webp', false);
+  insert into app.photo_consent (tournament_id, player_id, season_id, consent_given, given_by) select '$T82', x, '$S82R', true, 'Parent 82' from unnest('{$(p82 0),$(p82 1),$(p82 2)}'::uuid[]) x;
+  insert into app.eligibility_record (id, tournament_id, player_id, season_id, document_type, document_number, scan_path, scan_name) values
+    ('$(m82 71)', '$T82', '$(p82 0)', '$S82R', 'citizenship', 'DOC-82-0', '$T82/$(t82 1)/$(p82 0)/$(m82 93).webp', 'a.webp'),
+    ('$(m82 72)', '$T82', '$(p82 1)', '$S82R', 'birth_certificate', 'DOC-82-1', null, null);
+  insert into app.terms_acceptance (tournament_id, team_id, season_id, signer_name, terms, signature_path) values ('$T82', '$(t82 1)', '$S82R', 'Signer', 'x', '$T82/$(t82 1)/$(m82 94).png');
+  insert into app.registration_link (id, tournament_id, team_id, token_hash, created_by) values ('$(m82 61)', '$T82', '$(t82 1)', '$(hash "w82$1")', '$A');
+  insert into app.registration_grant (id, link_id, team_id, season_id, tournament_id) values ('$(m82 62)', '$(m82 61)', '$(t82 1)', '$S82R', '$T82');
+  insert into storage.objects (bucket_id, name) values ('player-photos', '$T82/$(t82 1)/$(p82 1)/$(m82 91).webp'), ('player-photos', '$T82/$(t82 1)/$(m82 81)/$(m82 92).webp'),
+    ('eligibility-scans', '$T82/$(t82 1)/$(p82 0)/$(m82 93).webp'), ('registration-signatures', '$T82/$(t82 1)/$(m82 94).png');
+  insert into app.draw_slot (id, tournament_id, season_id, grp, pos, team_id) values (gen_random_uuid(), '$T82', '$S82R', 0, 1, '$(t82 1)'), (gen_random_uuid(), '$T82', '$S82R', 0, 2, '$(t82 2)');
+  insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id) values ('$(m82 1)', '$T82', '$S82R', 'group', 'Group A', 1, '$(t82 1)', '$(t82 2)'),
+    ('$(m82 2)', '$T82', '$S82R', 'group', 'Group A', 2, '$(t82 2)', '$(t82 1)');
+  update app.season set fixtures_published_at = now() where id = '$S82R'" >/dev/null
+}
+# teams/players/entries/staff/consents/documents/terms/links/grants/slots/matches of the Tournament
+n82() { q "select concat_ws('/', $(for t in team player squad_entry staff photo_consent eligibility_record terms_acceptance registration_link registration_grant draw_slot match; do echo "(select count(*) from app.$t where tournament_id = '$T82'),"; done | sed '$ s/,$//'))"; }
+files82() { q "select coalesce(string_agg(bucket_id || ':' || right(split_part(name, '.', 1), 2), ',' order by bucket_id, name), 'none') from app.file_to_delete where name like '$T82/%'"; }
+dt82() { tc "$1" "delete_team('$(cmd "$2")', '$3')"; }
+rs82() { tc "$1" "reset_season('$(cmd "$2")', '${4:-$S82R}', '$3')"; }
+q "insert into app.tournament (id, name) values ('$T82', 'Wipe Cup');
+insert into auth.users (id, email, email_confirmed_at, is_anonymous) values ('$(m82 62)', null, null, true);
+insert into app.organiser_membership (tournament_id, user_id) values ('$T82', '$A');
+insert into app.season (id, tournament_id, number, status, rules, structure) values ('$S820', '$T82', 1, 'finished', 'Old rules', 'league'), ('$S82R', '$T82', 2, 'registration', 'Keep me', 'groups_knockout');
+insert into app.sponsor (id, tournament_id, season_id, logo_path, caption, sort) values ('$(m82 51)', '$T82', '$S82R', '$T82/s.webp', 'Kept Sponsor', 1);
+insert into app.team (id, tournament_id, season_id, name, code, status) values ('$(t82 0)', '$T82', '$S820', 'Wipe One', 'WPA', 'approved');
+insert into app.player (id, tournament_id, name, date_of_birth) values ('$(p82 0)', '$T82', 'Old', '1999-01-02');
+insert into app.squad_entry (tournament_id, team_id, player_id, shirt_number) values ('$T82', '$(t82 0)', '$(p82 0)', 1);
+insert into app.photo_consent (tournament_id, player_id, season_id, consent_given, given_by) values ('$T82', '$(p82 0)', '$S820', true, 'Old himself')" >/dev/null
+base82=$(n82)
+[ "$base82" = 1/1/1/0/1/0/0/0/0/0/0 ] || fail "0082: base $base82"
+seed82 1
+full82=$(n82)
+# Not an Organiser, another Tournament's Organiser, a Team manager, anon: nothing happens. Nobody calls the helper; only the job lists signatures.
+[ "$(dt82 $B 82001 $(t82 1))|$(rs82 $B 82002 'Wipe Cup')|$(rs82 $(m82 62) 82003 'Wipe Cup')|$(dt82 $(m82 62) 82004 $(t82 1))" = 'not_authorized|not_authorized|not_authorized|not_authorized' ] || fail "0082: who may"
+out=$(as anon "select app.reset_season('$(cmd 82005)', '$S82R', 'Wipe Cup')" 2>&1 || true)
+[[ $out == *"permission denied for function"* ]] || fail "0082: anon can reset: $out"
+for f in "wipe_teams('$S82R', '{}')" "signatures_to_delete()"; do
+  out=$(as $A "select app.$f" 2>&1 || true)
+  [[ $out == *"permission denied for function"* ]] || fail "0082: a client can execute $f: $out"
+done
+[ "$(rs82 $A 82006 'Wipe Cu')|$(rs82 $A 82007 '')|$(rs82 $A 82008 'Wipe Cup' $S820)|$(tc $A "reset_season('$(cmd 82009)', '$S82R', null)")" = 'name_mismatch|name_mismatch|season_finished|name_mismatch' ] || fail "0082: refusals"
+[ "$(n82)|$(files82)" = "$full82|none" ] || fail "0082: a refused command wrote"
+# Delete the empty Team: the Draw and the Fixtures stay.
+[ "$(dt82 $A 82010 $(t82 3))|$(q "select count(*) from app.match where season_id = '$S82R'")|$(q "select fixtures_published_at is not null from app.season where id = '$S82R'")" = 'ok|2|t' ] || fail "0082: an empty Team cleared the Fixtures"
+# Delete R1: Old keeps Season 1 (with its consent), Kid stays in R2 with the consent and document; its files go; a stored conflict answer loses its copy.
+q "insert into app.command_result (actor, command_id, result) values ('$A', '$(cmd 82011)', '{\"conflict\": {\"current\": {\"document_number\": \"DOC-82-0\"}}}'),
+  ('$A', '$(cmd 82012)', '{\"conflict\": {\"current\": {\"document_number\": \"DOC-82-1\"}}}')" >/dev/null
+[ "$(dt82 $A 82013 $(t82 1))|$(dt82 $A 82013 $(t82 1))" = 'ok|ok' ] || fail "0082: delete a full Team, twice"
+[ "$(n82)" = 2/3/3/0/3/1/0/0/0/1/0 ] || fail "0082: left after the delete: $(n82)"
+[ "$(q "select given_by from app.photo_consent where player_id = '$(p82 0)'")|$(q "select document_number from app.eligibility_record where tournament_id = '$T82'")" = 'Old himself|DOC-82-1' ] || fail "0082: shared Players"
+# The photo Kid still uses stays; the Staff photo, the scan and the signature are queued.
+[ "$(files82)" = 'eligibility-scans:93,player-photos:92,registration-signatures:94' ] || fail "0082: files $(files82)"
+[ "$(svc "select app.signatures_to_delete()")" = "$T82/$(t82 1)/$(m82 94).png" ] || fail "0082: the job's signatures"
+[ "$(q "select string_agg((result #> '{conflict,current}' is null)::text, ',' order by command_id) from app.command_result where command_id in ('$(cmd 82011)', '$(cmd 82012)')")" = 'true,false' ] || fail "0082: stored answers"
+[ "$(q "select (fixtures_published_at is null) || '|' || status from app.season where id = '$S82R'")" = 'true|registration' ] || fail "0082: Fixtures not unpublished"
+[ "$(q "select count(*) from app.activity_log where command_id = '$(cmd 82013)' and actor = '$A' and table_name = 'team' and op = 'delete'")" = 1 ] || fail "0082: delete not logged"
+[ "$(q "select count(*) from app.activity_log where tournament_id = '$T82' and (coalesce(before::text, '') || coalesce(after::text, '')) ~ 'DOC-82|Parent 82|2012-03-04|Signer'")" = 0 ] || fail "0082: personal values in the log"
+# Reset in registration; the Team codes are free again (seeded anew), then in a started Season with results, on air.
+[ "$(rs82 $A 82014 ' wipe cup ')|$(n82)" = "ok|$base82" ] || fail "0082: reset in registration: $(n82)"
+q "delete from storage.objects where name like '$T82/%'; delete from app.file_to_delete where name like '$T82/%'" >/dev/null
+seed82 2
+q "update app.season set status = 'started' where id = '$S82R';
+insert into app.scorer_device (tournament_id, season_id, user_id, label, status, number_hash, expires_at) values ('$T82', '$S82R', '$D9', 'Kept phone', 'approved', repeat('0', 64), now() + interval '1 hour');
+insert into app.entitlement (season_id, kind, source) values ('$S82R', 'paid_season', 'complimentary');
+update app.match set status = 'live', scoring_device = '$D9' where id = '$(m82 1)';
+insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, player_id) values ('$(m82 41)', '$T82', '$S82R', '$(m82 1)', 'goal', 1, 3, now(), '$(t82 1)', '$(p82 1)');
+insert into app.match_lineup (tournament_id, season_id, match_id, team_id, side, starters, kit_colour) values ('$T82', '$S82R', '$(m82 1)', '$(t82 1)', 'home', '{$(p82 1)}', '#ff0000');
+insert into app.takeover_request (tournament_id, season_id, match_id, user_id, label, expires_at) values ('$T82', '$S82R', '$(m82 1)', '$D9', 'x', now());
+insert into app.tiebreak_shootout (id, tournament_id, season_id, winner_team_id, loser_team_id) values ('$(m82 42)', '$T82', '$S82R', '$(t82 1)', '$(t82 2)');
+insert into app.season_awards (tournament_id, season_id, award, player_id) values ('$T82', '$S82R', 'player_of_tournament', '$(p82 1)');
+insert into app.live_state (tournament_id, on_air_match_id) values ('$T82', '$(m82 1)');
+update app.match set mom_player_id = '$(p82 1)', status = 'finished' where id = '$(m82 1)'" >/dev/null
+[ "$(dt82 $A 82015 $(t82 1))|$(tc $A "withdraw_team('$(cmd 82016)', '$(t82 3)')")|$(dt82 $A 82017 $(t82 3))" = 'season_started|ok|season_started' ] || fail "0082: a started Season's Team, withdrawn or not"
+[ "$(q "select state #>> '{match,id}' from app.overlay_state where tournament_id = '$T82'")" = "$(m82 1)" ] || fail "0082: not on air before the reset"
+[ "$(rs82 $A 82018 'Wipe Cup')|$(rs82 $A 82018 'Wipe Cup')|$(n82)" = "ok|ok|$base82" ] || fail "0082: reset a started Season: $(n82)"
+[ "$(q "select (state ->> 'match') is null from app.overlay_state where tournament_id = '$T82'")" = t ] || fail "0082: the Overlay still shows the Match"
+[ "$(q "select (select count(*) from app.match_event where season_id = '$S82R') || '/' || (select count(*) from app.season_awards where season_id = '$S82R') || '/' || (select count(*) from app.tiebreak_shootout where season_id = '$S82R') || '/' || (select count(*) from app.takeover_request where season_id = '$S82R')")" = 0/0/0/0 ] || fail "0082: results left"
+[ "$(files82)" = 'eligibility-scans:93,player-photos:92,player-photos:91,registration-signatures:94' ] || fail "0082: reset files $(files82)"
+# What stays: rules, Sponsor, Organiser, phone, paid tier, Season 1; the Overlay is off the Match; the log says who did it.
+[ "$(q "select concat_ws('|', s.status, s.rules, s.structure, s.fixtures_published_at is null, (select caption from app.sponsor where season_id = s.id), (select count(*) from app.organiser_membership where tournament_id = '$T82'),
+  (select status from app.scorer_device where season_id = s.id), (select count(*) from app.entitlement where season_id = s.id), (select status from app.season where id = '$S820'), (select on_air_match_id is null from app.live_state where tournament_id = '$T82'))
+  from app.season s where s.id = '$S82R'")" = 'registration|Keep me|groups_knockout|t|Kept Sponsor|1|approved|1|finished|t' ] || fail "0082: something kept was changed"
+[ "$(q "select count(*) from app.activity_log where command_id = '$(cmd 82018)' and actor = '$A' and table_name = 'season' and before->>'status' = 'started' and after->>'status' = 'registration'")" = 1 ] || fail "0082: reset not logged"
+# Only the command may take a Season back, and only its own.
+q "update app.season set status = 'started' where id = '$S82R'" >/dev/null
+! q "update app.season set status = 'registration' where id = '$S82R'" >/dev/null 2>&1 || fail "0082: started -> registration by hand"
+! q "select set_config('app.reset_season', '$S820', false); update app.season set status = 'registration' where id = '$S82R'" >/dev/null 2>&1 || fail "0082: another Season's reset opened this one"
+# In setup it stays in setup.
+q "insert into app.season (id, tournament_id, number) values ('$(m82 99)', '$T82', 3); insert into app.team (id, tournament_id, season_id, name, code) values ('$(t82 9)', '$T82', '$(m82 99)', 'Early', 'ERL')" >/dev/null
+[ "$(rs82 $A 82019 'Wipe Cup' $(m82 99))|$(q "select status || (select count(*) from app.team where season_id = '$(m82 99)') from app.season where id = '$(m82 99)'")" = 'ok|setup0' ] || fail "0082: reset in setup"
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

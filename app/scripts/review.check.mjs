@@ -218,23 +218,24 @@ try {
     await context.close()
   }
 
-  // --- Delete (FT-11): only an Invited or withdrawn Team before the start offers it; the sheet says what is lost; a Team with
-  // a squad is refused in words and stays; a deleted one sends delete_team with only its id and goes back to the Teams tab.
-  {
-    const { context, page } = await fresh()
+  // --- Delete (FT-11, FT-16): any Team before the start offers it; the sheet says what is lost; a refusal is said in words and the Team
+  // stays; a deleted one sends delete_team with only its id and goes back to the Teams tab.
+  for (const status of ['submitted', 'approved', 'withdrawn']) {
+    const { context, page } = await fresh({ status })
     await openTeam(page)
-    assert.equal(await button(review(page), 'Delete team').count(), 0, 'submitted Team offers delete')
+    await button(review(page), 'Delete team').waitFor()
     await context.close()
   }
   {
     const { context, mock, page } = await fresh({ status: 'invited' })
     await openTeam(page)
-    mock.answers.delete_team = [{ ok: false, code: 'team_not_empty', message: 'No.' }]
+    mock.answers.delete_team = [{ ok: false, code: 'season_started', message: 'No.' }]
     await button(review(page), 'Delete team').click()
     const sheet = page.getByRole('dialog', { name: 'Delete Paper Sheet FC?' })
-    await sheet.getByText(/Paper Sheet FC and its link are gone for good, and its Team code is free again\. This can't be undone/).waitFor()
+    await sheet.getByText(/Paper Sheet FC, its Players, Staff, documents and link are gone for good\. This can't be undone/).waitFor()
+    await text(sheet, "If it's in the Draw or the Fixtures, all the Fixtures are cleared and you suggest them again.").waitFor()
     await button(sheet, 'Delete Paper Sheet FC').click()
-    await page.getByRole('alert').getByText("This Team already has Players, Staff or a place in the Draw, so it can't be deleted. Withdraw it instead.", { exact: true }).waitFor()
+    await page.getByRole('alert').getByText("This can't change once the season has started.", { exact: true }).waitFor()
     assert.equal(new URL(page.url()).pathname, `/t/${T}/teams/${TEAM}`)
     await button(review(page), 'Delete team').click()
     await button(sheet, 'Delete Paper Sheet FC').click()

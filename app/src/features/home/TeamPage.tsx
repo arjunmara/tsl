@@ -391,10 +391,10 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange, delete
           note={withdrawNote || undefined}
           onConfirm={() => void review('withdraw_team', {}, `${team.name} is withdrawn`)} />
       )}
-      {/* Only a Team nobody has filled in yet (the server refuses one with Players, Staff or a Draw place: team_not_empty). */}
-      {!started && (s === 'invited' || s === 'withdrawn') && (
+      {!started && (
         <DestructiveButton label="Delete team" sheetTitle={`Delete ${team.name}?`} before={`${team.name} is in the Teams list and its link works`}
-          after={`${team.name} and its link are gone for good, and its Team code is free again. This can't be undone`} actionLabel={`Delete ${team.name}`}
+          after={`${team.name}, its Players, Staff, documents and link are gone for good. This can't be undone`} actionLabel={`Delete ${team.name}`}
+          note="If it's in the Draw or the Fixtures, all the Fixtures are cleared and you suggest them again."
           onConfirm={() => void review('delete_team', {}, `${team.name} is deleted`).then((ok) => ok && deleted())} />
       )}
     </section>

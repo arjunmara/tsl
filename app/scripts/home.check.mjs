@@ -205,9 +205,10 @@ try {
     await page.goto(base + `/t/${T}`)
     await button(page, 'Open settings').click()
     await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor()
-    const list = await page.locator('.home-list .ui-button').allTextContents()
+    await button(page, 'Reset tournament').waitFor() // it shows once the Season is read
+    const list = await page.locator('.home-list .ui-button:visible').allTextContents()
     assert.deepEqual(list, ['Change name and logo', 'Change description and rules', 'Change dates', 'Change Format', 'Change Line-up rules',
-      'Change Structure', 'Change Sponsors', 'Manage Scorers', 'Open the Overlay link', 'Turn on the public page', 'Choose a graphics template', 'Manage co-organisers', 'Open Seasons', 'Open the plan', 'Open the Activity log'])
+      'Change Structure', 'Change Sponsors', 'Manage Scorers', 'Open the Overlay link', 'Turn on the public page', 'Choose a graphics template', 'Manage co-organisers', 'Open Seasons', 'Open the plan', 'Open the Activity log', 'Reset tournament'])
     assert.deepEqual(await page.locator('.home h2').filter({ hasText: /^(Season setup|Match day and stream|People and plan)$/ }).allTextContents(), ['Season setup', 'Match day and stream', 'People and plan'])
     assert.equal(await page.locator('.home-bar .home-logo').count(), 1, 'Tournament identity in the Settings bar')
     await button(page, 'Change Structure').click()
