@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands'
 import { formatDate } from '../../domain/format'
@@ -19,27 +19,51 @@ import { TeamImport } from './TeamImport'
 
 export const teamStatusLabel: Record<TeamStatus, string> = { invited: 'Invited', submitted: 'Submitted', approved: 'Approved', returned: 'Returned', withdrawn: 'Withdrawn' }
 
-/** The Season's Teams with this user's pending Team commands laid over; reloads as they send and when the signal returns. */
-export function useTeams(tournamentId: string, seasonId: string) {
+const POLL_MS = 10_000
+const always = () => true
+
+/**
+ * The Season's Teams with this user's pending Team commands laid over; reloads as they send and when the signal returns.
+ * poll (a constant function): the list also reads again every 10 s and on coming back to the screen, whenever poll() is true, so a Team
+ * that registers or sends itself shows up on its own.
+ */
+export function useTeams(tournamentId: string, seasonId: string, poll?: () => boolean) {
   const [teams, setTeams] = useState<Team[] | 'offline' | 'unknown' | null>(null)
   const [attempt, setAttempt] = useState(0)
   const pending = useOutbox().entries.length
   useEffect(() => {
     const again = () => setAttempt((n) => n + 1)
+    const shown = () => void (!document.hidden && poll?.() && again())
     window.addEventListener('online', again)
-    return () => window.removeEventListener('online', again)
-  }, [])
+    document.addEventListener('visibilitychange', shown)
+    return () => {
+      window.removeEventListener('online', again)
+      document.removeEventListener('visibilitychange', shown)
+    }
+  }, [poll])
+  const loaded = useRef('')
   useEffect(() => {
     let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Counted from the end of a read, so a slow signal never cuts a read short.
+    const later = () => {
+      timer = setTimeout(() => (!document.hidden && poll?.() ? setAttempt((n) => n + 1) : later()), POLL_MS)
+    }
     void (async () => {
       const r = await seasonTeams(seasonId)
       const queued = await queuedFor(tournamentId)
-      if (live) setTeams('code' in r ? r.code : overlayTeams(r.teams, queued, seasonId))
+      if (!live) return
+      if (!('code' in r)) {
+        loaded.current = seasonId
+        setTeams(overlayTeams(r.teams, queued, seasonId))
+      } else if (!poll || loaded.current !== seasonId) setTeams(r.code) // else the list on screen stays; the next read tries again
+      if (poll) later()
     })()
     return () => {
       live = false
+      clearTimeout(timer)
     }
-  }, [tournamentId, seasonId, attempt, pending])
+  }, [tournamentId, seasonId, attempt, pending, poll])
   return { teams, reload: () => setAttempt((n) => n + 1), retry: () => (setTeams(null), setAttempt((n) => n + 1)) }
 }
 
@@ -82,7 +106,7 @@ export function teamCount(teams: Team[]): string {
 /** The Teams tab: setup first if it's missing, else the add form and the Team rows. */
 export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tournamentId: string; head: Head; openId?: string; onSeasonChange: () => void }) {
   const navigate = useNavigate()
-  const { teams, reload, retry } = useTeams(tournamentId, h.season.id)
+  const { teams, reload, retry } = useTeams(tournamentId, h.season.id, always)
   const { ref, showErrors, values } = useForm()
   const [email, setEmail] = useState('')
   const [mailto, setMailto] = useState<string | null>(null) // set when the app couldn't send the invite itself
@@ -92,6 +116,14 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
   const [problem, setProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  // A Team that registered itself while this list was open is named (FT-12's link); the first read names none.
+  const known = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!Array.isArray(teams)) return
+    const fresh = teams.filter((t) => t.contact && known.current && !known.current.has(t.id)).map((t) => t.name)
+    known.current = new Set(teams.map((t) => t.id))
+    if (fresh.length) setNotice(`${fresh.join(', ')} just registered.`)
+  }, [teams])
   const missing = setupMissing(h)
   const list = Array.isArray(teams) ? teams : []
   const suggestion = suggestCode(name, list.map((t) => t.code))

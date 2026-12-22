@@ -468,6 +468,33 @@ try {
     assert.equal(await page.getByRole('tab', { name: 'Teams' }).getAttribute('aria-selected'), 'true')
     await context.close()
   }
+
+  // --- Live list (FT-18): a Team that registers itself shows up on its own, named; a failed read keeps the list; an open Team's status
+  // follows its manager, but not while something is being typed there.
+  {
+    const own = { ...teamRow('55555555-0000-4000-8000-0000000000f2', 'Self FC', 'SEF'), applied_contact: '9800000001' }
+    const { context, mock, page } = await fresh({ season: { status: 'registration' }, teams: [teamRow('55555555-0000-4000-8000-0000000000f1', 'First FC', 'FFC')] })
+    await page.goto(`${base}/t/${T}`)
+    await page.getByRole('tab', { name: 'Teams' }).click()
+    await button(page, 'Open First FC').waitFor()
+    mock.teams.push(own)
+    await button(page, 'Open Self FC').waitFor({ timeout: 13_000 })
+    await text(page, 'Self FC just registered.').waitFor()
+    mock.teamsFail = 1
+    await until(page, async () => mock.teamsFail === 0, 'the list stopped reading', 13_000)
+    await page.waitForTimeout(300)
+    assert.equal(await button(page, 'Open Self FC').count(), 1, 'a failed read took the list away')
+    await button(page, 'Open Self FC').click()
+    const name = page.locator('.team-page').getByLabel('Team name', { exact: true })
+    await name.fill('Half typed')
+    own.status = 'submitted'
+    await page.waitForTimeout(11_000)
+    assert.equal(await name.inputValue(), 'Half typed', 'typing was lost to a refresh')
+    await name.fill('Self FC')
+    await name.blur()
+    await page.locator('.team-page .team-name').getByText('Submitted', { exact: true }).waitFor({ timeout: 13_000 })
+    await context.close()
+  }
 } finally {
   await browser.close()
   await server.close()

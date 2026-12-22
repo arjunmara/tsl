@@ -29,9 +29,12 @@ export function TeamPage({ tournamentId, teamId, h }: { tournamentId: string; te
   return <OneTeam key={teamId} tournamentId={tournamentId} teamId={teamId} h={h} />
 }
 
+// A Team whose status changed opens its Players afresh, so the page waits while something is being typed or a sheet is open.
+const idle = () => !document.activeElement?.matches('input, textarea, select') && !document.querySelector('dialog[open]')
+
 function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: string; h: Head }) {
   const navigate = useNavigate()
-  const { teams, reload, retry } = useTeams(tournamentId, h.season.id)
+  const { teams, reload, retry } = useTeams(tournamentId, h.season.id, idle)
   const [notice, setNotice] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

@@ -457,6 +457,8 @@ try {
     await page.mouse.up()
     await send.click()
     await text(page, 'Submitted').waitFor({ timeout: 5000 }).catch(async () => assert.fail(`not submitted: ${JSON.stringify(mock.calls.map((c) => c.cmd))} ${mock.uploads.length} ${(await page.locator('main').innerText()).slice(-400)}`))
+    // The pill already shows while the command is on its way.
+    await until(page, async () => calls(mock, 'submit_team').length === 1, 'submit_team not sent')
     assert.deepEqual(mock.calls.map((c) => c.cmd).filter((c) => c === 'accept_terms' || c === 'submit_team'), ['accept_terms', 'submit_team'])
     const a = calls(mock, 'accept_terms')[0]
     assert.equal(a.signer_name, 'Ram Sharma')
