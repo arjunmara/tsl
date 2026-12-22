@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands'
 import { formatDate } from '../../domain/format'
@@ -15,7 +15,9 @@ import { Problem } from '../auth/Screen'
 import { ApplyLinkCard } from './ApplyLinkCard'
 import { seasonQs, type Head } from './Home'
 import { ReturningTeams } from './ReturningTeams'
+import { TeamChart, useProgress } from './TeamChart'
 import { TeamImport } from './TeamImport'
+import { useDesk } from '../../ui/useDesk'
 
 export const teamStatusLabel: Record<TeamStatus, string> = { invited: 'Invited', submitted: 'Submitted', approved: 'Approved', returned: 'Returned', withdrawn: 'Withdrawn' }
 
@@ -126,6 +128,10 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
   }, [teams])
   const missing = setupMissing(h)
   const list = Array.isArray(teams) ? teams : []
+  // On a laptop the whole tab is the chart (FT-19); beside an open Team, on a phone, or when it can't be read, the rows.
+  const wide = useDesk() && !openId
+  const progress = useProgress(h.season.id, teams, wide)
+  const chart = wide && list.length > 0 && progress !== 'failed'
   const suggestion = suggestCode(name, list.map((t) => t.code))
   const canAdd = h.season.status === 'setup' || h.season.status === 'registration'
   const source = h.seasons.find((x) => x.number === h.season.number - 1)
@@ -221,6 +227,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
   }
   return (
     <div className="teams">
+      {[<Fragment key="add">
       {canAdd ? (
         <section className="card teams-add">
           <h2 className="body-strong">Add a Team</h2>
@@ -240,8 +247,9 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
         </section>
       ) : <p className="meta">Teams can't be added once the Season has started.</p>}
       {canAdd && <ApplyLinkCard tournamentId={tournamentId} head={h} onSeasonChange={onSeasonChange} />}
+      </Fragment>, <Fragment key="list">
       <p role="status" className="body">{notice}</p>
-      {teams === null ? (
+      {teams === null || (chart && !progress) ? (
         <div aria-busy="true">
           <p className="ui-visually-hidden">Loading the Teams</p>
           <div className="skeleton-row" />
@@ -253,6 +261,9 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
           <Problem text={teams === 'offline' ? messages.offline : messages.teams_unknown} />
           <SecondaryButton label="Try loading again" onClick={retry} />
         </>
+      ) : chart && progress ? (
+        <TeamChart tournamentId={tournamentId} head={h} teams={teams} progress={progress} onShare={h.season.status === 'finished' ? undefined : (t) => void share(t)}
+          onAdd={canAdd ? () => ref.current?.querySelector('input')?.focus() : undefined} />
       ) : teams.length ? (
         <>
           <h2 className="body-strong">{teamCount(teams)}</h2>
@@ -276,7 +287,8 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
             ))}
           </ul>
         </>
-      ) : canAdd && <p className="body">No Teams yet. Add each one above to send it its Registration link.</p>}
+      ) : canAdd && <p className="body">No Teams yet. Add each one {wide ? 'below' : 'above'} to send it its Registration link.</p>}
+      </Fragment>].sort((a, b) => (wide ? b.key!.localeCompare(a.key!) : 0))}
       {canAdd && (
         <details className="teams-more">
           <summary className="body-strong">Other ways to add Teams</summary>

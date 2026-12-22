@@ -48,6 +48,9 @@ jobs:
         run: npm run check:organisers
       - name: Teams check (Story 2.1)
         run: npm run check:teams
+
+      - name: Teams chart and document check (FT-19)
+        run: npm run check:chart
       - name: Registration link check (Story 2.2)
         run: npm run check:register
       - name: Players and Staff check (Story 2.3)

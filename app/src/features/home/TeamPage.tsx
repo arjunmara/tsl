@@ -131,7 +131,8 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
             {(canReissue || h.season.status === 'started') && <Review team={team} tournamentId={tournamentId} seasonId={h.season.id} started={h.season.status === 'started'} done={reload}
               rearrange={() => navigate(`/t/${tournamentId}${seasonQs(h)}`, { state: { tab: 'matches' } })} deleted={back} />}
             <SquadSlot.Provider value={slot}>
-              <TeamSheet key={team.status} tournamentId={tournamentId} seasonId={h.season.id} teamId={team.id} />
+              {/* By the server's status: a review still being sent must not close the form (or the document check) it was sent from. */}
+              <TeamSheet key={team.saved ?? team.status} tournamentId={tournamentId} seasonId={h.season.id} teamId={team.id} />
             </SquadSlot.Provider>
           </>
         )}

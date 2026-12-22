@@ -232,7 +232,7 @@ try {
     // A code another Team uses: said beside the field, and the change is dropped (nothing waits).
     mock.answers.edit_team = [{ ok: false, code: 'team_code_taken', message: 'No.' }]
     await edit(page, 'Team code', 'YET')
-    await text(page, 'That Team code is already used in this Season. Choose another code.').waitFor()
+    await text(page.locator('#step-team'), 'That Team code is already used in this Season. Choose another code.').waitFor()
     await until(page, async () => (await outbox(page)).length === 0, 'refused change kept')
     await until(page, async () => (await page.getByLabel('Team code', { exact: true }).inputValue()) === 'FSW1', 'refused code still shown')
 

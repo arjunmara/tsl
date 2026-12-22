@@ -1846,3 +1846,280 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
     width: auto;
   }
 }
+
+/* The Teams chart on a laptop (FT-19): one row per Team, one mark per Player and document. */
+.home:has(.team-chart) {
+  max-width: 100rem;
+}
+.team-chart-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(22rem, 30rem);
+  gap: var(--spacing-5);
+  align-items: start;
+}
+.chart-main {
+  min-width: 0;
+}
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  margin-bottom: var(--spacing-3);
+}
+.chart-head .ui-button,
+.chart-act .ui-button,
+.chart-send .ui-button,
+.chart-beside header .ui-button {
+  width: auto;
+}
+.chart-scroll {
+  overflow-x: auto;
+}
+.team-chart table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+}
+.team-chart th,
+.team-chart td {
+  height: 3.25rem;
+  padding: 0 var(--spacing-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.team-chart thead th {
+  height: 2.5rem;
+  border-bottom: 2px solid var(--ink);
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.team-chart tfoot th,
+.team-chart tfoot td {
+  border: 0;
+  border-top: 2px solid var(--ink);
+  font-weight: 700;
+}
+.chart-yours > th {
+  box-shadow: inset 5px 0 0 var(--action);
+}
+.chart-open > * {
+  background: color-mix(in srgb, var(--action) 12%, var(--surface));
+}
+.chart-team {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  width: 100%;
+  min-height: var(--spacing-touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.chart-team > span:last-child {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chart-team:hover > span:last-child {
+  text-decoration: underline;
+}
+.chart-tick {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid var(--line);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  vertical-align: middle;
+}
+.chart-tick-on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+.chart-tick-due {
+  border-color: var(--action);
+}
+.chart-count {
+  display: flex;
+  align-items: center;
+}
+.chart-count b {
+  flex: none;
+  min-width: 3.25rem;
+}
+.chart-marks {
+  display: inline-flex;
+  gap: 3px;
+}
+.chart-marks i {
+  width: 9px;
+  height: 1.25rem;
+  border: 1.5px solid var(--line);
+}
+.chart-marks-thin {
+  gap: 2px;
+}
+.chart-marks-thin i {
+  width: 5px;
+}
+.chart-marks .on {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.chart-marks .due {
+  border-color: var(--action);
+}
+.chart-stands {
+  font-weight: 700;
+}
+.team-chart .chart-act,
+.team-chart .chart-closes {
+  text-align: right;
+}
+@media (max-width: 1360px) {
+  .chart-last {
+    display: none;
+  }
+}
+.chart-beside {
+  position: sticky;
+  top: var(--spacing-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  max-height: calc(100vh - 2 * var(--spacing-3));
+  overflow-y: auto;
+  padding: var(--spacing-4);
+  border-left: 2px solid var(--ink);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.chart-beside header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.chart-beside header > div {
+  flex: 1;
+  min-width: 0;
+}
+.team-chart h3,
+.doc-check h3,
+.team-chart p,
+.doc-facts p,
+.doc-done p {
+  margin: 0;
+}
+.team-chart .ui-pill-pending {
+  border-color: var(--highlight);
+  background: var(--highlight);
+  color: var(--on-highlight);
+}
+.doc-facts .ui-button {
+  width: 100%;
+}
+.chart-message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3);
+  border: 2px solid var(--ink);
+}
+.chart-send {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+.chart-players {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chart-players li {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr auto;
+  padding: var(--spacing-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Checking a Team's documents one after another on a laptop (FT-19). */
+.ui-sheet:has(.doc-check) {
+  width: calc(100% - 4rem);
+  max-width: 90rem;
+  height: calc(100% - 4rem);
+  margin: auto;
+  border-radius: var(--rounded-xl);
+}
+.doc-check {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr) 21rem;
+  gap: var(--spacing-5);
+}
+.doc-check ul {
+  margin: var(--spacing-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.doc-check nav button {
+  width: 100%;
+  min-height: var(--spacing-touch-min);
+  padding: var(--spacing-2);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.doc-check nav button[aria-current] {
+  box-shadow: inset 5px 0 0 var(--action);
+  padding-left: var(--spacing-4);
+  font-weight: 700;
+}
+.doc-scan,
+.doc-facts,
+.doc-why,
+.doc-done {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.doc-view {
+  height: calc(100vh - 17rem);
+  min-height: 16rem;
+  overflow: auto;
+  background: var(--bg);
+}
+/* A square, so a document turned on its side is never cut off. */
+.doc-page {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+}
+.doc-page img {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+.doc-facts dl,
+.doc-facts dd {
+  margin: 0;
+}
+.doc-facts dd {
+  padding-bottom: var(--spacing-2);
+  margin-bottom: var(--spacing-2);
+  border-bottom: 1px solid var(--line);
+  font-size: 1.125rem;
+  font-weight: 700;
+}

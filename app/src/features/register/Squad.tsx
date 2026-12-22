@@ -18,6 +18,8 @@ import { Field } from '../../ui/Field'
 import { StatusPill } from '../../ui/StatusPill'
 import { blocked, useForm } from '../auth/form'
 import { Problem } from '../auth/Screen'
+import { useDesk } from '../../ui/useDesk'
+import { DocumentCheck } from './DocumentCheck'
 import { PlayerHistory } from './PlayerHistory'
 import { hasDocument, squadProgress } from '../../domain/squadProgress'
 
@@ -138,6 +140,7 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
   const players = (
     <>
           {!confirming && <Progress form={form} />}
+          {docked && <DocumentCheck form={form} reload={reload} />}
           <section className="card squad" id="step-players">
             <h2 className="body-strong">{t('Players')} · {form.players.length}</h2>
             {starters !== null && maxBench !== null && (
@@ -229,19 +232,6 @@ const shirtCheck = (players: SquadPlayer[], self?: string) => (v: string) => {
  * emptied for the next one, until "Finish adding players". Once the Season has started the form stays in the page, since
  * each change there opens its own Confirm sheet and sheets never stack.
  */
-/** True on a laptop-wide screen, where an Organiser gets the add form docked beside the Squad (FT-11, design 4). */
-const DESK = '(min-width: 1024.02px)'
-function useDesk() {
-  const [on, setOn] = useState(() => matchMedia(DESK).matches)
-  useEffect(() => {
-    const q = matchMedia(DESK)
-    const change = () => setOn(q.matches)
-    q.addEventListener('change', change)
-    return () => q.removeEventListener('change', change)
-  }, [])
-  return on
-}
-
 /**
  * docked: the Organiser's desktop form, always open beside the Squad. Enter adds and goes back to the name; the document
  * is folded away and optional (the Team still can't be sent without one); "Just added" can undo each add.

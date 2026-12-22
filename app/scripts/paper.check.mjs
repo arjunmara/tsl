@@ -208,7 +208,12 @@ try {
   // --- Laptop: the list and the open Team side by side; another row opens that Team in place.
   {
     const { context, mock, page } = await fresh({ width: 1280 })
-    await openTeam(page)
+    // The laptop's Teams tab is the chart (FT-19); the Team page opens from the Team beside it.
+    await page.goto(`${base}/t/${T}`)
+    await page.getByRole('tab', { name: 'Teams' }).click()
+    await button(page, 'Show Paper Sheet FC').click()
+    await button(page, 'Open Team page').click()
+    await text(page, 'Players · 0').waitFor()
     const list = await page.locator('.teams-side').boundingBox()
     const team = await page.locator('.team-pane').boundingBox()
     assert.ok(list && team && list.x + list.width <= team.x && Math.abs(list.y - team.y) < 40, `not side by side: ${JSON.stringify([list, team])}`)

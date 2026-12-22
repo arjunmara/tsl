@@ -7,6 +7,7 @@ import { supabase } from './supabase'
 export type TeamStatus = 'invited' | 'submitted' | 'approved' | 'returned' | 'withdrawn'
 /** A Team as its row and the Teams tab show it; linkId is its active Registration link, null when it has none. */
 export type Team = { id: string; name: string; code: string; kitColour: string | null; logoPath?: string | null; status: TeamStatus; linkId: string | null
+  /** The status the server last gave, without this device's pending reviews (overlayTeams). */ saved?: TeamStatus
   /** The previous Season's Team this one was pre-filled from (Story 6.2), else null. */ returningFrom?: string | null
   /** The applicant's phone number (or email) when the Team registered itself from the open link (FT-12), else null. */ contact?: string | null }
 
@@ -47,7 +48,7 @@ export async function seasonTeams(seasonId: string): Promise<{ teams: Team[] } |
 
 /** The Teams as this device should show them: the read with this user's pending Team commands laid over, in order. */
 export function overlayTeams(base: Team[], queued: OutboxEntry[], seasonId: string): Team[] {
-  const teams = base.map((t) => ({ ...t }))
+  const teams = base.map((t): Team => ({ ...t, saved: t.status }))
   for (const { name, args: a } of queued) {
     // Reviews carry only the Team's id (Story 2.8); every other Team command names its Season.
     const review = reviewStatus(name, teams.find((x) => x.id === a.team_id)?.status)
