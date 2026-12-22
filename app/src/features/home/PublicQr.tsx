@@ -25,7 +25,7 @@ function paint(ctx: CanvasRenderingContext2D, m: Matrix, x: number, y: number, s
   }
 }
 
-async function download(m: Matrix, name: string, link: string) {
+async function download(m: Matrix, name: string, link: string, caption: string) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1080
   const ctx = canvas.getContext('2d')!
@@ -40,7 +40,7 @@ async function download(m: Matrix, name: string, link: string) {
   ctx.fillText(name, 540, 90, 980)
   paint(ctx, m, 140, 130, 800)
   ctx.font = '48px sans-serif'
-  ctx.fillText('Scan to follow live', 540, 990)
+  ctx.fillText(caption, 540, 990)
   ctx.font = '30px sans-serif'
   ctx.fillText(link, 540, 1040, 1000)
   const png = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
@@ -62,19 +62,21 @@ async function download(m: Matrix, name: string, link: string) {
   setTimeout(() => URL.revokeObjectURL(href), 10000)
 }
 
-/** The public link as a QR code to scan from a poster or the stream, with a PNG to download. */
-export function PublicQr({ open, name, link, onClose }: { open: boolean; name: string; link: string; onClose: () => void }) {
+/** A link as a QR code to scan from a poster or the stream, with a PNG to download: the public page's unless title and caption say otherwise. */
+export function PublicQr({ open, name, link, onClose, title = 'Public page QR code', caption = 'Scan to follow live' }: {
+  open: boolean; name: string; link: string; onClose: () => void; title?: string; caption?: string
+}) {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const fail = useCallback(() => setFailed(true), [])
   return (
-    <Sheet open={open} title="Public page QR code" onClose={onClose}>
+    <Sheet open={open} title={title} onClose={onClose}>
       {({ close }) => <>
         {open && <QrBody key={attempt} name={name} link={link} onFail={fail} />}
         <Problem text={failed ? "The QR code couldn't be made. Check the signal and try again." : null} />
         <div className="ui-sheet-actions">
           {failed ? <PrimaryButton label="Try loading the QR code again" onClick={() => (setFailed(false), setAttempt((n) => n + 1))} />
-            : <PrimaryButton label="Download the QR code" onClick={() => void matrixFor(link).then((m) => download(m, name, link)).catch(fail)} />}
+            : <PrimaryButton label="Download the QR code" onClick={() => void matrixFor(link).then((m) => download(m, name, link, caption)).catch(fail)} />}
           <SecondaryButton label="Close the QR code" onClick={close} />
         </div>
       </>}

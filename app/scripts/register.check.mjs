@@ -3,6 +3,7 @@
 // links; and an Organiser session in the same browser that never mixes with it. Every UI row of the spec's I/O matrix,
 // in real Chrome with Supabase and Turnstile mocked by route interception. `npm run check:register`. Needs Google Chrome.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
 import { formatDay } from '../src/domain/format.ts'
@@ -52,6 +53,7 @@ async function fresh({ deadline = OPEN_DAY, status = 'registration', organiser =
     team: { id: TEAM, name: 'Friends Sporting Wing', code: 'FSW', kit_colour: null, status: 'invited', version: 1 },
     form: { tournament_name: 'Gulmi Cup', season_number: 1, season_status: status, registration_deadline: deadline },
     dead: false, down: false, downFor: null, calls: [], signups: [], answers: {},
+    apply: { tournament: 'Gulmi Cup', season: 1, deadline, open: true },
   }
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
@@ -77,6 +79,8 @@ async function fresh({ deadline = OPEN_DAY, status = 'registration', organiser =
     const path = new URL(req.url()).pathname
     const sub = subOf(req)
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
+    // The open sign-up link (FT-12): readable with no session; any key but KEY is unknown.
+    if (path === '/rest/v1/rpc/apply_info') return json(route, JSON.parse(req.postData() ?? '{}').p_key === 'abcdef012345' ? mock.apply : null)
     // RLS: only the anonymous session's live grant reads the Team and the form; an Organiser reads its own lists.
     const granted = sub === ANON && !mock.dead
     if (path === '/rest/v1/team') return json(route, granted ? [mock.team] : [])
@@ -343,6 +347,79 @@ try {
     await button(page, 'Read in English').first().click()
     await page.getByLabel('Team name', { exact: true }).waitFor()
     assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+    await context.close()
+  }
+
+  // --- Sign-up link (FT-12): the page opens with no session; registering signs in (Turnstile), sends apply_team with a link made here (only
+  // its hash), keeps the token on the phone and offers it to save; the Team's form opens from it. A refusal says why; a wrong key says so.
+  {
+    const { context, mock, page } = await fresh()
+    const sha = (v) => createHash('sha256').update(v).digest('hex')
+    await page.goto(`${base}/register?apply=abcdef012345`)
+    await text(page, `Register your Team for Gulmi Cup. Open until ${formatDay(OPEN_DAY)}.`).waitFor()
+    await text(page, 'Gulmi Cup · Season 1').waitFor()
+    assert.equal(mock.signups.length, 0, 'signed in before registering')
+    await noScroll(page)
+    // Empty and badly filled fields are said, and nothing is sent.
+    await button(page, 'Register this Team').click()
+    await text(page, "Add the Team's name.").waitFor()
+    await edit(page, 'Team name', '14 Star Youth Club')
+    await edit(page, 'Your phone number', 'call me')
+    await button(page, 'Register this Team').click()
+    await text(page, 'Use a phone number of 6 to 19 digits.').waitFor()
+    assert.equal(mock.signups.length + calls(mock, 'apply_team').length, 0, 'sent an invalid form')
+    // No signal: the try is kept on the phone, and after a reload the form is as it was and the same command goes.
+    await edit(page, 'Your phone number', '9800000001')
+    mock.down = true
+    await button(page, 'Register this Team').click()
+    await text(page, "Can't reach the server. Check your signal and try again.").waitFor()
+    const draft = await page.evaluate(() => JSON.parse(localStorage.getItem('tsl-apply-draft:abcdef012345')))
+    assert.match(draft.token, /^[A-Za-z0-9_-]{43}$/)
+    mock.down = false
+    await page.reload()
+    await until(page, async () => (await page.getByLabel('Your phone number', { exact: true }).inputValue()) === '9800000001', 'kept try not shown after a reload')
+    assert.equal(await page.getByLabel('Team name', { exact: true }).inputValue(), '14 Star Youth Club')
+    // A name already in the Season is refused in words (a final answer: the try is forgotten); the corrected form goes as a new command.
+    mock.answers.apply_team = [{ ok: false, code: 'team_name_taken', message: 'No.' }]
+    await button(page, 'Register this Team').click()
+    await text(page, "A Team with this name is already registered. Use another name, or ask the organiser for that Team's link.").waitFor()
+    assert.equal(mock.signups.length, 1, 'no anonymous sign-in')
+    assert.deepEqual(await stored(page), ['tsl-register-auth'], 'sign-up session not under the Registration key')
+    await edit(page, 'Team name', 'Star Youth B')
+    await button(page, 'Register this Team').click()
+    await page.getByRole('heading', { name: 'Star Youth B is registered' }).waitFor()
+    const [first, sent] = calls(mock, 'apply_team')
+    assert.deepEqual([first.command_id, first.token_hash], [draft.commandId, sha(draft.token)], 'the kept try was not resent as the same command')
+    assert.equal(await page.evaluate(() => localStorage.getItem('tsl-apply-draft:abcdef012345')), null, 'a finished try is still kept')
+    assert.equal(mock.signups.length, 1, 'signed in twice')
+    assert.notEqual(first.command_id, sent.command_id, 'a refused try was resent as the same command')
+    assert.deepEqual([sent.key, sent.name, sent.contact, sent.sub], ['abcdef012345', 'Star Youth B', '9800000001', ANON])
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('tsl-applied:abcdef012345')))
+    assert.equal(kept.length, 1)
+    assert.equal(kept[0].name, 'Star Youth B')
+    assert.match(kept[0].token, /^[A-Za-z0-9_-]{43}$/)
+    assert.equal(sent.token_hash, sha(kept[0].token), 'the hash sent is not of the token kept')
+    assert.ok(!JSON.stringify(mock.calls).includes(kept[0].token), 'the token itself was sent')
+    await noScroll(page)
+    // The Team's form opens from the saved link, as for an invited Team.
+    mock.answers.redeem_registration_link = [{ ok: true, code: null, team_id: TEAM }]
+    await button(page, "Open my Team's form").click()
+    await text(page, openBanner).waitFor()
+    assert.equal(new URL(page.url()).hash, `#${kept[0].token}`)
+    assert.equal(new URL(page.url()).search, '')
+    // Back on the sign-up link, this phone's Team is offered first; closed registration says so and offers no form.
+    mock.apply.open = false
+    await page.goto(`${base}/register?apply=abcdef012345`)
+    await button(page, "Open Star Youth B's form").waitFor()
+    await text(page, "Registration isn't open now. Ask the organiser when Teams can register.").waitFor()
+    assert.equal(await button(page, 'Register this Team').count() + await button(page, 'Register another Team').count(), 0)
+    mock.apply.open = true
+    await page.reload()
+    await button(page, 'Register another Team').click()
+    await page.getByLabel('Team name', { exact: true }).waitFor()
+    // A wrong or turned-off key.
+    await page.goto(`${base}/register?apply=nokey`)
+    await text(page, "This sign-up link doesn't work. Ask the organiser for the link Teams register with.").waitFor()
     await context.close()
   }
 

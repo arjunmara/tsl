@@ -126,7 +126,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live}"
+helpers="{is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live,apply_link,apply_info}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -239,7 +239,7 @@ undeclared=$(psql <<<"$decl_sql")
 [ -z "$undeclared" ] || fail "tenant tables without a personal-field declaration: $undeclared"
 [ "$(q "select string_agg(c.relname || '=' || (string_to_array(encode(t.tgargs, 'escape'), '\\000'))[2], ' ' order by c.relname) from pg_trigger t join pg_class c on c.oid = t.tgrelid
          where t.tgfoid = 'app.log_change'::regproc and (string_to_array(encode(t.tgargs, 'escape'), '\\000'))[2] <> '{}'")" \
-  = 'eligibility_record={document_number,scan_path,scan_name} organiser_invite={email,token} photo_consent={given_by,name_given_by} player={date_of_birth,photo_path} staff={photo_path} terms_acceptance={signer_name,signature_path}' ] || fail "personal-field declarations changed"
+  = 'eligibility_record={document_number,scan_path,scan_name} organiser_invite={email,token} photo_consent={given_by,name_given_by} player={date_of_birth,photo_path} staff={photo_path} team={applied_contact} terms_acceptance={signer_name,signature_path}' ] || fail "personal-field declarations changed"
 q "create table app.probe_a (id uuid primary key, tournament_id uuid, x text);
    create trigger log_change after insert on app.probe_a for each row execute function app.log_change('tournament_id');
    create table app.probe_b (id uuid primary key, tournament_id uuid, x text);
@@ -974,7 +974,7 @@ others=$(q "select string_agg(format('%s(%s)', p.proname, (select string_agg(for
     when a.t in ('text[]'::regtype, 'uuid[]'::regtype, 'int[]'::regtype, 'jsonb'::regtype) then '''{}''' else '''x''' end), ', ' order by a.o)
     from unnest(p.proargnames, p.proargtypes::oid[]::regtype[]) with ordinality a(n, t, o))), E'\n' order by p.proname)
   from pg_proc p where p.pronamespace = 'app'::regnamespace and p.prorettype = 'jsonb'::regtype
-    and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,accept_terms,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person,set_name_public,set_positions}'::name[])")
+    and p.proname <> all ('$helpers'::name[] || '{redeem_registration_link,accept_terms,edit_team,discard_command,add_player,edit_player,remove_player,add_staff,edit_staff,remove_staff,submit_team,add_eligibility,edit_eligibility,set_photo,request_scorer_approval,suggest_same_person,set_name_public,set_positions,apply_team}'::name[])")
 [ "$(wc -l <<<"$others")" -ge 20 ] || fail "grant: too few commands listed: $others"
 refused_all() {
   while IFS= read -r f; do
@@ -5062,6 +5062,60 @@ q "update app.team set status = 'withdrawn', results_void = true where id = '$(f
 q "insert into app.match (id, tournament_id, season_id, stage, round, ord, home_team_id, away_team_id, status, hg, ag) values ('$(fwm 114)', '$T15', '$S77', 'league', 'Group', 114, '$(fwt 111)', '$(fwt 113)', 'finished', 4, 1)" >/dev/null
 psql < "$dir/0076_withdrawn_forfeits.sql" >/dev/null || fail "0076: re-run failed"
 [ "$(ffo 114)|$(q "select results_void from app.team where id = '$(fwt 113)'")|$(ffo 111)" = 'F111:4-1|f|F111:0-2' ] || fail "0076: backfill: $(ffo 114)"
+
+# --- 0080 (FT-12): Teams register themselves from the Season's open link. A organises T80 (S80 in registration, deadline 2099); B is not a member;
+# GA1 and GA2 are anonymous sessions. apt <who> <cmd> <key> <n> <name> <phone>: the Team id, link id and token ("apply<n>") follow n.
+T80=11111111-0000-4000-8000-000000008001 S80=21111111-0000-4000-8000-000000008001
+GA1=f1111111-0000-4000-8000-000000008001 GA2=f1111111-0000-4000-8000-000000008002
+q "insert into auth.users (id, is_anonymous) values ('$GA1', true), ('$GA2', true)" >/dev/null
+[ "$(create $A 80000 $T80 $S80 'Apply Cup' | grep -c '"ok": true')" = 1 ] || fail "0080: fixture tournament"
+q "update app.season set status = 'registration', registration_deadline = '2099-11-20' where id = '$S80'" >/dev/null
+sal() { tc "$1" "set_apply_link('$(cmd "$2")', '$S80', $3)"; }
+akey() { q "select coalesce((select key from app.apply_key where season_id = '$S80'), '-')"; }
+ainfo() { as anon "select coalesce(app.apply_info('$1')::text, 'null')"; }
+atid() { printf '7c111111-0000-4000-8000-%012d' "$1"; }
+apt() { tc "$1" "apply_team('$(cmd "$2")', '$3', '$(atid "$4")', '$5', '$6', '$(printf '7d111111-0000-4000-8000-%012d' "$4")', '$(hash "apply$4")')"; }
+ateams() { q "select count(*) from app.team where season_id = '$S80'"; }
+# Off by default: no key; a non-member and an anonymous session can't turn it on or read it; nobody applies.
+[ "$(akey)|$(ainfo nokey)|$(as $A "select app.apply_link('$S80')")|$(as $B "select coalesce(app.apply_link('$S80')::text, 'null')")" = '-|null|{"key": null, "enabled": false}|null' ] || fail "0080: not off by default"
+[ "$(sal $B 80001 true)|$(sal $GA1 80002 true)|$(akey)" = 'not_authorized|not_authorized|-' ] || fail "0080: a non-member or an anonymous session turned the link on"
+# On: a 12-hex key the Organiser reads; logged by hand without the key; anon reads the Season's name, number, deadline and open.
+[ "$(sal $A 80003 true)" = ok ] || fail "0080: turn on"
+k80=$(akey); [[ $k80 =~ ^[0-9a-f]{12}$ ]] || fail "0080: key $k80"
+[ "$(as $A "select app.apply_link('$S80')")" = "{\"key\": \"$k80\", \"enabled\": true}" ] || fail "0080: the Organiser does not read the key"
+[ "$(q "select count(*) filter (where reason = 'Team sign-up link turned on' and command_id = '$(cmd 80003)') || '/' || count(*) filter (where strpos(coalesce(before, '{}')::text || coalesce(after, '{}')::text, '$k80') > 0) from app.activity_log where tournament_id = '$T80'")" = 1/0 ] || fail "0080: turning on not logged, or the key is in the log"
+[ "$(ainfo $k80)" = '{"open": true, "season": 1, "deadline": "2099-11-20", "tournament": "Apply Cup"}' ] || fail "0080: apply_info $(ainfo $k80)"
+for who in anon $A $B; do
+  out=$(as $who "select count(*) from app.apply_key" 2>&1 || true); [[ $out == *"permission denied"* ]] || fail "0080: $who reads apply_key: $out"
+done
+# An anonymous session applies: an invited Team with its code, phone and link; the phone is logged by name only; a repeat changes nothing;
+# the applicant's token opens the Team.
+[ "$(apt $GA1 80010 $k80 1 '  14 Star Youth Club ' '9800000001')|$(apt $GA1 80010 $k80 1 '14 Star Youth Club' '9800000001')|$(ateams)" = 'ok|ok|1' ] || fail "0080: apply"
+[ "$(q "select name || '|' || code || '|' || status || '|' || applied_contact from app.team where id = '$(atid 1)'")|$(q "select created_by from app.registration_link where team_id = '$(atid 1)' and revoked_at is null and token_hash = '$(hash apply1)'")" \
+  = "14 Star Youth Club|14SYC|invited|9800000001|$GA1" ] || fail "0080: the applied Team's row or link"
+[ "$(q "select count(*) from app.activity_log where table_name = 'team' and row_id = '$(atid 1)' and actor = '$GA1' and after->>'applied_contact' = 'applied_contact'")|$(q "select count(*) from app.activity_log where strpos(after::text, '9800000001') > 0")" = 1\|0 ] || fail "0080: the phone number is in the log"
+[ "$(rd $GA1 80011 apply1)|$(as $GA1 "select string_agg(id::text, ',') from app.team")" = "ok|$(atid 1)" ] || fail "0080: the applicant's token does not open the Team"
+# Refusals write nothing: wrong key, bad name, bad phone, bad token, a name already there (any case), an Organiser's session, anon.
+[ "$(apt $GA2 80012 nokey 9 'Late FC' '9800000002')|$(apt $GA2 80013 $k80 9 ' ' '9800000002')|$(apt $GA2 80014 $k80 9 'Late FC' 'call me')|$(apt $GA2 80019 $k80 9 'Late FC' '1-----')|$(apt $GA2 80015 $k80 9 '14 STAR youth club' '9800000002')|$(apt $A 80016 $k80 9 'Late FC' '9800000002')" \
+  = 'link_dead|name_invalid|contact_invalid|contact_invalid|team_name_taken|not_authorized' ] || fail "0080: refusals"
+[ "$(tc $GA2 "apply_team('$(cmd 80017)', '$k80', '$(atid 9)', 'Late FC', '9800000002', '$(atid 9)', 'nothex')")|$(ateams)" = 'token_invalid|1' ] || fail "0080: bad token, or a refusal wrote"
+out=$(as anon "select app.apply_team('$(cmd 80018)', '$k80', '$(atid 9)', 'Late FC', '9800000002', '$(atid 9)', '$(hash x)')" 2>&1 || true)
+[[ $out == *"permission denied for function"* ]] || fail "0080: anon can apply without a session: $out"
+# Codes: a taken code ends in a number; a name with no Latin letters gets TM. The fourth Team from one session is refused.
+[ "$(apt $GA1 80020 $k80 2 '14 Star Yak Club' '+977 9800000001')|$(apt $GA1 80021 $k80 3 'तम्घास युवा' '9800000001')|$(apt $GA1 80022 $k80 4 'Fourth FC' '9800000001')" = 'ok|ok|apply_limit' ] || fail "0080: codes or the per-session limit"
+[ "$(q "select string_agg(code, ',' order by created_at, code) from app.team where season_id = '$S80'")" = 14SYC,14SY2,TM ] || fail "0080: codes $(q "select string_agg(code, ',') from app.team where season_id = '$S80'")"
+# Forty self-registered Teams still invited: full, until the Organiser reviews or deletes some.
+q "insert into app.team (id, tournament_id, season_id, name, code, applied_contact) select gen_random_uuid(), '$T80', '$S80', 'Fill ' || i, 'F' || i, '9800000000' from generate_series(1, 37) i" >/dev/null
+[ "$(apt $GA2 80030 $k80 5 'Late FC' '9800000002')" = apply_full ] || fail "0080: 41st waiting Team accepted"
+q "delete from app.team where season_id = '$S80' and name like 'Fill %'" >/dev/null
+# The deadline day over (Asia/Kathmandu), the link off, or the Season started: closed.
+q "update app.season set registration_deadline = '2020-01-01' where id = '$S80'" >/dev/null
+[ "$(apt $GA2 80031 $k80 5 'Late FC' '9800000002')|$(ainfo $k80)" = 'registration_closed|{"open": false, "season": 1, "deadline": "2020-01-01", "tournament": "Apply Cup"}' ] || fail "0080: open after the deadline"
+q "update app.season set registration_deadline = '2099-11-20' where id = '$S80'" >/dev/null
+[ "$(sal $A 80032 false)|$(apt $GA2 80033 $k80 5 'Late FC' '9800000002')|$(ainfo $k80)|$(akey)" = "ok|link_dead|null|$k80" ] || fail "0080: the link off"
+[ "$(sal $A 80034 true)|$(apt $GA2 80035 $k80 5 'Late FC' '9800000002')|$(akey)" = "ok|ok|$k80" ] || fail "0080: the link on again keeps its key"
+q "update app.season set status = 'started' where id = '$S80'" >/dev/null
+[ "$(apt $GA2 80036 $k80 6 'Later FC' '9800000002')|$(sal $A 80037 false)|$(q "select app.apply_info('$k80')->>'open'")|$(ateams)" = 'season_started|season_started|false|4' ] || fail "0080: a started Season"
 
 # --- Season 1 verified (Story 6.6): supabase/verify_season1.mjs compares the copy with the legacy tables (tables included, as league.js orders them).
 # It runs from a throwaway postgres container on this container's network. The alterations go to clones of the database, so the real copy is never touched.

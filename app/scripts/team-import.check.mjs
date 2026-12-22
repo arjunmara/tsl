@@ -88,6 +88,8 @@ async function fresh({ season = {}, limit = null } = {}) {
     if (path === '/rest/v1/squad_entry') return json(route, mock.squad)
     if (path === '/rest/v1/season') return json(route, mock.limit === null ? [] : [{ starters: mock.limit, max_bench: 0 }])
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
+    // The Teams tab's read of the sign-up link (FT-12): off, and not a command.
+    if (path === '/rest/v1/rpc/apply_link') return json(route, { key: null, enabled: false })
     if (req.method() === 'GET') return json(route, [])
     const a = JSON.parse(req.postData())
     const cmd = path.replace('/rest/v1/rpc/', '')

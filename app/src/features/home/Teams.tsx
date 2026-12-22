@@ -4,13 +4,14 @@ import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands
 import { formatDate } from '../../domain/format'
 import { messageFor, messages } from '../../domain/messages'
 import { CODE, newLink, suggestCode } from '../../domain/teamCode'
-import { emailInvite, linkToken, overlayTeams, registrationUrl, rememberLink, seasonTeams, type Team, type TeamStatus } from '../../domain/teams'
+import { emailInvite, linkToken, openRegistration, overlayTeams, registrationUrl, rememberLink, seasonTeams, type Team, type TeamStatus } from '../../domain/teams'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { KitDot } from '../../ui/KitDot'
 import { StatusPill } from '../../ui/StatusPill'
 import { blocked, useForm } from '../auth/form'
 import { Problem } from '../auth/Screen'
+import { ApplyLinkCard } from './ApplyLinkCard'
 import { seasonQs, type Head } from './Home'
 import { ReturningTeams } from './ReturningTeams'
 import { TeamImport } from './TeamImport'
@@ -123,13 +124,10 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
       return null
     }
     // The first Team opens registration (once: not while an open is already waiting to send).
-    if (h.season.status === 'setup' && !(await queuedFor(tournamentId)).some((e) => e.name === 'open_registration')) {
-      const o = await send('open_registration', { season_id: h.season.id }, { scope: tournamentId })
-      if (o.ok) onSeasonChange()
-      else if (o.code !== 'queued') {
-        if (o.commandId) void forgetRefused(o.commandId)
-        setProblem(messageFor(o.code))
-      }
+    if (h.season.status === 'setup') {
+      const o = await openRegistration(tournamentId, h.season.id)
+      if (o === 'ok') onSeasonChange()
+      else if (o !== 'queued') setProblem(messageFor(o))
     }
     setBusy(false)
     reload()
@@ -208,6 +206,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
           </form>
         </section>
       ) : <p className="meta">Teams can't be added once the Season has started.</p>}
+      {canAdd && <ApplyLinkCard tournamentId={tournamentId} head={h} onSeasonChange={onSeasonChange} />}
       <p role="status" className="body">{notice}</p>
       {teams === null ? (
         <div aria-busy="true">
@@ -236,6 +235,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
                       <StatusPill state={t.status === 'approved' ? 'done' : 'pending'} label={teamStatusLabel[t.status]} />
                     </span>
                     {t.returningFrom && <span className="meta">Pre-filled from Season {h.season.number - 1}</span>}
+                    {t.contact && <span className="meta">Registered itself · {t.contact}</span>}
                   </span>
                 </button>
                 {h.season.status !== 'finished' && <button type="button" className="ui-button ui-secondary" aria-label={`Share link for ${t.name}`} onClick={() => void share(t)}>Share link</button>}

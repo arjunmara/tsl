@@ -4,6 +4,7 @@ import { serverNow } from './clock'
 import { runCommand, type CommandResult, type OutboxEntry } from './commands'
 import { inZone } from './format'
 import { supabase } from './supabase'
+import { newLink } from './teamCode'
 import type { TeamStatus } from './teams'
 import type { SeasonStatus } from './tournaments'
 import type { ExistingTeam } from './teamCsv'
@@ -68,6 +69,63 @@ export type RegistrationForm = {
 
 /** Redeems the link's token for this page's anonymous session (the server hashes it). link_dead: revoked, replaced or unknown. */
 export const redeem = (token: string): Promise<CommandResult> => runCommand('redeem_registration_link', { token })
+
+/** What the Season's open sign-up link shows before a Team registers itself (FT-12). */
+export type ApplyInfo = { tournament: string; season: number; deadline: string | null; open: boolean }
+/** Reads the sign-up link; info is null for a wrong key or a link the Organiser turned off. Needs no session. */
+export async function applyInfo(key: string): Promise<{ info: ApplyInfo | null } | { code: 'offline' }> {
+  try {
+    const { data, error } = await supabase.schema('app').rpc('apply_info', { p_key: key })
+    return error ? { code: 'offline' } : { info: (data as ApplyInfo | null) ?? null }
+  } catch {
+    return { code: 'offline' }
+  }
+}
+
+/** One try at registering a Team: its ids and its new Registration link, made once so a resend after a lost answer is the same command. */
+export type Application = { commandId: string; teamId: string; linkId: string; token: string; hash: string; name: string; contact: string }
+export const newApplication = async (name: string, contact: string): Promise<Application> =>
+  ({ commandId: crypto.randomUUID(), teamId: crypto.randomUUID(), linkId: crypto.randomUUID(), name, contact, ...(await newLink()) })
+/** Registers the Team through the sign-up link (this page's anonymous session); only the link's hash is sent. */
+export const applyTeam = (key: string, a: Application): Promise<CommandResult> =>
+  runCommand('apply_team', { key, team_id: a.teamId, name: a.name, contact: a.contact, link_id: a.linkId, token_hash: a.hash }, a.commandId)
+
+// The Teams this phone registered through a sign-up link, with their tokens: the only copy of each Team's link until its manager saves it.
+export type Applied = { name: string; token: string }
+const appliedKey = (key: string) => `tsl-applied:${key}`
+export function appliedHere(key: string): Applied[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(appliedKey(key)) ?? '[]') as Applied[]
+    return Array.isArray(kept) ? kept : []
+  } catch {
+    return []
+  }
+}
+/** The try this phone was sending when the page last closed, if it never got a final answer. */
+export function keptDraft(key: string): Application | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(`tsl-apply-draft:${key}`) ?? 'null') as Application | null
+    return d && typeof d.token === 'string' && typeof d.commandId === 'string' ? d : null
+  } catch {
+    return null
+  }
+}
+/** Keeps (or with null, forgets) the try in hand. */
+export function keepDraft(key: string, d: Application | null) {
+  try {
+    if (d) localStorage.setItem(`tsl-apply-draft:${key}`, JSON.stringify(d))
+    else localStorage.removeItem(`tsl-apply-draft:${key}`)
+  } catch {
+    // Blocked storage: the try then lasts until the page closes.
+  }
+}
+export function keepApplied(key: string, a: Applied) {
+  try {
+    localStorage.setItem(appliedKey(key), JSON.stringify([...appliedHere(key), a]))
+  } catch {
+    // Blocked storage: the "Save my Team's link" step is then the only copy.
+  }
+}
 
 // The last form read, kept on the device with the hash of the link it was read through: offline, that link shows it.
 const formKey = 'tsl-register-form'

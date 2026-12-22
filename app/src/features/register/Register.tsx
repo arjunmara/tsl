@@ -20,16 +20,23 @@ import { teamStatusLabel } from '../home/Teams'
 import { SaveStatusBar } from '../save-status/SaveStatusBar'
 import { token } from '../../ui/brand'
 import { ColourField } from '../setup/Setup'
+import { Apply } from './Apply'
 import { ClosedSquad, Squad } from './Squad'
 
 type State = { step: 'loading' | 'captcha' | 'bad' | 'dead' } | { step: 'problem'; text: string } | { step: 'form'; form: RegistrationForm; hash: string }
+
+/** /register: a Team's own form from its Registration link (#<token>), or the Season's open sign-up link (?apply=<key>, FT-12). */
+export function Register() {
+  const applyKey = location.hash.length > 1 ? null : new URLSearchParams(location.search).get('apply')
+  return applyKey ? <Apply applyKey={applyKey} /> : <TeamLink />
+}
 
 /**
  * /register#<token>: a Team manager's own Team form (AD-19). Sealed: no App bar, tabs, Settings or link to anywhere
  * else. The page's anonymous session (its own storage key, see domain/supabase.ts) redeems the token for a grant to
  * this one Team; every read and change is fenced by that grant on the server.
  */
-export function Register() {
+function TeamLink() {
   const token = location.hash.slice(1)
   const [state, setState] = useState<State>({ step: 'loading' })
   const [attempt, setAttempt] = useState(0)
