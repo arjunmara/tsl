@@ -62,4 +62,25 @@ export default tseslint.config(
       }],
     },
   },
+  {
+    // The Overlay page is public and runs in OBS: it imports only the overlay read path, the server clock and ui/brand, never commands, the outbox or another domain read.
+    files: ['src/features/overlay/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [supabase,
+          { group: ['**/outbox', '**/outbox/**', '**/domain/*', '!**/domain/overlay', '!**/domain/clock', '!**/domain/format', '**/ui/*', '!**/ui/brand'],
+            message: 'the Overlay imports only domain/overlay, domain/clock, domain/format and ui/brand' }],
+      }],
+    },
+  },
+  {
+    files: ['src/domain/overlay.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['**/features', '**/features/**', '**/ui', '**/ui/**', '**/outbox', '**/outbox/**', './*', '!./supabase', '!./clock', '!./layout'],
+            message: 'the overlay read path imports only supabase, clock and the pure layout geometry' }],
+      }],
+    },
+  },
 )

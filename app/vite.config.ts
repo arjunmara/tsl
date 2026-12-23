@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import pkg from './package.json' with { type: 'json' }
 
 export default defineConfig(({ mode }) => {
   // loadEnv with '' prefix also returns process.env, so CF_PAGES is visible here.
@@ -17,17 +18,26 @@ export default defineConfig(({ mode }) => {
     }
   }
   return {
+    // Recorded on every outbox entry.
+    define: { __APP_VERSION__: JSON.stringify(pkg.version) },
     build: {
       rollupOptions: { input: { main: 'index.html', tokens: 'tokens.html', components: 'components.html' } },
     },
     plugins: [
       react(),
       VitePWA({
-        // 'prompt': a new service worker waits; a later story activates it only when the outbox is empty (AD-25).
+        // 'prompt': a new service worker waits; features/app/start.ts activates it only when the outbox is empty (AD-25).
         registerType: 'prompt',
         // Google Fonts cached on first load so offline phones keep Barlow and Bebas Neue.
         workbox: {
+          // MediaPipe's wasm and model (Story 2.5) load only on the photo screen, then stay cached for offline use.
+          globIgnores: ['**/node_modules/**/*', 'mediapipe/**'],
           runtimeCaching: [
+            {
+              urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/mediapipe/'),
+              handler: 'CacheFirst',
+              options: { cacheName: 'mediapipe', cacheableResponse: { statuses: [200] } },
+            },
             {
               urlPattern: ({ url }) => url.origin === 'https://fonts.googleapis.com',
               handler: 'CacheFirst',
@@ -45,8 +55,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
         manifest: {
-          name: 'Tamghas Super League',
-          short_name: 'TSL',
+          name: 'HostACup',
+          short_name: 'HostACup',
           start_url: '.',
           display: 'standalone',
           background_color: '#ffffff',

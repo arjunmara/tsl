@@ -1,5 +1,5 @@
 // Story 1.5 auth check: every row of the spec's I/O matrix in real Chrome against vite preview,
-// plus Story 1.6's create-tournament UI rows. Supabase /auth/v1/*, /rest/v1/* and Turnstile are mocked by route interception; the app is built for this check
+// plus Story 1.6's create-tournament UI rows (now through wizard step 1). Supabase /auth/v1/*, /rest/v1/* and Turnstile are mocked by route interception; the app is built for this check
 // with a fake Supabase URL into node_modules/.auth-dist. `npm run check:auth`. Needs Google Chrome.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -64,6 +64,9 @@ async function fresh({ stored, refreshDelay = 0, init, offlineVerifies = 0, rpc,
     const bad = (code, msg, status = 400) => json(status, { code: status, error_code: code, msg })
     switch (path) {
       case '/signup': return json(200, body.email === 'taken@example.com' ? { ...user(body.email, true), identities: [] } : user(body.email, false))
+      case '/otp':
+        if (!body.gotrue_meta_security?.captcha_token) return bad('captcha_failed', 'captcha protection: request disallowed')
+        return body.email === 'nobody@example.com' ? bad('otp_disabled', 'Signups not allowed for otp', 422) : json(200, {})
       case '/resend':
       case '/recover': return body.gotrue_meta_security?.captcha_token ? json(200, {}) : bad('captcha_failed', 'captcha protection: request disallowed')
       case '/verify':
@@ -122,7 +125,8 @@ async function pass(page) {
   await page.evaluate(() => window.__pass())
 }
 const sentToken = (p) => called(p).at(-1)?.body.gotrue_meta_security?.captcha_token
-const alertText = async (page) => (await page.getByRole('alert').textContent()).trim()
+// The page's own alert; the wizard's Save status (inside main) holds an empty one.
+const alertText = async (page) => (await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).textContent()).trim()
 
 async function signedIn(email = 'org@example.com', opts) {
   const { context, page } = await fresh({ stored: session(email), ...opts })
@@ -170,7 +174,7 @@ try {
     // Wrong/expired OTP: words + Send a new code.
     await code.fill('000000')
     await button(page, 'Verify email').click()
-    await page.getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), "That code didn't work or has expired.")
     await pass(page)
     await button(page, 'Send a new code').click()
@@ -199,7 +203,7 @@ try {
     assert.deepEqual([called('/verify')[0].body.token_hash, called('/verify')[0].body.type], ['good', 'signup'])
     await page.evaluate(() => localStorage.clear())
     await page.goto(base + '/auth/callback?token_hash=bad&type=signup')
-    await page.getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), "That link didn't work or has expired.")
     await button(page, 'Send a new code').click()
     await waitPath(page, '/check-email')
@@ -219,7 +223,7 @@ try {
     assert.equal((await page.locator(`[id="${why}"]`).textContent()).trim(), "Checking you're not a robot…")
     await pass(page)
     await signInButton.click()
-    await page.getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), 'Email or password is wrong.')
     assert.equal(sentToken('/token?password'), 'tok', 'sign in without captcha token')
 
@@ -228,6 +232,44 @@ try {
     await button(page, 'Sign in').click()
     await waitPath(page, '/check-email')
     assert.match(await page.locator('main').textContent(), /unverified@example\.com/, 'email not kept')
+    await context.close()
+  }
+
+  // --- Sign in by emailed code (Story 1.14b): from Sign in; no account is made; unknown email and wrong code in words.
+  {
+    const { context, page } = await fresh()
+    await page.goto(base + '/sign-in')
+    await page.getByRole('link', { name: 'Email me a sign-in code', exact: true }).click()
+    await waitPath(page, '/sign-in/code')
+    const send = button(page, 'Email me a sign-in code')
+    assert.ok(await send.isDisabled(), 'send enabled before the robot check')
+    await pass(page)
+    await send.click()
+    await page.getByText('Email is required.').waitFor()
+    assert.equal(called('/otp').length, 0)
+    await page.getByLabel('Email').fill('nobody@example.com')
+    await send.click()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
+    assert.equal(await alertText(page), 'No account uses this email. Check it, or create an account.')
+    await page.getByLabel('Email').fill('stored@example.com')
+    await pass(page)
+    await send.click()
+    const code = page.getByLabel('Code')
+    await code.waitFor()
+    assert.deepEqual([await code.getAttribute('autocomplete'), await code.getAttribute('inputmode')], ['one-time-code', 'numeric'])
+    const otp = called('/otp').at(-1).body
+    assert.deepEqual([otp.email, otp.create_user, otp.gotrue_meta_security?.captcha_token], ['stored@example.com', false, 'tok'])
+    assert.equal(await page.locator('input[type="password"]').count(), 0, 'password asked for')
+    await code.fill('999999')
+    await button(page, 'Sign in with this code').click()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
+    assert.equal(await alertText(page), "That code didn't work or has expired.")
+    await code.fill('123456')
+    await button(page, 'Sign in with this code').click()
+    await waitPath(page, '/')
+    await page.getByText('No tournaments yet.').waitFor()
+    const v = called('/verify').at(-1).body
+    assert.deepEqual([v.type, v.email, v.token], ['email', 'stored@example.com', '123456'])
     await context.close()
   }
 
@@ -264,7 +306,7 @@ try {
     await page.getByLabel('Code').fill('000000')
     await page.getByLabel('New password').fill('brand-new-pass')
     await button(page, 'Save new password').click()
-    await page.getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), "That code didn't work or has expired.")
     await pass(page)
     await button(page, 'Send a new code').click()
@@ -304,70 +346,74 @@ try {
     await context.close()
   }
 
-  // --- Create a tournament: field checks, then the command, then the card on My tournaments.
+  // --- Create a tournament (wizard step 1): Next with no name, field checks, then the command on leaving the
+  // field, the step-1 URL, and the Resume card on My tournaments.
   {
     const { context, page } = await signedIn()
     const rpcCalls = () => called('/rest/v1/rpc/create_tournament')
     await button(page, 'Create new tournament').click()
     await waitPath(page, '/new')
-    const create = button(page, 'Create tournament')
-    await create.click()
-    await page.getByText('Tournament name is required.').waitFor()
-    await page.getByLabel('Tournament name').fill('x'.repeat(81))
-    await create.click()
+    await page.getByRole('heading', { name: 'Step 1 of 7 · Name & logo' }).waitFor()
+    await button(page, 'Next').click()
+    await page.getByText("Add the tournament's name.").waitFor()
+    const name = page.getByLabel('Tournament name')
+    assert.ok(await name.evaluate((el) => el === document.activeElement), 'Next did not focus the name')
+    await name.fill('x'.repeat(81))
+    await name.press('Tab')
     await page.getByText('Use 80 characters or fewer.').waitFor()
     assert.equal(rpcCalls().length, 0, 'invalid name sent')
-    await page.getByLabel('Tournament name').fill('  Gulmi Cup ')
-    await create.click()
-    await waitPath(page, '/')
-    const card = page.locator('.card')
-    await card.waitFor()
-    assert.equal((await card.textContent()).replace(/\s+/g, ' ').trim(), 'Gulmi CupSeason 1 · Setup')
-    assert.equal(await card.locator('.ui-pill-pending').textContent(), 'Setup')
+    await name.fill('  Gulmi Cup ')
+    await name.press('Tab')
+    await page.waitForURL((u) => /^\/t\/[0-9a-f-]{36}\/setup\/1$/.test(u.pathname), { timeout: 5000 })
     const [rpc] = rpcCalls()
+    assert.ok(path(page).includes(rpc.body.tournament_id), 'URL is not the created tournament')
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
     assert.deepEqual(Object.keys(rpc.body).sort(), ['command_id', 'name', 'season_id', 'tournament_id'])
     for (const k of ['command_id', 'season_id', 'tournament_id']) assert.match(rpc.body[k], uuid, k)
     assert.equal(rpc.body.name, 'Gulmi Cup')
     assert.equal(rpc.headers['content-profile'], 'app', 'command not sent to the app schema')
+    await button(page, 'Back').click()
+    await waitPath(page, '/')
+    const card = page.locator('.card')
+    await card.waitFor()
+    assert.match((await card.textContent()).replace(/\s+/g, ' '), /Gulmi CupSeason 1 · Setup · step 1 of 7/)
     assert.equal(called('/rest/v1/tournament').at(-1).headers['accept-profile'], 'app', 'read not from the app schema')
     assert.ok(await button(page, 'Create new tournament').isVisible(), 'no way to create another')
     await context.close()
   }
 
-  // --- Create refused: offline keeps the same command (no double create); a code shows its text.
+  // --- Create refused: the code's text shows on step 1; the next try is a new command with the same ids.
+  // (Offline and lost answers go through the outbox: scripts/outbox.check.mjs.)
   {
-    const answers = ['offline', { ok: false, code: 'email_not_verified', message: 'Not allowed.' }]
+    const answers = [{ ok: false, code: 'email_not_verified', message: 'Not allowed.' }]
     const { context, page } = await signedIn('org@example.com', { rpc: () => answers.shift() })
     await page.goto(base + '/new')
     await page.getByLabel('Tournament name').fill('Gulmi Cup')
-    await button(page, 'Create tournament').click()
-    await page.getByRole('alert').waitFor()
-    assert.equal(await alertText(page), "Can't reach the server. Check your signal and try again.")
-    await button(page, 'Create tournament').click()
-    await page.getByText('Verify your email first, then try again.').waitFor()
+    await page.getByLabel('Tournament name').press('Tab')
+    await page.getByRole('alert').getByText('Verify your email first, then try again.').waitFor()
     assert.equal(await alertText(page), 'Verify your email first, then try again.')
     assert.equal(path(page), '/new')
-    // After a definite refusal, the next try is a new command with new ids.
-    await button(page, 'Create tournament').click()
-    await waitPath(page, '/')
-    const [first, second, third] = called('/rest/v1/rpc/create_tournament').map((c) => c.body)
-    assert.deepEqual(second, first, 'offline retry changed the command')
-    for (const k of ['command_id', 'tournament_id', 'season_id']) assert.notEqual(third[k], second[k], `${k} reused after a refusal`)
+    await button(page, 'Next').click()
+    await page.waitForURL((u) => u.pathname.endsWith('/setup/2'), { timeout: 5000 })
+    const [first, second] = called('/rest/v1/rpc/create_tournament').map((c) => c.body)
+    assert.notEqual(second.command_id, first.command_id, 'command_id reused after a refusal')
+    for (const k of ['tournament_id', 'season_id']) assert.equal(second[k], first[k], `${k} changed on retry`)
     await context.close()
   }
 
-  // --- Create hits a server error: unknown text; the retry may have run, so it reuses the ids.
+  // --- Create hits a server error: queued, shown as waiting, retried with the same ids, then listed.
   {
     const answers = [500]
     const { context, page } = await signedIn('org@example.com', { rpc: () => answers.shift() })
     await page.goto(base + '/new')
     await page.getByLabel('Tournament name').fill('Gulmi Cup')
-    await button(page, 'Create tournament').click()
-    await page.getByRole('alert').waitFor()
-    assert.equal(await alertText(page), 'Something went wrong. Try again.')
-    await button(page, 'Create tournament').click()
+    await page.getByLabel('Tournament name').press('Tab')
+    await page.waitForURL((u) => u.pathname.endsWith('/setup/1'), { timeout: 5000 })
+    await button(page, 'Back').click()
     await waitPath(page, '/')
+    await page.locator('.card-waiting', { hasText: 'Waiting to send' }).waitFor()
+    await page.locator('.card').waitFor({ timeout: 8000 })
+    assert.equal(await page.locator('.card-waiting').count(), 0, 'waiting card left after sending')
     const [first, second] = called('/rest/v1/rpc/create_tournament').map((c) => c.body)
     assert.deepEqual(second, first, 'retry after a server error changed the command')
     await context.close()
@@ -378,7 +424,7 @@ try {
     const reads = ['error']
     const { context, page } = await fresh({ stored: session('org@example.com'), listRead: () => reads.shift() })
     await page.goto(base + '/')
-    await page.getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), "Couldn't load your tournaments. Try loading them again.")
     assert.ok(await button(page, 'Create new tournament').isVisible(), 'error: no Create')
     await button(page, 'Try loading again').click()
@@ -391,7 +437,7 @@ try {
     const seed = [{ id: 't1', name: 'Gulmi Cup', season: [{ number: 1, status: 'setup' }] }]
     const { context, page } = await fresh({ stored: session('org@example.com'), listRead: () => (down ? 'offline' : undefined), seed })
     await page.goto(base + '/')
-    await page.getByRole('alert').waitFor({ timeout: 15000 })
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor({ timeout: 15000 })
     assert.equal(await alertText(page), "Can't reach the server. Check your signal and try again.")
     assert.ok(await button(page, 'Create new tournament').isVisible(), 'offline: no Create')
     await context.setOffline(true)
@@ -399,7 +445,7 @@ try {
     await context.setOffline(false)
     await page.locator('.card').waitFor()
     assert.match(await page.locator('.card').textContent(), /Gulmi Cup/)
-    assert.equal(await page.getByRole('alert').count(), 0, 'error still shown after reload')
+    assert.equal(await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).count(), 0, 'error still shown after reload')
     await context.close()
   }
 
@@ -463,7 +509,7 @@ try {
     await page.getByLabel('Password').fill('long-enough-1')
     await pass(page)
     await button(page, 'Create account').click()
-    await page.getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.equal(await alertText(page), 'An account with this email already exists.')
     assert.equal(path(page), '/sign-up')
     assert.ok(await page.getByRole('link', { name: 'reset your password' }).isVisible())
@@ -492,7 +538,7 @@ try {
   {
     const { context, page } = await fresh({ offlineVerifies: 1 })
     await page.goto(base + '/auth/callback?token_hash=good&type=signup')
-    await page.getByRole('alert').waitFor()
+    await page.locator('main').getByRole('alert').filter({ hasText: /\S/ }).waitFor()
     assert.match(await alertText(page), /^Can't reach the server/)
     await button(page, 'Try the link again').click()
     await waitPath(page, '/')
@@ -504,10 +550,11 @@ try {
 
   // --- Sign out: local session cleared, /sign-in, Back does not show My tournaments.
   {
-    // History: /new, then / (pushed by the link), so Back after sign-out lands on a guarded page.
+    // History (one document): /, then /new (the wizard's Back replaces it with /), so Back after sign-out lands on a guarded page.
     const { context, page } = await signedIn()
-    await page.goto(base + '/new')
-    await page.getByRole('link', { name: 'Back to My tournaments' }).click()
+    await button(page, 'Create new tournament').click()
+    await waitPath(page, '/new')
+    await button(page, 'Back').click()
     await page.getByText('No tournaments yet.').waitFor()
     await page.getByText('Account', { exact: true }).click()
     await button(page, 'Sign out').click()

@@ -1,4 +1,5 @@
-import { useId, useState, type HTMLAttributes } from 'react'
+import { useId, useState, type ChangeEvent, type HTMLAttributes } from 'react'
+import { t } from '../lang'
 import './components.css'
 
 export type FieldProps = {
@@ -8,18 +9,32 @@ export type FieldProps = {
   /** Returns the problem in words, or null when the value is fine. */
   validate?: (value: string) => string | null
   required?: boolean
+  /** The words shown when a required field is empty; default "<label> is required." */
+  requiredMessage?: string
   /** Set by the parent on Next so untouched required fields show their message. */
   showErrors?: boolean
   inputMode?: HTMLAttributes<HTMLInputElement>['inputMode']
-  type?: 'text' | 'email' | 'password'
+  type?: 'text' | 'email' | 'password' | 'date'
   autoComplete?: string
   name?: string
+  /** A multi-line text box (rules, statements). */
+  multiline?: boolean
+  /** Bounds for a date field, YYYY-MM-DD. */
+  min?: string
+  max?: string
+  /** Words shown under the field for its current value, e.g. a date in BS and AD; null shows nothing. */
+  hint?: (value: string) => string | null
+  /** Words shown under the field while it is empty. */
+  emptyHint?: string
 }
 
 // Saves on blur, only when the value changed and is valid. No page Save button.
-export function Field({ label, value, onSave, validate, required, showErrors, inputMode, type = 'text', autoComplete, name }: FieldProps) {
+export function Field({
+  label, value, onSave, validate, required, requiredMessage, showErrors, inputMode, type = 'text', autoComplete, name, multiline, min, max, hint, emptyHint,
+}: FieldProps) {
   const id = useId()
   const errorId = useId()
+  const hintId = useId()
   const [text, setText] = useState(value)
   const [edited, setEdited] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -34,45 +49,52 @@ export function Field({ label, value, onSave, validate, required, showErrors, in
   }
 
   // Passwords are taken as typed; other fields ignore surrounding spaces.
-  const t = type === 'password' ? text : text.trim()
+  const val = type === 'password' ? text : text.trim()
   // An empty optional field is always valid, so it can be cleared.
-  const problem = t === '' ? (required ? `${label} is required.` : null) : validate?.(t) ?? null
+  const problem = val === '' ? (required ? requiredMessage ?? t('{label} is required.', { label }) : null) : validate?.(val) ?? null
   const error = touched || showErrors ? problem : null
+  const note = val ? (hint ? hint(val) : null) : emptyHint ?? null
 
   function blur() {
     setFocused(false)
     setTouched(edited)
-    if (t !== (type === 'password' ? saved : saved.trim()) && !problem) {
+    if (val !== (type === 'password' ? saved : saved.trim()) && !problem) {
       // The person's edit wins over a parent value that arrived while they typed.
       setProp(value)
-      setSaved(t)
-      onSave(t)
+      setSaved(val)
+      onSave(val)
     }
   }
 
+  const Input = multiline ? 'textarea' : 'input'
   return (
     <div className="ui-field">
       <label htmlFor={id} className="body-strong">
         {label}
       </label>
-      <input
+      <Input
         id={id}
         name={name}
-        className="ui-input"
+        className={multiline ? 'ui-input ui-textarea' : 'ui-input'}
         value={text}
-        type={type}
+        {...(multiline ? { rows: 4 } : { type, min, max })}
         autoComplete={autoComplete}
         inputMode={inputMode}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-        onChange={(e) => {
+        aria-describedby={[note && hintId, error && errorId].filter(Boolean).join(' ') || undefined}
+        onChange={(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
           setText(e.target.value)
           setEdited(true)
         }}
         onFocus={() => setFocused(true)}
         onBlur={blur}
       />
+      {note && (
+        <p id={hintId} className="meta">
+          {note}
+        </p>
+      )}
       {error && (
         <p id={errorId} className="meta ui-error">
           {error}

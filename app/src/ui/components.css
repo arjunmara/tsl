@@ -10,6 +10,11 @@
   line-height: var(--body-strong-line-height);
   cursor: pointer;
 }
+a.ui-button { /* a link that looks like a button, e.g. a mailto */
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
 .ui-primary {
   background: var(--action);
   color: var(--on-action);
@@ -82,6 +87,19 @@
   color: var(--ink);
   border-color: var(--ink-muted);
 }
+.ui-pill-live {
+  background: var(--surface);
+  color: var(--live);
+  border-color: var(--live);
+}
+.ui-pill-dot {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: var(--spacing-1);
+  border-radius: 50%;
+  background: currentColor;
+}
 
 /* Confirm sheet: bottom sheet, no transitions (instant under reduced motion and otherwise). */
 .ui-sheet {
@@ -100,6 +118,31 @@
 }
 .ui-sheet-title {
   margin: 0;
+}
+/* A sheet with a close button: title and × stay at the top while the body scrolls. */
+.ui-sheet-head {
+  position: sticky;
+  top: calc(-1 * var(--spacing-5));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  margin: calc(-1 * var(--spacing-5)) 0 var(--spacing-3);
+  padding: var(--spacing-5) 0 var(--spacing-2);
+  background: var(--surface);
+}
+.ui-sheet-close {
+  flex: none;
+  width: var(--spacing-touch-min);
+  height: var(--spacing-touch-min);
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-full);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
 }
 .ui-sheet-change {
   margin: var(--spacing-3) 0 var(--spacing-5);
@@ -123,4 +166,71 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* Save status (Story 1.7): 10px filled dot plus words; colour only reinforces the words. */
+.ui-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.ui-save-toggle {
+  min-height: var(--spacing-touch-min);
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.ui-save-toggle {
+  cursor: pointer;
+}
+.ui-save-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--rounded-full);
+  background: currentColor;
+}
+.ui-save-saving {
+  color: var(--ink-muted);
+}
+.ui-save-saved {
+  color: var(--ink);
+}
+.ui-save-saved .ui-save-dot {
+  background: var(--saved);
+}
+.ui-save-offline {
+  color: var(--action-ink);
+}
+.ui-save-failed {
+  color: var(--live);
+}
+.ui-save-list {
+  flex-basis: 100%;
+  margin: 0;
+  padding-inline-start: var(--spacing-5);
+  color: var(--ink);
+}
+.ui-textarea {
+  padding: var(--spacing-2) var(--spacing-3);
+  resize: vertical;
+}
+
+/* Kit dot (Story 2.1): full-radius dot with a 2px ink-muted ring. */
+.ui-kit-dot {
+  display: inline-block;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--rounded-full);
+  border: 2px solid var(--ink-muted);
+  background: var(--kit, var(--surface));
 }

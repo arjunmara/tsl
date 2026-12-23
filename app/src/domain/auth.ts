@@ -1,9 +1,11 @@
 import { isAuthError, isAuthRetryableFetchError, type EmailOtpType } from '@supabase/supabase-js'
 import { callbackUrl } from './appUrl'
+import { clearKeptConsoles } from './commands'
 import { messages, type MessageCode } from './messages'
 import { supabase } from './supabase'
 
-export type Session = { email: string; verified: boolean }
+/** anonymous: a Registration link or Scorer phone's session, not an account. */
+export type Session = { id: string; email: string; verified: boolean; anonymous: boolean }
 /** null on success; otherwise the code and its plain-English message. */
 export type AuthFailure = { code: MessageCode; message: string } | null
 
@@ -60,6 +62,17 @@ export const resendSignupCode = (email: string, captchaToken?: string) =>
 export const signIn = (email: string, password: string, captchaToken?: string) =>
   run(() => supabase.auth.signInWithPassword({ email, password, options: { captchaToken: captchaToken || undefined } }))
 
+/**
+ * Emails a sign-in code (and link) to email. create: make the account if the email has none (an invite); Supabase then
+ * sends its Confirm signup email, else its Magic Link email. Guarded by CAPTCHA like sign-in.
+ */
+export const emailSignInCode = (email: string, create: boolean, captchaToken?: string) =>
+  run(() => supabase.auth.signInWithOtp({ email, options: { ...redirect(), shouldCreateUser: create, captchaToken: captchaToken || undefined } }))
+
+/** Signs in with the emailed code; this also marks the email verified. */
+export const verifySignInCode = (email: string, code: string) =>
+  run(() => supabase.auth.verifyOtp({ email, token: code, type: 'email' }))
+
 export const requestPasswordReset = (email: string, captchaToken?: string) =>
   run(() => supabase.auth.resetPasswordForEmail(email, { redirectTo: callbackUrl(), captchaToken: captchaToken || undefined }))
 
@@ -87,12 +100,28 @@ export async function checkVerified(): Promise<'verified' | 'unverified' | 'none
   }
 }
 
-export const signOut = () => run(() => supabase.auth.signOut({ scope: 'local' }))
+// The kept scoring consoles of this user go too (Story 4.7).
+/** What the app kept on this phone for opening pages with no signal: Tournament heads, Match lists and pack information. */
+function clearKeptReads() {
+  try {
+    for (const k of Object.keys(localStorage)) if (/^tsl-(head|matches|pack-info):/.test(k)) localStorage.removeItem(k)
+  } catch {
+    // Blocked storage: nothing kept.
+  }
+}
+export const signOut = async () => (clearKeptReads(), await clearKeptConsoles().catch(() => {}), run(() => supabase.auth.signOut({ scope: 'local' })))
+
+/** A Registration link's Team-manager session: anonymous, no account, guarded by CAPTCHA like sign-in (AD-19). */
+export const signInAnonymously = (captchaToken?: string) =>
+  run(() => supabase.auth.signInAnonymously({ options: { captchaToken: captchaToken || undefined } }))
+
+/** True when this page has a stored session (it may be anonymous). */
+export const hasSession = async () => !!(await supabase.auth.getSession()).data.session
 
 /** Calls cb with the current session now and on every change; returns the unsubscribe. */
 export function onSession(cb: (s: Session | null) => void): () => void {
   const { data } = supabase.auth.onAuthStateChange((_event, s) => {
-    cb(s?.user ? { email: s.user.email ?? '', verified: !!s.user.email_confirmed_at } : null)
+    cb(s?.user ? { id: s.user.id, email: s.user.email ?? '', verified: !!s.user.email_confirmed_at, anonymous: !!s.user.is_anonymous } : null)
   })
   return () => data.subscription.unsubscribe()
 }

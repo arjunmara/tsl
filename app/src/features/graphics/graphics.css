@@ -1,0 +1,198 @@
+/* The Classic Template (Story 5.1): a fixed 1080x1350 canvas whatever the screen. Colours come from the Tournament (inline) and tokens. */
+.graphic-thumb { position: relative; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--rounded-md); background: var(--surface); }
+.graphic-thumb > .graphic-stage { position: absolute; top: 0; left: 0; transform-origin: top left; }
+.graphic-placeholder { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: var(--surface); }
+
+.graphic-classic {
+  position: relative; box-sizing: border-box; width: 1080px; height: 1350px; padding: 96px 88px 88px; display: flex; flex-direction: column; align-items: center;
+  text-align: center; overflow: hidden; font-variant-numeric: tabular-nums lining-nums;
+}
+.graphic-classic *, .graphic-player * { box-sizing: border-box; margin: 0; }
+.graphic-frame { position: absolute; inset: 28px; border: 3px solid; pointer-events: none; }
+.graphic-eyebrow { display: flex; align-items: center; gap: 24px; font: var(--graphic-label-font-weight) var(--graphic-label-font-size) / var(--graphic-label-line-height) var(--graphic-label-font-family); letter-spacing: var(--graphic-label-letter-spacing); text-transform: uppercase; }
+.graphic-logo { width: 88px; height: 88px; object-fit: contain; }
+.graphic-round { margin-top: 36px; font: var(--graphic-headline-font-weight) var(--graphic-headline-font-size) / var(--graphic-headline-line-height) var(--graphic-headline-font-family); text-transform: uppercase; }
+.graphic-tick { width: 120px; height: 8px; margin-top: 24px; }
+.graphic-row { display: grid; grid-template-columns: 250px 1fr 250px; align-items: start; width: 100%; margin-top: 48px; }
+.graphic-score { align-self: center; }
+.graphic-crest { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.graphic-disc { display: grid; place-items: center; width: 200px; height: 200px; border-radius: 50%; box-shadow: inset 0 0 0 6px currentColor, 0 10px 0 var(--bg-dark); font: 800 72px / 1 var(--graphic-team-font-family); letter-spacing: 2px; }
+.graphic-team, .graphic-round, .graphic-eyebrow span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.graphic-crest { min-width: 0; }
+.graphic-eyebrow span { max-width: 760px; }
+.graphic-team { font: var(--graphic-team-font-weight) var(--graphic-team-font-size) / var(--graphic-team-line-height) var(--graphic-team-font-family); text-transform: uppercase; }
+.graphic-score { font: var(--graphic-score-classic-font-weight) var(--graphic-score-classic-font-size) / var(--graphic-score-classic-line-height) var(--graphic-score-classic-font-family); letter-spacing: var(--graphic-score-classic-letter-spacing); white-space: nowrap; }
+.graphic-pens { margin-top: 16px; font: var(--graphic-fact-font-weight) var(--graphic-fact-font-size) / var(--graphic-fact-line-height) var(--graphic-fact-font-family); }
+.graphic-rule { width: 100%; height: 2px; margin-top: 40px; }
+.graphic-goals { flex: 1; min-height: 0; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; margin-top: 28px; overflow: hidden; align-content: start; }
+.graphic-goals ul { list-style: none; padding: 0; }
+.graphic-goals li, .graphic-when { font: var(--graphic-fact-font-weight) var(--graphic-fact-font-size) / var(--graphic-fact-line-height) var(--graphic-fact-font-family); }
+.graphic-goals ul:first-child { text-align: left; }
+.graphic-goals ul:last-child { text-align: right; }
+.graphic-when { margin-top: 16px; white-space: pre-line; }
+.graphic-sponsors { display: flex; gap: 16px; width: 100%; margin-top: 24px; }
+.graphic-plate { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px 16px; border-radius: 12px; background: var(--ink-dark); color: var(--bg-dark);
+  font: var(--graphic-body-font-weight) var(--graphic-body-font-size) / var(--graphic-body-line-height) var(--graphic-body-font-family); }
+.graphic-plate img { width: 64px; height: 64px; object-fit: contain; flex: none; }
+.graphic-plate span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graphic-made { margin-top: 24px; font: 700 26px / 1.2 var(--graphic-label-font-family); letter-spacing: 3px; text-transform: uppercase; }
+
+/* The Player Template (Story 5.3): layers back to front by order in the markup; colours inline. */
+.graphic-player { position: relative; box-sizing: border-box; width: 1080px; height: 1350px; overflow: hidden; text-align: center; font-variant-numeric: tabular-nums lining-nums; }
+.graphic-glow { position: absolute; inset: 0; }
+.graphic-player .graphic-eyebrow { position: absolute; top: 64px; left: 0; right: 0; justify-content: center; }
+.graphic-player .graphic-round { position: absolute; top: 164px; left: 88px; right: 88px; margin: 0; font-size: 56px; line-height: 1.1; }
+.graphic-word { position: absolute; top: 300px; left: 50%; transform: translateX(-50%); white-space: nowrap; text-transform: uppercase;
+  font: var(--graphic-word-font-weight) 400px / var(--graphic-word-line-height) var(--graphic-word-font-family); letter-spacing: var(--graphic-word-letter-spacing); }
+/* Bottom-anchored; the shoulders fade over the outer 14% so the cut edge never shows. */
+.graphic-cutout { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); height: 1000px; width: auto; max-width: 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, black 14%, black 86%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, black 14%, black 86%, transparent 100%); }
+.graphic-info { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 36px 88px 64px; }
+.graphic-tagrow { display: flex; align-items: center; gap: 24px; }
+.graphic-tag { padding: 8px 20px; font: var(--graphic-label-font-weight) 36px / 1.1 var(--graphic-label-font-family); letter-spacing: 4px; text-transform: uppercase; }
+.graphic-minute, .graphic-mini { font: var(--graphic-team-font-weight) 64px / 1 var(--graphic-team-font-family); }
+.graphic-pname { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-transform: uppercase;
+  font: var(--graphic-headline-font-weight) 96px / 1 var(--graphic-headline-font-family); }
+.graphic-pteam, .graphic-assist, .graphic-info .graphic-when { font: var(--graphic-fact-font-weight) var(--graphic-fact-font-size) / var(--graphic-fact-line-height) var(--graphic-fact-font-family); }
+.graphic-pteam { text-transform: uppercase; font-family: var(--graphic-team-font-family); }
+.graphic-info .graphic-sponsors { margin-top: 12px; }
+.graphic-info .graphic-made { margin-top: 12px; }
+
+.graphic-card { display: grid; gap: var(--spacing-3); }
+.graphic-card .graphic-thumb { max-width: 24rem; }
+.graphic-caption { user-select: text; white-space: pre-wrap; }
+
+/* The Classic list Template (Story 5.5): the Draw's groups, a day's Matches, a table. Same fact type (36px and up) as the Result Graphic. */
+.graphic-list .graphic-sub { margin-top: 16px; }
+.graphic-listbody { flex: 1; min-height: 0; width: 100%; margin-top: 28px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.graphic-line { display: flex; align-items: center; gap: 16px; min-height: 0; white-space: nowrap; font: var(--graphic-fact-font-weight) 40px / 1.2 var(--graphic-fact-font-family); }
+.graphic-line b { font-family: var(--graphic-team-font-family); font-weight: var(--graphic-team-font-weight); text-transform: uppercase; }
+.graphic-line span { overflow: hidden; text-overflow: ellipsis; }
+.graphic-dot { flex: none; width: 36px; height: 36px; border-radius: 50%; box-shadow: 0 0 0 3px currentColor; }
+.graphic-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 48px; align-content: start; }
+.graphic-groups section { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.graphic-gtitle { font: var(--graphic-headline-font-weight) 56px / 1.1 var(--graphic-headline-font-family); text-transform: uppercase; }
+.graphic-match { gap: 20px; }
+.graphic-match .graphic-time { width: 110px; flex: none; }
+.graphic-home { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+.graphic-away { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.graphic-mid { flex: none; text-align: center; font-weight: 700; }
+.graphic-rnd { flex: none; max-width: 230px; text-align: right; }
+.graphic-trow { display: grid; grid-template-columns: 70px 1fr repeat(6, 100px); gap: 0; }
+.graphic-trow > span { text-align: right; }
+.graphic-trow > span:first-child, .graphic-trow > span:nth-child(2) { text-align: left; }
+.graphic-thead { font-weight: 700; }
+.graphic-tteam { padding: 3px; display: flex; align-items: center; gap: 16px; }
+.graphic-foot { margin-top: 12px; white-space: normal; font: var(--graphic-fact-font-weight) var(--graphic-fact-font-size) / var(--graphic-fact-line-height) var(--graphic-fact-font-family); }
+/* Dense (OPT-2): a table of 11 to 16 rows or a crowded Draw card, at 30px (the floor). Anything bigger is split into parts by the data, never shrunk further. */
+.graphic-dense .graphic-listbody { gap: 0; }
+.graphic-dense .graphic-line { font-size: 30px; line-height: 1.1; gap: 12px; }
+.graphic-dense .graphic-dot { width: 30px; height: 30px; box-shadow: 0 0 0 2px currentColor; }
+.graphic-dense .graphic-gtitle { font-size: 40px; }
+.graphic-dense .graphic-groups { gap: 16px 48px; }
+.graphic-dense .graphic-groups section { gap: 0; }
+.graphic-dense .graphic-tteam { padding: 0; gap: 12px; }
+.graphic-dense .graphic-foot { margin-top: 8px; }
+/* Top scorers, the bracket and champions (Story 5.6). A round of more than 4 ties (the round of 16) shows each tie on one line in a wider column; one over 8 ties is split across Graphics by the data. */
+.graphic-srow .graphic-rank { width: 56px; flex: none; }
+.graphic-srow .graphic-sname { flex: 1; min-width: 0; }
+.graphic-srow .graphic-sgoals { flex: none; font-weight: 700; }
+.graphic-bracket { display: grid; gap: 20px; flex: 1; min-height: 0; }
+.graphic-bracket section { min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.graphic-bracket .graphic-gtitle { font-size: 44px; margin-bottom: 12px; }
+.graphic-ties { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-around; gap: 8px; }
+.graphic-tie { min-width: 0; }
+.graphic-tie .graphic-line { font-size: 36px; justify-content: space-between; gap: 8px; }
+.graphic-tie .graphic-line b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.graphic-champs { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; }
+.graphic-champdisc { width: 460px; height: 460px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font: var(--graphic-word-font-weight) 190px / 1 var(--graphic-word-font-family); text-transform: uppercase; box-shadow: 0 0 0 10px currentColor; }
+.graphic-cname { font: var(--graphic-headline-font-weight) 96px / 1 var(--graphic-headline-font-family); text-transform: uppercase; overflow-wrap: anywhere; }
+.graphic-cscore { justify-content: center; }
+
+.graphics-grid { display: grid; gap: var(--spacing-3); grid-template-columns: 1fr; align-items: start; }
+@media (min-width: 600px) { .graphics-grid { grid-template-columns: 1fr 1fr; } }
+.graphics-grid .graphic-card .graphic-thumb { max-width: none; }
+
+/* The Split Template (Story 5.7): navy top and bottom bars, the kit colours split down the middle, a navy score band across the centre. */
+.graphic-split { padding: 0; align-items: stretch; }
+.graphic-split .graphic-bar { display: flex; flex-direction: column; align-items: center; padding: 0 88px; }
+.graphic-split .graphic-bartop { padding-top: 56px; padding-bottom: 28px; }
+.graphic-split .graphic-bartop .graphic-round { margin-top: 16px; font-size: 64px; }
+.graphic-split .graphic-barbottom { padding-top: 12px; padding-bottom: 40px; }
+.graphic-split .graphic-barbottom .graphic-when { margin-top: 0; text-align: center; }
+.graphic-halves { display: grid; grid-template-columns: 1fr 1fr; }
+.graphic-half { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 24px; text-align: center; min-width: 0; }
+.graphic-code { font: var(--graphic-word-font-weight) 120px / 1 var(--graphic-team-font-family); letter-spacing: 4px; }
+.graphic-band { display: flex; flex-direction: column; align-items: center; padding: 20px 88px; }
+.graphic-band .graphic-score { font: var(--graphic-score-font-weight) var(--graphic-score-font-size) / var(--graphic-score-line-height) var(--graphic-score-font-family); letter-spacing: 0; }
+.graphic-fulltime { font: var(--graphic-label-font-weight) 40px / 1 var(--graphic-label-font-family); letter-spacing: var(--graphic-label-letter-spacing); text-transform: uppercase; margin-bottom: 20px; }
+.graphic-band .graphic-pens { margin-top: 8px; }
+.graphic-split .graphic-goals { gap: 0; align-content: stretch; margin-top: 0; }
+.graphic-split .graphic-goals ul { padding: 0 40px; }
+.graphic-split .graphic-goals ul:last-child { text-align: right; }
+.graphic-split .graphic-sponsors { margin-top: 12px; }
+.graphic-split .graphic-made { margin-top: 12px; }
+
+/* The Minimal Template (Story 5.7): white canvas, navy ink, grey text and hairlines, flush left. */
+.graphic-minimal { background: var(--surface); color: var(--bg-dark); align-items: stretch; text-align: left; }
+.graphic-minimal .graphic-eyebrow { color: var(--ink-muted); }
+.graphic-minimal .graphic-round { margin-top: 28px; }
+.graphic-hair { height: 2px; margin-top: 36px; background: var(--line); }
+.graphic-mrow { display: flex; align-items: center; gap: 24px; margin-top: 40px; }
+.graphic-mdot { width: 64px; height: 64px; }
+.graphic-mcode { flex: none; font: var(--graphic-team-font-weight) 64px / 1 var(--graphic-team-font-family); }
+.graphic-mname { flex: 1; min-width: 0; font: var(--graphic-team-font-weight) 44px / 1.05 var(--graphic-team-font-family); text-transform: uppercase;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.graphic-mscore { flex: none; font-family: var(--graphic-score-font-family); font-size: 170px; line-height: 0.85; text-align: right; min-width: 130px; }
+.graphic-mlead { flex: none; width: 48px; font-size: 40px; line-height: 1; }
+.graphic-minimal .graphic-pens { margin-top: 20px; }
+.graphic-minimal .graphic-goals { margin-top: 24px; }
+.graphic-minimal .graphic-goals ul:last-child { text-align: left; }
+.graphic-minimal .graphic-plate { box-shadow: inset 0 0 0 2px var(--line); }
+.graphic-minimal .graphic-made { color: var(--ink-muted); margin-top: 32px; }
+.graphic-minimal .graphic-when { margin-top: 16px; }
+
+/* Player and list Graphics in Split and Minimal: only the palette and header change. */
+.graphic-psplit .graphic-halfbg { position: absolute; top: 0; bottom: 0; width: 50%; }
+.graphic-psplit .graphic-ptop { position: absolute; top: 0; left: 0; right: 0; height: 270px; padding-top: 64px; }
+.graphic-psplit .graphic-ptop .graphic-eyebrow, .graphic-psplit .graphic-ptop .graphic-round { position: static; }
+.graphic-psplit .graphic-ptop .graphic-round { margin: 16px 88px 0; }
+.graphic-psplit .graphic-word { top: 270px; left: 0; right: 0; transform: none; height: 250px; display: flex; align-items: center; justify-content: center; }
+.graphic-pmin .graphic-eyebrow { justify-content: flex-start; left: 88px; }
+.graphic-pmin .graphic-round { text-align: left; }
+.graphic-pmin .graphic-word { left: 88px; transform: none; }
+.graphic-pmin .graphic-info { align-items: flex-start; text-align: left; border-top: 2px solid var(--line); }
+.graphic-lsplit .graphic-strip { display: flex; height: 24px; width: 100%; margin-top: 24px; }
+.graphic-lsplit .graphic-strip span { flex: 1; }
+.graphic-lmin { align-items: stretch; text-align: left; }
+.graphic-lmin .graphic-eyebrow { color: var(--ink-muted); }
+.graphic-lmin .graphic-round { margin-top: 28px; text-align: left; }
+.graphic-lmin .graphic-sub { text-align: left; }
+.graphic-lmin .graphic-plate { box-shadow: inset 0 0 0 2px var(--line); }
+.graphic-lmin .graphic-made { color: var(--ink-muted); }
+
+/* Settings → Graphics (Story 5.7): large previews in a swipeable row; snapping is instant under reduced motion. */
+.picker-kinds .tab[aria-pressed="true"] { color: var(--ink); font-weight: 800; box-shadow: inset 0 -2px 0 var(--ink), inset 0 -5px 0 var(--action); }
+.picker-names { display: flex; flex-wrap: wrap; gap: var(--spacing-2); list-style: none; padding: 0; margin: 0; }
+.picker-row { display: flex; gap: var(--spacing-3); overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; padding-bottom: var(--spacing-2); }
+.picker-slide { flex: 0 0 min(88%, 30rem); scroll-snap-align: center; display: grid; gap: var(--spacing-3); align-content: start; }
+.picker-inuse { justify-self: start; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .picker-row { scroll-behavior: auto; } }
+
+/* The Gradient and Spotlight Templates (Story 5.8). Gradient: the Classic layout on a diagonal, outlined crests, the Split score face, one accent rule. */
+.graphic-gradient .graphic-ring { display: grid; place-items: center; width: 200px; height: 200px; border-radius: 50%; font: 800 72px / 1 var(--graphic-team-font-family); letter-spacing: 2px; }
+.graphic-gscore { font: var(--graphic-score-font-weight) 290px / var(--graphic-score-line-height) var(--graphic-score-font-family); letter-spacing: 0; }
+.graphic-gradient .graphic-round { margin-top: 28px; }
+/* Spotlight: a thick rule under the header; on a Player Graphic the field fills the canvas above a content-sized solid panel. */
+.graphic-thick { width: 100%; height: 12px; margin-top: 28px; flex: none; }
+.graphic-spotlight .graphic-row { margin-top: 40px; }
+.graphic-spotlight .graphic-disc { box-shadow: inset 0 0 0 6px currentColor; }
+.graphic-pspot { display: flex; flex-direction: column; }
+.graphic-spotfield { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.graphic-pspot .graphic-cutout { bottom: 0; height: 100%; }
+.graphic-pspot .graphic-info { position: static; gap: 6px; padding: 28px 88px 36px; }
+.graphic-pspot .graphic-pname { font-size: 72px; }
+.graphic-pspot .graphic-minute, .graphic-pspot .graphic-mini { font-size: 52px; }
+.graphic-pspot .graphic-tag { font-size: 32px; }
+.graphic-pspot .graphic-info .graphic-sponsors, .graphic-pspot .graphic-info .graphic-made { margin-top: 8px; }

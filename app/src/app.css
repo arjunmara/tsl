@@ -72,6 +72,60 @@
   height: 1.25rem;
   margin: 0;
 }
+/* Tie-breaks (Story 1.11): each criterion with its buttons, wrapping on a phone. */
+.tiebreaks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tiebreak,
+.tiebreak-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.tiebreak {
+  justify-content: space-between;
+}
+/* Sponsors (Story 1.13): logo beside caption in the list (tie-break rows), ad previews in the editor. */
+.sponsor-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+.sponsor-row .body-strong {
+  overflow-wrap: anywhere;
+}
+.sponsor-logo {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-md);
+}
+.sponsor-ads-count {
+  display: block;
+}
+.sponsor-ads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Format presets (Story 1.10): two columns of radios. */
+.presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-2) var(--spacing-3);
+}
 
 .banner {
   padding: var(--spacing-3) var(--spacing-4);
@@ -97,7 +151,8 @@
   border-radius: var(--rounded-lg);
   background: var(--line);
 }
-.card {
+.card,
+.card-waiting {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
@@ -106,6 +161,1965 @@
   border-radius: var(--rounded-lg);
   background: var(--surface);
 }
-.card h2 {
+.card h2,
+.card-waiting h2 {
   margin: 0;
+}
+
+.save-bar {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: var(--spacing-2) var(--spacing-gutter) 0;
+}
+.save-bar-empty {
+  padding: 0;
+}
+
+/* Hand-back sheet: "Your change" and "Their version" side by side. */
+.handback-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-4);
+  margin: var(--spacing-3) 0;
+}
+.handback-col h3,
+.handback-col dl,
+.handback-col dd {
+  margin: 0;
+}
+.handback-col dd {
+  overflow-wrap: anywhere;
+}
+.handback-col dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-2);
+}
+
+/* Setup wizard (Story 1.8). The Back / Next bar is fixed; scroll-padding keeps a focused field above it. */
+:root {
+  --wizard-bar-height: 5rem;
+}
+:root:has(.wizard-bar) {
+  scroll-padding-bottom: var(--wizard-bar-height);
+}
+.wizard-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.start-card, .finish-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.wizard {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: var(--spacing-5) var(--spacing-gutter) calc(var(--wizard-bar-height) + var(--spacing-5));
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+.wizard h1,
+.wizard p,
+.wizard figure {
+  margin: 0;
+}
+.wizard-progress {
+  height: 0.25rem;
+  border-radius: var(--rounded-full);
+  background: var(--line);
+  overflow: hidden;
+}
+.wizard-progress > div {
+  height: 100%;
+  background: var(--action);
+}
+.wizard-bar {
+  position: fixed;
+  inset: auto 0 0;
+  height: var(--wizard-bar-height);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.wizard-bar-inner {
+  max-width: 60rem;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--spacing-gutter);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+.wizard-bar-inner .ui-primary-wrap {
+  flex: 1;
+  max-width: 20rem;
+}
+.wizard-bar-inner .ui-primary {
+  width: 100%;
+}
+.wizard-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+}
+.wizard-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+.wizard-single {
+  max-width: 40rem;
+}
+@media (min-width: 1024.02px) {
+  .wizard-body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+.file-button {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+}
+.file-input:focus-visible + .file-button {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.logo-preview {
+  width: 6rem;
+  height: 6rem;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-md);
+}
+.colour-input {
+  width: 6rem;
+  height: var(--spacing-touch-min);
+  padding: var(--spacing-1);
+  background: var(--surface);
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-md);
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2) var(--spacing-4);
+}
+.swatches p {
+  flex-basis: 100%;
+}
+.swatch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-sm);
+}
+.colour-input::-webkit-color-swatch {
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-sm);
+}
+.colour-input::-moz-color-swatch {
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-sm);
+}
+
+/* Sample Graphic: the Classic Result Template scaled to a 4:5 box. */
+.sample {
+  width: 100%;
+  max-width: 24rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.resume-initial {
+  display: grid;
+  place-items: center;
+  font-family: var(--display-lg-font-family);
+  font-size: var(--display-lg-font-size);
+}
+
+/* Wizard header: logo and name, step, progress, and the Save status in a slot of fixed height, so a save moves nothing. */
+.wizard-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.wizard-who {
+  min-height: 2rem;
+}
+.wizard-logo {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: var(--rounded-full);
+  object-fit: cover;
+}
+.wizard-logo.resume-initial {
+  font-size: 1rem;
+  background: var(--line);
+}
+.wizard-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wizard-save {
+  position: relative;
+  min-height: 3rem;
+}
+/* Fits the slot at normal text size, so a save moves nothing; at 200% text or with a refusal list it grows instead of covering the form. */
+.wizard-save .save-bar {
+  position: static;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+}
+
+/* Resume card on My tournaments. */
+.resume-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.resume-logo {
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+  object-fit: contain;
+  border-radius: var(--rounded-md);
+  background: var(--bg);
+}
+.card .wizard-progress {
+  margin: var(--spacing-1) 0;
+}
+.card .ui-primary-wrap,
+.card .ui-primary,
+.card-waiting .ui-primary-wrap,
+.card-waiting .ui-primary {
+  width: 100%;
+}
+
+/* Rules and statements keep their line breaks in the hand-back sheet. */
+.handback-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Tournament home and Settings (Story 1.12): App bar, Tab bar, lists two columns on a tablet, ~960px on a laptop. */
+.home {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: var(--spacing-4) var(--spacing-gutter) var(--spacing-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+.home h1,
+.home h2,
+.home p {
+  margin: 0;
+}
+.home-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-2) 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.home-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.home-title h1 {
+  overflow-wrap: anywhere;
+}
+.home-bar .save-bar {
+  flex-basis: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.icon-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--spacing-touch-min);
+  padding: 0;
+}
+.home-logo {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  object-fit: cover;
+  border-radius: var(--rounded-full);
+  background: var(--bg);
+}
+.home-initial {
+  display: grid;
+  place-items: center;
+  font-family: var(--body-strong-font-family);
+  font-weight: 800;
+}
+.season-switch summary {
+  min-height: var(--spacing-touch-min);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+}
+.season-switch summary::-webkit-details-marker {
+  display: none;
+}
+.tab-bar {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--spacing-touch-min);
+  padding: var(--spacing-2);
+  background: none;
+  border: 0;
+  color: var(--ink-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 800;
+  box-shadow: inset 0 -2px 0 var(--ink), inset 0 -5px 0 var(--action);
+}
+/* FT-17: on a phone the tabs and Settings stay at the bottom of the screen; wider, the tabs are where they were and nothing else shows. */
+.phone-nav,
+.phone-only {
+  display: none;
+}
+@media (max-width: 599.98px) {
+  .phone-dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+    display: flex;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+  .phone-dock .tab-bar {
+    flex: 3 1 0;
+    border-bottom: 0;
+  }
+  .phone-dock .tab {
+    min-height: 3.5rem;
+  }
+  .phone-dock .phone-only {
+    display: block;
+  }
+  .phone-dock .tab[aria-current] {
+    color: var(--ink);
+    font-weight: 800;
+    box-shadow: inset 0 -2px 0 var(--ink), inset 0 -5px 0 var(--action);
+  }
+  .not-phone.not-phone {
+    display: none;
+  }
+  /* A setup page keeps its own button at the bottom instead. */
+  body:has(.wizard-bar) .phone-nav {
+    display: none;
+  }
+  body:has(.phone-dock):not(:has(.wizard-bar)) {
+    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+  body:has(.phone-dock) .undo-toast {
+    bottom: calc(3.5rem + env(safe-area-inset-bottom) + var(--spacing-2));
+  }
+  html:has(.phone-dock) {
+    scroll-padding-bottom: 4.5rem;
+  }
+}
+.team-logo {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  object-fit: contain;
+}
+/* The Team form's steps, kept at the top while the page scrolls. */
+.register-steps {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 calc(-1 * var(--spacing-gutter));
+  padding: var(--spacing-2) var(--spacing-gutter);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+html:has(.register-steps) {
+  scroll-padding-top: 9rem;
+}
+.register-steps progress {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  margin: var(--spacing-1) 0;
+  accent-color: var(--action);
+}
+.register-steps ol {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.register-steps li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.register-steps button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--spacing-touch-min);
+  padding: var(--spacing-1) 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.register-steps .step-next {
+  color: var(--ink);
+  font-weight: 800;
+}
+.step-mark {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid currentcolor;
+  border-radius: var(--rounded-full);
+  font-weight: 700;
+}
+.step-done .step-mark {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.home-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+@media (min-width: 600px) {
+  .home-list {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Settings → Co-organisers (Story 1.14). Long emails and links wrap instead of scrolling the page sideways. */
+.co-organisers section,
+.co-organisers .card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.co-organisers .body {
+  overflow-wrap: anywhere;
+}
+
+/* Teams tab and Team page (Story 2.1). The row opens the Team; "Share link" trails it. Names and links wrap. */
+.teams,
+.teams-import,
+.teams-add,
+.teams-add form,
+.team-page,
+.team-page .card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.skeleton-row {
+  height: 4rem;
+  margin-bottom: var(--spacing-3);
+  border-radius: var(--rounded-lg);
+  background: var(--line);
+}
+.team-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.team-open {
+  flex: 1 1 12rem;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-height: 3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.team-name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.team-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.teams-more summary {
+  min-height: var(--spacing-touch-min);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  cursor: pointer;
+}
+.teams-more summary::-webkit-details-marker {
+  display: none;
+}
+.teams-more summary::before {
+  content: "▸";
+}
+.teams-more[open] summary::before {
+  content: "▾";
+}
+.teams-more[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.team-page .team-name {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--spacing-3);
+  margin: 0;
+}
+.team-page .body {
+  overflow-wrap: anywhere;
+}
+
+/* An open Team inside the Teams tab (Story 2.6): alone on a phone, beside the Team list on a laptop. */
+.team-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+.team-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.team-bar h2 {
+  overflow-wrap: anywhere;
+}
+.teams-side {
+  display: none;
+}
+.team-open[aria-current="true"] .body-strong {
+  text-decoration: underline;
+}
+@media (min-width: 1024.02px) {
+  /* FT-11 design 4: a narrow Team list, the open Team with its Squad grid and the docked add form taking the rest. */
+  .home:has(.teams-split) {
+    max-width: 100rem;
+  }
+  .teams-split {
+    display: grid;
+    grid-template-columns: minmax(16rem, 1fr) minmax(0, 3fr);
+    gap: var(--spacing-5);
+    align-items: start;
+  }
+  .teams-side {
+    display: block;
+  }
+}
+
+/* Registration link form (Story 2.2): a sealed page, no App bar or tabs. The Deadline banner is information, not an error. */
+.register-bar .meta {
+  margin: 0;
+}
+.deadline-banner {
+  padding: var(--spacing-3) var(--spacing-4);
+  border: 2px solid var(--ink);
+  border-radius: var(--rounded-md);
+  background: var(--surface);
+}
+.deadline-banner p {
+  margin: 0;
+}
+.terms-text {
+  max-height: 14rem;
+  overflow: auto;
+  padding: var(--spacing-3);
+  white-space: pre-wrap;
+  border: 2px solid var(--line);
+  border-radius: var(--rounded-md);
+}
+.sign-pad {
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-md);
+  touch-action: none;
+}
+.register-kit {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.register-kit .ui-field {
+  flex: 1;
+}
+
+/* Players and Staff on the Registration link form (FT-11): a grid of cards grouped by position; an opened card takes the full row to edit. */
+.squad-group-title {
+  grid-column: 1 / -1;
+  margin: var(--spacing-2) 0 0;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+.squad-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--spacing-3);
+}
+.squad-card,
+.squad-tile {
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-lg);
+  background: var(--surface);
+  padding: var(--spacing-3);
+}
+.squad-open {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spacing-1);
+  width: 100%;
+  min-height: 7rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.squad-face {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.squad-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--rounded-full);
+  background: var(--bg);
+  color: var(--ink-muted);
+  object-fit: cover;
+}
+.squad-number {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-1);
+  color: var(--ink);
+}
+.squad-number .label {
+  color: var(--ink-muted);
+}
+.squad-name {
+  margin-top: var(--spacing-1);
+}
+.squad-needs {
+  color: var(--action-ink);
+}
+.squad-add-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  min-height: 7rem;
+  border: 2px dashed var(--ink);
+  color: var(--ink);
+  cursor: pointer;
+}
+.squad-add-tile::before {
+  content: '+' / '';
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--rounded-full);
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+/* "Ram Thapa added." as a green banner; empty, it takes no room but stays a live region. */
+.squad-toast:not(:empty) {
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--rounded-md);
+  background: color-mix(in srgb, var(--saved) 14%, var(--surface));
+  color: var(--ink);
+}
+.squad-toast:empty {
+  margin: 0;
+}
+.squad-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  border-top: 1px solid var(--line);
+  padding-top: var(--spacing-3);
+}
+.squad-add h3 {
+  margin: 0;
+}
+/* FT-11: the add-player sheet. Positions in two columns of tick boxes; the document grouped in a box; shirt and date side by side when there's room. */
+.ui-sheet .squad-add {
+  border-top: 0;
+  padding-top: var(--spacing-3);
+}
+.squad-add-inline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.squad-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--spacing-3);
+}
+.positions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--spacing-3);
+}
+.positions legend {
+  margin-bottom: var(--spacing-1);
+}
+.squad-document {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3);
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-md);
+}
+.squad-document legend {
+  padding: 0 var(--spacing-1);
+}
+.squad-flags {
+  display: block;
+}
+.squad-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  padding: var(--spacing-2) 0 var(--spacing-4);
+}
+.ui-sheet .squad-add + .ui-button {
+  width: 100%;
+  margin-top: var(--spacing-2);
+}
+.squad-list {
+  margin: 0;
+  padding-left: var(--spacing-4);
+  overflow-wrap: anywhere;
+}
+/* A Player's Eligibility proof inside their card (Story 2.4): the scan shows only as its file name. */
+.eligibility {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.squad-card-body .eligibility {
+  padding: var(--spacing-3);
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-md);
+}
+.eligibility h3,
+.eligibility-file {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* The Organiser's scan viewer (Story 2.7): about 144px in the card; tapped, full resolution scrolls (and two fingers zoom)
+   inside the card, never a separate page. Verified: saved green with a Verified pill. */
+.eligibility-verified {
+  margin: 0;
+  color: var(--saved);
+}
+.eligibility h3 .ui-pill {
+  margin-left: var(--spacing-2);
+  background: var(--surface);
+  color: var(--saved);
+  border-color: var(--saved);
+}
+.scan-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.scan-viewer p,
+.scan-figure {
+  margin: 0;
+}
+.scan-figure figcaption {
+  overflow-wrap: anywhere;
+}
+.scan-zoom {
+  max-width: 100%;
+}
+.scan-full {
+  max-height: 70vh;
+  overflow: auto;
+  touch-action: pan-x pan-y;
+  border: 2px solid var(--ink-muted);
+}
+.scan-image {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.scan-image img {
+  display: block;
+  height: 144px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.scan-full .scan-image {
+  cursor: zoom-out;
+}
+.scan-full .scan-image img {
+  height: auto;
+  max-width: none;
+  zoom: var(--scan-scale, 1);
+}
+
+/* A Player's or Staff member's photo inside their card (Story 2.5): the cut-out on a plain surface. */
+.photo,
+.photo-failed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.photo h3,
+.photo p {
+  margin: 0;
+}
+.photo-image {
+  width: 144px;
+  height: 144px;
+  object-fit: contain;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--rounded-md);
+}
+
+/* The chit Draw board (Story 3.1): dashed slot boxes in columns, Team chips below. Selection is an ink outline, not colour alone. */
+.draw,
+.draw-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.draw-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--spacing-3);
+}
+.draw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+.draw-slot,
+.draw-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-height: var(--spacing-touch-min);
+  padding: 0 var(--spacing-3);
+  border-radius: var(--rounded-md);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.draw-slot {
+  border: 2px dashed var(--ink-muted);
+  background: none;
+}
+.draw-slot-filled {
+  border-style: solid;
+  background: var(--surface);
+}
+.draw-chip {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.draw-chip[aria-pressed="true"] {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.draw-chip[draggable="true"] {
+  cursor: grab;
+}
+
+/* Match cards (Story 3.2): round above, the two sides in display-md either side of "v", kick-off below, chevron at the end. */
+.fixtures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.match-card {
+  position: relative;
+  width: 100%;
+  min-height: var(--spacing-touch-min);
+  padding-inline-end: var(--spacing-8, 3rem);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.match-sides {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+}
+.match-side {
+  margin: 0;
+  font-family: var(--display-md-font-family);
+  font-size: var(--display-md-font-size);
+  font-weight: var(--display-md-font-weight);
+  overflow-wrap: anywhere;
+}
+.match-chevron {
+  position: absolute;
+  inset-inline-end: var(--spacing-3);
+  top: 50%;
+  translate: 0 -50%;
+}
+
+/* Arrange fixtures (Story 3.3): drag handle, the card, and Move up / Move down, each 48px high and 8px apart. */
+.match-arrange {
+  display: grid;
+  grid-template-columns: var(--spacing-touch-min, 3rem) 1fr;
+  gap: var(--spacing-2, 0.5rem);
+  align-items: start;
+}
+.match-arrange.is-dragging {
+  position: relative;
+  z-index: 2;
+  opacity: 0.85;
+}
+.match-arrange.is-over {
+  outline: 3px dashed var(--ink);
+}
+.match-arrange-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1, 0.25rem);
+}
+.match-handle {
+  min-width: var(--spacing-touch-min, 3rem);
+  min-height: var(--spacing-touch-min, 3rem);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: grab;
+  touch-action: none;
+}
+.match-moves {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2, 0.5rem);
+}
+.match-moves .ui-button {
+  min-height: var(--spacing-touch-min, 3rem);
+}
+
+/* A withdrawn Team's row or Match (FT-9): the muted ink token, never opacity, which would fail contrast. */
+.is-withdrawn,
+.is-withdrawn th,
+.is-withdrawn td,
+.is-withdrawn .body-strong,
+.is-withdrawn .match-side {
+  color: var(--ink-muted);
+}
+
+/* Group tables and the knockout bracket (Story 3.4). */
+.standings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  overflow-x: auto;
+}
+.standings table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.standings caption {
+  text-align: start;
+  padding-block-end: var(--spacing-2);
+}
+.standings th,
+.standings td {
+  padding: var(--spacing-2) var(--spacing-1);
+  text-align: end;
+}
+.standings th:first-child {
+  text-align: start;
+}
+.standings thead th {
+  border-block-end: 2px solid var(--ink);
+}
+.bracket-match {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+/* Settings → Activity log (Story 3.7). A row with a Team or Match is a link; long names and emails wrap; old values are struck through in ink-muted. */
+.activity-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.activity .ink-muted {
+  color: var(--ink-muted);
+}
+
+/* Scorers (Story 4.1): the Organiser's number buttons are 64px tall, in display-lg; the Scorer page shows its number in display-xl. */
+.scorers section,
+.scorers .card,
+.score {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.scorers .body,
+.scorers .ui-input {
+  overflow-wrap: anywhere;
+}
+.scorer-numbers {
+  display: flex;
+  gap: var(--spacing-3);
+}
+.scorer-number {
+  flex: 1;
+  min-height: 64px;
+}
+.score-number {
+  margin: 0;
+}
+
+/* Console layouts and sunlight (Story 4.9). Phone: one column (Scoreboard, Clock, GOAL, Event buttons, Save status, Event log). */
+:root {
+  --console-toast-room: 11rem;
+}
+.console:focus {
+  outline: none;
+}
+.console-body,
+.console-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+.console .save-bar {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+/* Every console control is at least 64px, wraps its words and never clips a name. */
+.console button,
+.takeover-prompt button,
+.console .ui-save-toggle,
+.console .ui-input {
+  min-height: 64px;
+  min-width: 64px;
+  overflow-wrap: anywhere;
+}
+.console .goal-button,
+.console .picker-tile[aria-pressed='true']:not(.scene-tile) {
+  color: var(--console-on-action);
+}
+.console .goal-button {
+  min-height: 6rem;
+}
+.console .goal-button,
+.console .picker-tile[aria-pressed='true']:not(.scene-tile),
+.console .ui-primary:not(:disabled),
+.takeover-prompt .ui-primary:not(:disabled) {
+  border-color: var(--ink);
+}
+.console .ui-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+/* Tablet landscape: the Scoreboard and every control on the left, the Event log on the right with its own scroll. */
+@media (min-width: 600px) and (min-height: 500px) and (orientation: landscape) {
+  .console-body {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--spacing-4);
+    align-items: start;
+  }
+  .event-log-panel {
+    position: sticky;
+    top: var(--spacing-3);
+    max-height: calc(100dvh - var(--console-toast-room) - var(--spacing-3));
+    overflow-y: auto;
+  }
+}
+
+/* Scoring console (Story 4.2): full screen, no App bar or Tab bar; a strip on top, then the pre-match step. */
+.console {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  min-height: 100dvh;
+  /* The bottom 11rem is kept for the Undo toast, empty or not, so it never covers the last control. */
+  padding: var(--spacing-3) var(--spacing-4) var(--console-toast-room);
+  box-sizing: border-box;
+}
+html:has(.console) {
+  scroll-padding-bottom: var(--console-toast-room);
+}
+.console-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.console-title,
+.console-date {
+  margin: 0;
+}
+.console-title {
+  flex: 1;
+}
+.console-air {
+  margin: 0;
+  color: var(--live);
+}
+button.console-air {
+  min-height: 48px;
+  padding: 0 var(--spacing-3);
+  border: 2px solid var(--live);
+  border-radius: var(--rounded-md);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.console-air-dot {
+  margin-right: var(--spacing-1);
+}
+/* Scoreboard and clock (Story 4.3): home, score, away; the clock and period in action ink below. */
+.scoreboard {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.scoreboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.scoreboard-score {
+  grid-column: 1 / -1;
+  order: -1;
+  font-size: clamp(var(--display-xl-font-size), 10vw, 6.5rem);
+}
+/* Home, score, away on one row once the card is wide enough (em: it widens its threshold with the text size). */
+@container (min-width: 14em) {
+  .scoreboard-grid {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .scoreboard-score {
+    grid-column: auto;
+    order: 0;
+  }
+}
+.scoreboard-team {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+.scoreboard-team:last-child {
+  align-items: flex-end;
+  text-align: right;
+}
+.scoreboard-score,
+.scoreboard-time {
+  margin: 0;
+  text-align: center;
+}
+.scoreboard-time {
+  color: var(--action-ink);
+}
+.clock-time {
+  font-family: var(--display-xl-font-family);
+  font-size: var(--display-xl-font-size);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--display-xl-letter-spacing);
+}
+.scoreboard-menu,
+.scoreboard-fix,
+.clock-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.clock-controls > .ui-primary-wrap,
+.clock-controls > .ui-primary-wrap .ui-primary {
+  width: 100%;
+}
+.clock-pause {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+}
+.clock-pause-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  background: currentColor;
+}
+.event-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.prematch,
+.prematch-team {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.prematch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  margin: 0;
+}
+.kit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.prematch-squad {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.prematch-player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-height: 48px;
+}
+.prematch-shirt {
+  min-width: 2rem;
+  text-align: right;
+}
+.prematch-name {
+  flex: 1 1 8rem;
+  overflow-wrap: anywhere;
+}
+.prematch-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-height: 64px;
+  min-width: 64px;
+}
+.prematch-tick input {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.prematch-kit {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.prematch-kit input {
+  width: 4rem;
+  height: 4rem;
+}
+.prematch-clash {
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-md);
+  padding: var(--spacing-3);
+}
+.prematch-clash {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.prematch-clash p {
+  margin: 0;
+}
+.kit-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+.kit-swatch {
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-md);
+  cursor: pointer;
+}
+
+/* Goals (Story 4.4): two GOAL buttons, the Player picker, the Undo toast and the goal rows of the Event log. */
+.goal-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: var(--spacing-3);
+}
+.goal-button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-1);
+  min-height: 6rem;
+  padding: var(--spacing-3) var(--spacing-4);
+  border: 2px solid var(--action);
+  border-radius: var(--rounded-lg);
+  background: var(--action);
+  color: var(--on-action);
+  cursor: pointer;
+}
+.goal-button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  background: var(--kit);
+  box-shadow: 0 0 0 2px var(--ink-muted);
+}
+.goal-home::before {
+  left: 0;
+}
+.goal-away::before {
+  right: 0;
+}
+.picker-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr));
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.picker-tile {
+  width: 100%;
+  min-height: 4rem;
+}
+.picker-tile[aria-pressed='true']:not(.scene-tile) {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
+}
+/* The pressed scene is "selected", not a Primary: a 2px orange outline on the surface. */
+.console .scene-tile[aria-pressed='true'],
+.scene-tile[aria-pressed='true'] {
+  color: var(--ink);
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.scoreboard-menu-toggle {
+  align-self: flex-end;
+}
+.console .scoreboard-menu-toggle .icon-button {
+  min-height: var(--spacing-touch-min);
+  min-width: var(--spacing-touch-min);
+}
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.stream-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.scene-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: var(--spacing-2);
+}
+.scene-tile {
+  min-height: 4rem;
+}
+.sponsor-ads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sponsor-ad {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  flex-wrap: wrap;
+}
+.sponsor-ad-logo {
+  height: 3rem;
+  width: auto;
+  max-width: 6rem;
+  padding: var(--spacing-1);
+  background: var(--ink-dark);
+  border-radius: var(--rounded-sm);
+}
+.sponsor-ad-caption {
+  flex: 1 1 8rem;
+}
+.undo-toast {
+  position: fixed;
+  left: var(--spacing-4);
+  right: var(--spacing-4);
+  bottom: var(--spacing-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+  border: 2px solid var(--ink-muted);
+  border-radius: var(--rounded-md);
+}
+.undo-toast p {
+  margin: 0;
+}
+.undo-toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+.undo-toast-actions .ui-button {
+  flex: 1 1 6rem;
+}
+.event-goal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-height: 3rem;
+}
+.event-goal-actions {
+  display: flex;
+  gap: var(--spacing-2);
+}
+.event-goal-text {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+/* Cards, fouls, substitutions, timeouts and power play (Story 4.5). */
+.event-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: var(--spacing-2);
+}
+.event-button {
+  min-height: 4rem;
+}
+.period-row {
+  margin-top: 1.5rem;
+}
+.period-row .ui-button {
+  width: 100%;
+}
+.scoreboard-limit,
+.scoreboard-timeup {
+  color: var(--live);
+}
+.scoreboard-power {
+  margin: 0;
+  text-align: center;
+  color: var(--action-ink);
+}
+.picker-extra {
+  flex: 1;
+}
+.match-result {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+
+/* Hand over and take over scoring (Story 4.8): the read-only console's top and the Organiser's prompt; its buttons are 64px tall. */
+.handover-follow,
+.takeover-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.takeover-prompt {
+  margin: var(--spacing-3) var(--spacing-4) 0;
+}
+.takeover-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.takeover-prompt .ui-button {
+  min-height: 64px;
+}
+
+/* CSV import on the Teams tab: the problems and the per-Team preview wrap and never widen the page. */
+.teams-import ul {
+  margin: 0;
+  padding-left: var(--spacing-4);
+  overflow-wrap: anywhere;
+}
+.teams-import a {
+  width: fit-content;
+}
+fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
+
+/* Player history (Story 6.4): the table scrolls inside its own box, never the page. */
+.history-scroll { overflow-x: auto; max-width: 100%; }
+.history-scroll table { border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.history-scroll th, .history-scroll td { padding: var(--spacing-1) var(--spacing-2); text-align: left; }
+.history-scroll tfoot { font-weight: 600; }
+
+/* Registration progress at the top of the Squad: one line per requirement, its count and a status pill. */
+.squad-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.squad-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  min-height: var(--spacing-touch-min);
+  border-top: 1px solid var(--line);
+}
+.squad-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+/* The Organiser's desktop Squad (FT-11, design 4): cards on the left, the add form docked on the right and kept in view. */
+.squad-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+  gap: var(--spacing-4);
+  align-items: start;
+}
+.squad-dock {
+  position: sticky;
+  top: var(--spacing-3);
+  max-height: calc(100vh - 2 * var(--spacing-3));
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.squad-dock .squad-add {
+  border-top: 0;
+  padding-top: 0;
+}
+.squad-dock h3,
+.squad-dock h4 {
+  margin: 0;
+}
+.squad-doc-fold summary {
+  min-height: var(--spacing-touch-min);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.squad-recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  border-top: 1px solid var(--line);
+  padding-top: var(--spacing-3);
+}
+.squad-recent p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  margin: 0;
+}
+/* The slot at the top of the Organiser's Team page: its cards sit in the page's own column, with no box of its own. */
+.squad-top {
+  display: contents;
+}
+.squad-gaps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+/* On a laptop the progress is one row of counts and the "Add …'s document" buttons sit side by side. */
+@media (min-width: 1024.02px) {
+  .squad-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-4);
+  }
+  .squad-steps li {
+    border-top: 0;
+  }
+  .squad-gaps {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .squad-gaps .ui-button {
+    width: auto;
+  }
+}
+
+/* The Teams chart on a laptop (FT-19): one row per Team, one mark per Player and document. */
+.home:has(.team-chart) {
+  max-width: 100rem;
+}
+.team-chart-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(22rem, 30rem);
+  gap: var(--spacing-5);
+  align-items: start;
+}
+.chart-main {
+  min-width: 0;
+}
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  margin-bottom: var(--spacing-3);
+}
+.chart-head .ui-button,
+.chart-act .ui-button,
+.chart-send .ui-button,
+.chart-beside header .ui-button {
+  width: auto;
+}
+.chart-scroll {
+  overflow-x: auto;
+}
+.team-chart table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+}
+.team-chart th,
+.team-chart td {
+  height: 3.25rem;
+  padding: 0 var(--spacing-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.team-chart thead th {
+  height: 2.5rem;
+  border-bottom: 2px solid var(--ink);
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.team-chart tfoot th,
+.team-chart tfoot td {
+  border: 0;
+  border-top: 2px solid var(--ink);
+  font-weight: 700;
+}
+.chart-yours > th {
+  box-shadow: inset 5px 0 0 var(--action);
+}
+.chart-open > * {
+  background: color-mix(in srgb, var(--action) 12%, var(--surface));
+}
+.chart-team {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  width: 100%;
+  min-height: var(--spacing-touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.chart-team > span:last-child {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chart-team:hover > span:last-child {
+  text-decoration: underline;
+}
+.chart-tick {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid var(--line);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  vertical-align: middle;
+}
+.chart-tick-on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+.chart-tick-due {
+  border-color: var(--action);
+}
+.chart-count {
+  display: flex;
+  align-items: center;
+}
+.chart-count b {
+  flex: none;
+  min-width: 3.25rem;
+}
+.chart-marks {
+  display: inline-flex;
+  gap: 3px;
+}
+.chart-marks i {
+  width: 9px;
+  height: 1.25rem;
+  border: 1.5px solid var(--line);
+}
+.chart-marks-thin {
+  gap: 2px;
+}
+.chart-marks-thin i {
+  width: 5px;
+}
+.chart-marks .on {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.chart-marks .due {
+  border-color: var(--action);
+}
+.chart-stands {
+  font-weight: 700;
+}
+.team-chart .chart-act,
+.team-chart .chart-closes {
+  text-align: right;
+}
+@media (max-width: 1360px) {
+  .chart-last {
+    display: none;
+  }
+}
+.chart-beside {
+  position: sticky;
+  top: var(--spacing-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  max-height: calc(100vh - 2 * var(--spacing-3));
+  overflow-y: auto;
+  padding: var(--spacing-4);
+  border-left: 2px solid var(--ink);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.chart-beside header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.chart-beside header > div {
+  flex: 1;
+  min-width: 0;
+}
+.team-chart h3,
+.doc-check h3,
+.team-chart p,
+.doc-facts p,
+.doc-done p {
+  margin: 0;
+}
+.team-chart .ui-pill-pending {
+  border-color: var(--highlight);
+  background: var(--highlight);
+  color: var(--on-highlight);
+}
+.doc-facts .ui-button {
+  width: 100%;
+}
+.chart-message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3);
+  border: 2px solid var(--ink);
+}
+.chart-send {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+.chart-players {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chart-players li {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr auto;
+  padding: var(--spacing-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Checking a Team's documents one after another on a laptop (FT-19). */
+.ui-sheet:has(.doc-check) {
+  width: calc(100% - 4rem);
+  max-width: 90rem;
+  height: calc(100% - 4rem);
+  margin: auto;
+  border-radius: var(--rounded-xl);
+}
+.doc-check {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr) 21rem;
+  gap: var(--spacing-5);
+}
+.doc-check ul {
+  margin: var(--spacing-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.doc-check nav button {
+  width: 100%;
+  min-height: var(--spacing-touch-min);
+  padding: var(--spacing-2);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.doc-check nav button[aria-current] {
+  box-shadow: inset 5px 0 0 var(--action);
+  padding-left: var(--spacing-4);
+  font-weight: 700;
+}
+.doc-scan,
+.doc-facts,
+.doc-why,
+.doc-done {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.doc-view {
+  height: calc(100vh - 17rem);
+  min-height: 16rem;
+  overflow: auto;
+  background: var(--bg);
+}
+/* A square, so a document turned on its side is never cut off. */
+.doc-page {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+}
+.doc-page img {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+.doc-facts dl,
+.doc-facts dd {
+  margin: 0;
+}
+.doc-facts dd {
+  padding-bottom: var(--spacing-2);
+  margin-bottom: var(--spacing-2);
+  border-bottom: 1px solid var(--line);
+  font-size: 1.125rem;
+  font-weight: 700;
 }
