@@ -41,6 +41,8 @@ export function PublicPagePage() {
   const online = !!state && 'page' in state && !state.kept
   const liveNow = live ? live.matches.length : (cur?.matches ?? []).filter((m) => m.status === 'live').length
   const isLive = liveNow > 0
+  // A Match that went live between the two reads: the live state has it, the page's list still says scheduled or lacks it.
+  const behind = !!cur && !!live?.matches.some((x) => (cur.matches ?? []).find((m) => m.id === x.id)?.status !== 'live')
   useEffect(() => {
     void syncClock()
     const vis = () => setShown(!document.hidden)
@@ -67,10 +69,10 @@ export function PublicPagePage() {
   // Opened before kick-off: while shown, with Matches still to play and none live, read the page again every 60 s (2 x the poll) so a Match going live is picked up.
   const waiting = !!cur && (cur.matches ?? []).some((m) => m.status === 'scheduled')
   useEffect(() => {
-    if (!online || !shown || isLive || !waiting) return
+    if (!online || !shown || (isLive ? !behind : !waiting)) return
     const id = setInterval(() => setAttempt((n) => n + 1), POLL * 2)
     return () => clearInterval(id)
-  }, [online, shown, isLive, waiting])
+  }, [online, shown, isLive, waiting, behind])
   const keys = (e: KeyboardEvent) => {
     const i = TABS.findIndex(([k]) => k === tab)
     const next = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null

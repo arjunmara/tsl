@@ -35,6 +35,13 @@ jobs:
         run: npm run build
       - name: Scaffold checks (layer rule, build guard)
         run: npm run check
+      # These three look at the build made above.
+      - name: Accessibility check
+        run: npm run check:a11y
+      - name: Component check
+        run: npm run check:ui
+      - name: Photos, background removal and no-AGPL check (Story 2.5)
+        run: npm run check:photos
       - name: Public-data guard
         working-directory: .
         # sync.py writes into the public repo; it must never read the app schema.
@@ -53,13 +60,13 @@ jobs:
       matrix:
         include:
           - part: 1
-            checks: graphic handover goals review finish activity paper photos overlay
+            checks: graphic handover goals review finish activity paper overlay
           - part: 2
             checks: setup result register deadline draw offline start events standings plans lang
           - part: 3
-            checks: outbox sponsors home clock eligibility chart console match-settings arrange verify ui layout public
+            checks: outbox sponsors home clock eligibility chart console match-settings arrange verify layout public
           - part: 4
-            checks: teams squad console-a11y auth organisers scorer team-import fixtures confirm erase a11y dates progress
+            checks: teams squad console-a11y auth organisers scorer team-import fixtures confirm erase dates progress
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
