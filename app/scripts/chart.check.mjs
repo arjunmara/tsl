@@ -252,6 +252,8 @@ const cases = {
     await d.getByText('This document changed while you were checking it. Look at it again.', { exact: true }).waitFor()
     await d.getByText('4 left', { exact: true }).waitFor()
     mock.calls.splice(mock.calls.findLastIndex((c) => c.cmd === 'verify_eligibility'), 1)
+    // Keys wait until the changed document has been read again.
+    await until(page, () => button(d, 'It matches, show the next one').isEnabled(), 'not read again')
     await page.keyboard.press('n')
     await button(d, 'The photo is blurred').click()
     for (let n = 2; n <= 4; n++) {

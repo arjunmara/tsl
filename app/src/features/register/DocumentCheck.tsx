@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useId, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { forgetRefused, send } from '../../domain/commands'
 import { formatDay } from '../../domain/format'
 import { messageFor, messages } from '../../domain/messages'
@@ -105,7 +105,8 @@ function Desk({ ids, form, reload, refused, setRefused, close }: {
     go(nextOf(player.id))
   }
 
-  useEffect(() => {
+  // A layout effect: the keys change in the same moment as the screen, so one never acts on the document shown before.
+  useLayoutEffect(() => {
     const key = (ev: KeyboardEvent) => {
       if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey || (ev.target as HTMLElement).matches?.('input, textarea, select')) return
       const k = ev.key.toLowerCase()
