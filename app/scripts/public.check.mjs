@@ -206,6 +206,20 @@ try {
     await until(page, () => mock.joined.includes(`realtime:public:${KEY}`), 'channel joined after the Match went live')
     await context.close()
   }
+  // --- Kick-off falls between the two reads: the live state already has the Match, the page's list not yet. The page must go on reading.
+  {
+    const { context, mock, page } = await fresh()
+    mock.live = state(0)
+    await page.goto(`${base}/f/${KEY}?poll=1000`)
+    await until(page, () => mock.liveReads > 0, 'live state read')
+    await page.waitForTimeout(300)
+    mock.page = { ...PAGE, matches: [...PAGE.matches, liveMatch] }
+    await page.getByText('Live now', { exact: true }).waitFor({ timeout: 10_000 })
+    const reads = mock.reads
+    await page.waitForTimeout(2500)
+    assert.equal(mock.reads, reads, 'still reading the page once its list has the live Match')
+    await context.close()
+  }
   // --- Live without the channel: polling every 30 s (here ?poll=1000) until it joins.
   {
     const { context, mock, page } = await fresh()
@@ -214,6 +228,7 @@ try {
     mock.noJoin = true
     await page.goto(`${base}/f/${KEY}?poll=1000`)
     await page.getByText('Live now', { exact: true }).waitFor()
+    await until(page, () => mock.liveReads > 0, 'first live read')
     mock.live = state(2, [goal])
     await until(page, async () => (await page.getByLabel('score').first().textContent()) === '2–0', 'score from the poll', 8000)
     assert.ok(mock.liveReads >= 2)
@@ -269,7 +284,7 @@ try {
     await page.getByText('Letters, numbers and hyphens, like gulmi-cup').waitFor()
     await page.getByRole('textbox', { name: 'Link name' }).fill('taken-name')
     await page.getByRole('button', { name: 'Save the link name', exact: true }).click()
-    await page.getByText('Another tournament already uses that name. Choose another.').waitFor()
+    await page.locator('p.meta[role="status"]', { hasText: 'Another tournament already uses that name. Choose another.' }).waitFor()
     await page.getByRole('textbox', { name: 'Link name' }).fill('Bad Name')
     await page.getByRole('textbox', { name: 'Link name' }).blur()
     await page.getByText('Use 3 to 40 lowercase letters, numbers and hyphens, with no double hyphens.').waitFor()
