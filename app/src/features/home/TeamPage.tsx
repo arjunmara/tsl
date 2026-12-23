@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router'
 import { forgetRefused, queuedFor, send } from '../../domain/commands'
 import { serverNow } from '../../domain/clock'
 import { formatDay, inZone } from '../../domain/format'
-import { seasonMatches, withdrawEffect } from '../../domain/matches'
 import { candidateLine, lastOpenDay, overlayForm, registrationClosed, reopened, sameQuestions, signSignature, teamForm, type RegistrationForm, type SameQuestion } from '../../domain/registration'
 import { messageFor, messages } from '../../domain/messages'
 import { newLink } from '../../domain/teamCode'
@@ -17,7 +16,7 @@ import { Problem } from '../auth/Screen'
 import { ClosedTeam, TeamEditor } from '../register/Register'
 import { SquadSlot } from '../register/Squad'
 import { UUID } from '../setup/Setup'
-import { DeleteTeam } from './DeleteTeam'
+import { RemoveTeam } from './RemoveTeam'
 import { seasonQs, type Head } from './Home'
 import { shareLink, teamStatusLabel, useTeams } from './Teams'
 
@@ -307,21 +306,6 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange, delete
   }, [team.id, s])
   const open = Array.isArray(questions) ? questions.filter((q) => !answered.includes(q.playerId)) : []
 
-  // Read only when the Withdraw sheet opens; offline it uses the last read kept on the phone.
-  // Kept with the Team it was read for, and cleared on each open, so a late read never shows another Team's or an old number.
-  const [effectOf, setEffectOf] = useState<{ teamId: string; cancelled: number; walkovers: number; played: number } | null>(null)
-  const effect = effectOf?.teamId === team.id ? effectOf : null
-  const withdrawNote = effect && [
-    effect.cancelled > 0 && `${effect.cancelled} unplayed ${effect.cancelled === 1 ? 'Fixture' : 'Fixtures'} will be cancelled.`,
-    effect.played > 0 && `Its ${effect.played} played ${effect.played === 1 ? 'result becomes a 3–0 win' : 'results become 3–0 wins'} for the opponent.`,
-    effect.walkovers > 0 && `Its knockout ${effect.walkovers === 1 ? 'tie goes' : 'ties go'} to the opponent as a walkover.`,
-  ].filter(Boolean).join(' ')
-  const countUnplayed = () => {
-    const teamId = team.id
-    setEffectOf(null)
-    void seasonMatches(seasonId).then((r) => setEffectOf({ teamId, ...('matches' in r ? withdrawEffect(r.matches, teamId) : { cancelled: 0, walkovers: 0, played: 0 }) }))
-  }
-
   async function review(name: string, args: Record<string, unknown>, said: string) {
     if (busy) return false
     setProblem(null)
@@ -335,7 +319,7 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange, delete
     } else {
       setWriting(false)
       setNote('')
-      setNotice(r.code === 'queued' ? `${messages.offline} ${said} once it's sent.` : name === 'withdraw_team' && r.message ? `${said}. ${r.message}` : said)
+      setNotice(r.code === 'queued' ? `${messages.offline} ${said} once it's sent.` : said)
     }
     done()
     return r.ok || r.code === 'queued'
@@ -391,15 +375,7 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange, delete
           <SecondaryButton label="Discard the note" onClick={() => (setWriting(false), setNote(''), setNoteError(null))} />
         </>
       ) : <SecondaryButton label="Return with note" onClick={() => setWriting(true)} />)}
-      {s !== 'withdrawn' && (
-        <DestructiveButton label="Withdraw team" sheetTitle={`Withdraw ${team.name}?`} before={`${team.name} can register and be placed in the Draw`}
-          after={`${team.name} leaves the Draw and its link can only be read. This can't be undone`} actionLabel={`Withdraw ${team.name}`} onOpen={countUnplayed}
-          note={withdrawNote || undefined}
-          onConfirm={() => void review('withdraw_team', {}, `${team.name} is withdrawn`)} />
-      )}
-      {!started && (
-        <DeleteTeam team={team} tournamentId={tournamentId} deleted={() => (done(), deleted())} />
-      )}
+      <RemoveTeam team={team} tournamentId={tournamentId} seasonId={seasonId} started={started} withdrawn={(said) => (setProblem(null), setNotice(said), done())} deleted={() => (done(), deleted())} />
     </section>
   )
 }

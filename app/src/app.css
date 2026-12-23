@@ -2044,6 +2044,22 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
   flex-wrap: wrap;
   gap: var(--spacing-2);
 }
+/* Withdraw and Delete, set apart from the everyday actions above them. */
+.remove-team {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  margin-top: var(--spacing-3);
+  padding-top: var(--spacing-3);
+  border-top: 1px solid var(--line);
+}
+.remove-team h3,
+.remove-team p {
+  margin: 0;
+}
+.remove-team p.meta {
+  margin-bottom: var(--spacing-2);
+}
 .chart-players {
   margin: 0;
   padding: 0;
