@@ -143,7 +143,7 @@ try {
     mock.rotateRefuses = true
     await open.click()
     await page.getByRole('button', { name: 'Make a new link', exact: true }).click()
-    await page.getByText("Only this tournament's organisers can change it.", { exact: true }).waitFor()
+    await page.getByRole('status').filter({ hasText: "Only this tournament's organisers can change it." }).waitFor()
     // Offline: disabled with its reason visible.
     await context.setOffline(true)
     await page.getByText('Making a new link needs a signal.', { exact: true }).waitFor()
