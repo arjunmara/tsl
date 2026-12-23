@@ -8,6 +8,7 @@ import { linkToken, registrationUrl, type Team } from '../../domain/teams'
 import { SecondaryButton } from '../../ui/Button'
 import { StatusPill } from '../../ui/StatusPill'
 import { TeamMark } from '../../ui/TeamMark'
+import { DeleteTeam } from './DeleteTeam'
 import { seasonQs, type Head } from './Home'
 
 /** The chart's data, read again each time the Teams list is (every 10 s while it is on screen). 'failed' only while nothing has been read yet. */
@@ -61,8 +62,8 @@ const Marks = ({ have, need, room }: { have: number; need: number; room: number 
 )
 
 /** The Organiser's Teams chart on a laptop (FT-19): one row per Team, one mark per Player and document, so every gap is seen at once. */
-export function TeamChart({ tournamentId, head: h, teams, progress, onAdd, onShare }: {
-  tournamentId: string; head: Head; teams: Team[]; progress: SeasonProgress; onAdd?: () => void; onShare?: (t: Team) => void
+export function TeamChart({ tournamentId, head: h, teams, progress, onAdd, onShare, onDeleted }: {
+  tournamentId: string; head: Head; teams: Team[]; progress: SeasonProgress; onAdd?: () => void; onShare?: (t: Team) => void; onDeleted: (t: Team) => void
 }) {
   const navigate = useNavigate()
   const [openId, setOpenId] = useState<string | null>(null)
@@ -107,7 +108,7 @@ export function TeamChart({ tournamentId, head: h, teams, progress, onAdd, onSha
   }
 
   return (
-    <div className={open ? 'team-chart team-chart-open' : 'team-chart'} onKeyDown={(e) => e.key === 'Escape' && openId && close()}>
+    <div className={open ? 'team-chart team-chart-open' : 'team-chart'} onKeyDown={(e) => e.key === 'Escape' && openId && !(e.target as HTMLElement).closest('dialog') && close()}>
       <div className="chart-main">
         <header className="chart-head">
           <div>
@@ -175,14 +176,16 @@ export function TeamChart({ tournamentId, head: h, teams, progress, onAdd, onSha
           </table>
         </div>
       </div>
-      {open && <Beside key={open.t.id} team={open.t} p={open.p} due={open.due} min={min} max={max} deadline={deadline} close={close} page={() => page(open.t)} share={onShare && (() => onShare(open.t))} />}
+      {open && <Beside key={open.t.id} team={open.t} p={open.p} due={open.due} min={min} max={max} deadline={deadline} close={close} page={() => page(open.t)} share={onShare && (() => onShare(open.t))}
+        tournamentId={tournamentId} deleted={chasing ? () => (setOpenId(null), onDeleted(open.t)) : undefined} />}
     </div>
   )
 }
 
 /** The Team opened beside the chart: who to call, the message written from what is missing, and each Player's document. */
-function Beside({ team: t, p, due, min, max, deadline, close, page, share }: {
+function Beside({ team: t, p, due, min, max, deadline, close, page, share, tournamentId, deleted }: {
   team: Team; p: TeamProgress; due: boolean; min: number | null; max: number | null; deadline: string | null; close: () => void; page: () => void; share?: () => void
+  tournamentId: string; /** Absent once the tournament has started: a Team can then only be withdrawn. */ deleted?: () => void
 }) {
   const [said, setSaid] = useState('')
   const token = linkToken(t.linkId)
@@ -226,6 +229,7 @@ function Beside({ team: t, p, due, min, max, deadline, close, page, share }: {
       <ul className="chart-players">
         {p.players.map((x) => <li key={x.id}><b>{x.shirt}</b><span>{x.name}</span><span className={x.document ? 'meta' : 'body-strong'}>{x.document ? 'Document added' : 'No document'}</span></li>)}
       </ul>
+      {deleted && <DeleteTeam team={t} tournamentId={tournamentId} deleted={deleted} />}
     </aside>
   )
 }

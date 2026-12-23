@@ -1851,6 +1851,10 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
 .home:has(.team-chart) {
   max-width: 100rem;
 }
+.team-chart {
+  /* An empty mark that isn't missing: quiet, but seen on both themes. */
+  --chart-empty: color-mix(in srgb, var(--ink-muted) 70%, var(--surface));
+}
 .team-chart-open {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(22rem, 30rem);
@@ -1936,7 +1940,7 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
   place-items: center;
   width: 1.25rem;
   height: 1.25rem;
-  border: 2px solid var(--line);
+  border: 2px solid var(--chart-empty);
   font-size: 0.8125rem;
   font-weight: 800;
   vertical-align: middle;
@@ -1964,7 +1968,7 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
 .chart-marks i {
   width: 9px;
   height: 1.25rem;
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--chart-empty);
 }
 .chart-marks-thin {
   gap: 2px;

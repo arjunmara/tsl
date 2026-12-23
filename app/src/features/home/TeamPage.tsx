@@ -17,6 +17,7 @@ import { Problem } from '../auth/Screen'
 import { ClosedTeam, TeamEditor } from '../register/Register'
 import { SquadSlot } from '../register/Squad'
 import { UUID } from '../setup/Setup'
+import { DeleteTeam } from './DeleteTeam'
 import { seasonQs, type Head } from './Home'
 import { shareLink, teamStatusLabel, useTeams } from './Teams'
 
@@ -397,10 +398,7 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange, delete
           onConfirm={() => void review('withdraw_team', {}, `${team.name} is withdrawn`)} />
       )}
       {!started && (
-        <DestructiveButton label="Delete team" sheetTitle={`Delete ${team.name}?`} before={`${team.name} is in the Teams list and its link works`}
-          after={`${team.name}, its Players, Staff, documents and link are gone for good. This can't be undone`} actionLabel={`Delete ${team.name}`}
-          note="If it's in the Draw or the Fixtures, all the Fixtures are cleared and you suggest them again."
-          onConfirm={() => void review('delete_team', {}, `${team.name} is deleted`).then((ok) => ok && deleted())} />
+        <DeleteTeam team={team} tournamentId={tournamentId} deleted={() => (done(), deleted())} />
       )}
     </section>
   )
