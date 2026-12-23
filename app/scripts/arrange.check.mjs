@@ -212,7 +212,8 @@ try {
     mock.matches.forEach((m) => (m.version = 2)) // the other phone's edit
     await button(page, 'Review this change').click()
     await page.getByRole('dialog').getByText('Someone else changed this first').waitFor()
-    assert.equal((await order(page))[0].startsWith('RTM'), true, 'the swap applied before a choice')
+    // The list is read again after the conflict, which can end after the sheet opens.
+    await until(page, async () => (await order(page))[0]?.startsWith('RTM'), 'the swap taken off the list before a choice')
     await button(page, 'Send my version').click()
     await until(page, async () => calls(mock, 'swap_fixtures').length === 2, 'resent')
     const again = calls(mock, 'swap_fixtures')[1]

@@ -153,6 +153,8 @@ try {
     await button(sheet(page), 'Swap these two Fixtures').click()
     await until(page, async () => calls(mock, 'swap_fixtures').length === 1, 'button swap sent')
     await text(page, 'Moved. Logged in the Activity log.').waitFor({ timeout: 4000 })
+    // Another swap is ignored until the list is read again, which can end after "Moved".
+    await page.locator('.match-arrange').first().getByText('DAB', { exact: true }).waitFor()
     const h = await page.locator('.match-arrange').first().locator('.match-handle').boundingBox()
     const t = await page.locator('.match-arrange').nth(1).boundingBox()
     await page.mouse.move(h.x + 20, h.y + 20)

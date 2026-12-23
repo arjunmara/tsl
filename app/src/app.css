@@ -1851,6 +1851,10 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
 .home:has(.team-chart) {
   max-width: 100rem;
 }
+.team-chart {
+  /* An empty mark that isn't missing: quiet, but seen on both themes. */
+  --chart-empty: color-mix(in srgb, var(--ink-muted) 70%, var(--surface));
+}
 .team-chart-open {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(22rem, 30rem);
@@ -1936,7 +1940,7 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
   place-items: center;
   width: 1.25rem;
   height: 1.25rem;
-  border: 2px solid var(--line);
+  border: 2px solid var(--chart-empty);
   font-size: 0.8125rem;
   font-weight: 800;
   vertical-align: middle;
@@ -1964,7 +1968,7 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
 .chart-marks i {
   width: 9px;
   height: 1.25rem;
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--chart-empty);
 }
 .chart-marks-thin {
   gap: 2px;
@@ -2039,6 +2043,22 @@ fieldset.returning-list { border: 0; padding: 0; margin: 0; min-width: 0; }
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-2);
+}
+/* Withdraw and Delete, set apart from the everyday actions above them. */
+.remove-team {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  margin-top: var(--spacing-3);
+  padding-top: var(--spacing-3);
+  border-top: 1px solid var(--line);
+}
+.remove-team h3,
+.remove-team p {
+  margin: 0;
+}
+.remove-team p.meta {
+  margin-bottom: var(--spacing-2);
 }
 .chart-players {
   margin: 0;

@@ -262,7 +262,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
           <SecondaryButton label="Try loading again" onClick={retry} />
         </>
       ) : chart && progress ? (
-        <TeamChart tournamentId={tournamentId} head={h} teams={teams} progress={progress} onShare={h.season.status === 'finished' ? undefined : (t) => void share(t)}
+        <TeamChart tournamentId={tournamentId} head={h} teams={teams} progress={progress} onRemoved={(said) => (setNotice(said), reload())} onShare={h.season.status === 'finished' ? undefined : (t) => void share(t)}
           onAdd={canAdd ? () => ref.current?.querySelector('input')?.focus() : undefined} />
       ) : teams.length ? (
         <>

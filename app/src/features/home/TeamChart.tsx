@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { serverNow } from '../../domain/clock'
 import { formatDate, inZone } from '../../domain/format'
@@ -8,6 +8,7 @@ import { linkToken, registrationUrl, type Team } from '../../domain/teams'
 import { SecondaryButton } from '../../ui/Button'
 import { StatusPill } from '../../ui/StatusPill'
 import { TeamMark } from '../../ui/TeamMark'
+import { RemoveTeam } from './RemoveTeam'
 import { seasonQs, type Head } from './Home'
 
 /** The chart's data, read again each time the Teams list is (every 10 s while it is on screen). 'failed' only while nothing has been read yet. */
@@ -61,8 +62,8 @@ const Marks = ({ have, need, room }: { have: number; need: number; room: number 
 )
 
 /** The Organiser's Teams chart on a laptop (FT-19): one row per Team, one mark per Player and document, so every gap is seen at once. */
-export function TeamChart({ tournamentId, head: h, teams, progress, onAdd, onShare }: {
-  tournamentId: string; head: Head; teams: Team[]; progress: SeasonProgress; onAdd?: () => void; onShare?: (t: Team) => void
+export function TeamChart({ tournamentId, head: h, teams, progress, onAdd, onShare, onRemoved }: {
+  tournamentId: string; head: Head; teams: Team[]; progress: SeasonProgress; onAdd?: () => void; onShare?: (t: Team) => void; /** Gets what to tell the Organiser. */ onRemoved: (said: string) => void
 }) {
   const navigate = useNavigate()
   const [openId, setOpenId] = useState<string | null>(null)
@@ -107,7 +108,7 @@ export function TeamChart({ tournamentId, head: h, teams, progress, onAdd, onSha
   }
 
   return (
-    <div className={open ? 'team-chart team-chart-open' : 'team-chart'} onKeyDown={(e) => e.key === 'Escape' && openId && close()}>
+    <div className={open ? 'team-chart team-chart-open' : 'team-chart'} onKeyDown={(e) => e.key === 'Escape' && openId && !(e.target as HTMLElement).closest('dialog') && close()}>
       <div className="chart-main">
         <header className="chart-head">
           <div>
@@ -175,14 +176,17 @@ export function TeamChart({ tournamentId, head: h, teams, progress, onAdd, onSha
           </table>
         </div>
       </div>
-      {open && <Beside key={open.t.id} team={open.t} p={open.p} due={open.due} min={min} max={max} deadline={deadline} close={close} page={() => page(open.t)} share={onShare && (() => onShare(open.t))} />}
+      {open && <Beside key={open.t.id} team={open.t} p={open.p} due={open.due} min={min} max={max} deadline={deadline} close={close} page={() => page(open.t)} share={onShare && (() => onShare(open.t))}
+        remove={h.season.status !== 'finished' && <RemoveTeam key={open.t.id} team={open.t} tournamentId={tournamentId} seasonId={h.season.id} started={!chasing}
+          withdrawn={(said) => (close(), onRemoved(said))} deleted={() => (setOpenId(null), onRemoved(`${open.t.name} is deleted.`))} />} />}
     </div>
   )
 }
 
 /** The Team opened beside the chart: who to call, the message written from what is missing, and each Player's document. */
-function Beside({ team: t, p, due, min, max, deadline, close, page, share }: {
+function Beside({ team: t, p, due, min, max, deadline, close, page, share, remove }: {
   team: Team; p: TeamProgress; due: boolean; min: number | null; max: number | null; deadline: string | null; close: () => void; page: () => void; share?: () => void
+  remove: ReactNode
 }) {
   const [said, setSaid] = useState('')
   const token = linkToken(t.linkId)
@@ -213,19 +217,21 @@ function Beside({ team: t, p, due, min, max, deadline, close, page, share }: {
             <a className="ui-button ui-primary" target="_blank" rel="noreferrer" href={`https://wa.me/${waNumber(p.phone) ?? ''}?text=${text}`}>Send in WhatsApp</a>
             {p.email && <a className="ui-button ui-secondary" href={`mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent(`${t.name}: finish your registration`)}&body=${text}`}>Send by email</a>}
             <SecondaryButton label="Copy message" onClick={() => void copy()} />
+            {share && <SecondaryButton label="Share link" onClick={share} />}
           </div>
           {!token && <p className="meta">This device doesn't have the Team's link, so the message can't include it.</p>}
           <p role="status" className="meta">{said}</p>
         </section>
       )}
+      <h3 className="body-strong">{p.players.length} {p.players.length === 1 ? 'Player' : 'Players'}, {p.players.filter((x) => x.document).length} with documents{over ? ` · ${over} over the limit` : ''}</h3>
       <div className="chart-send">
         <button type="button" className={due ? 'ui-button ui-secondary' : 'ui-button ui-primary'} onClick={page}>{t.status === 'submitted' ? 'Review Team' : 'Open Team page'}</button>
-        {share && <SecondaryButton label="Share link" onClick={share} />}
+        {!due && share && <SecondaryButton label="Share link" onClick={share} />}
       </div>
-      <h3 className="body-strong">{p.players.length} {p.players.length === 1 ? 'Player' : 'Players'}, {p.players.filter((x) => x.document).length} with documents{over ? ` · ${over} over the limit` : ''}</h3>
       <ul className="chart-players">
         {p.players.map((x) => <li key={x.id}><b>{x.shirt}</b><span>{x.name}</span><span className={x.document ? 'meta' : 'body-strong'}>{x.document ? 'Document added' : 'No document'}</span></li>)}
       </ul>
+      {remove}
     </aside>
   )
 }
