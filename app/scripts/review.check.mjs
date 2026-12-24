@@ -128,6 +128,39 @@ try {
     await context.close()
   }
 
+  // --- Documents not checked: the count shows, Approve asks first, Cancel sends nothing; with all of them checked it doesn't ask.
+  for (const checked of [1, 2]) {
+    const { context, mock, page } = await fresh()
+    const at = '2026-11-08T00:00:00Z'
+    mock.team.squad_entry = [1, 2].map((n) => ({ shirt_number: n, created_at: at, player: { id: `61111111-0000-4000-8000-00000000000${n}`, name: `P${n}`,
+      eligibility_record: [{ scan_name: 'a.jpg', scan_uploaded_at: at, verified_at: n <= checked ? at : null, created_at: at }] } }))
+    await openTeam(page)
+    await text(review(page), `Documents: 2 of 2 added, ${checked} of 2 checked.`).waitFor()
+    await button(review(page), 'Approve team').click()
+    if (checked === 1) {
+      const sheet = page.locator('dialog[open]')
+      await sheet.getByRole('heading', { name: 'Approve Paper Sheet FC with 1 document not checked?' }).waitFor()
+      await button(sheet, 'Cancel').click()
+      assert.equal(calls(mock, 'approve_team').length, 0)
+      await button(review(page), 'Approve team').click()
+      await button(sheet, 'Approve the Team anyway').click()
+    }
+    await until(page, async () => (await pill(page).textContent()) === 'Approved', 'Approved pill')
+    assert.equal(calls(mock, 'approve_team').length, 1)
+    await context.close()
+  }
+
+  // --- Offline: the count is not waited for; the approval queues, and the page says the documents weren't counted.
+  {
+    const { context, page } = await fresh()
+    await openTeam(page)
+    await context.setOffline(true)
+    await text(review(page), "The documents can't be counted now. Check them before you approve.").waitFor()
+    await button(review(page), 'Approve team').click()
+    await until(page, async () => (await pill(page).textContent()) === 'Approved', 'queued approval shown')
+    await context.close()
+  }
+
   // --- Same person (Story 6.3): a pending suggestion shows its question above Approve, which is disabled with a reason until it is answered.
   for (const same of [true, false]) {
     const { context, mock, page } = await fresh()

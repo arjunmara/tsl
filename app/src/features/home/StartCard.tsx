@@ -10,8 +10,8 @@ import { useOnline } from '../app/online'
 
 type Check = { ready: boolean; reason: string; teams: { id: string; code: string }[] }
 
-/** app.start_check for the Season: read again when changes send, the signal returns or a start is refused. Offline, nothing is read. */
-function useStartCheck(seasonId: string) {
+/** app.start_check for the Season: read again when changes send, the Fixtures are published, the signal returns or a start is refused. Offline, nothing is read. */
+function useStartCheck(seasonId: string, published: boolean) {
   const [check, setCheck] = useState<Check | null>(null)
   const [attempt, setAttempt] = useState(0)
   const pending = useOutbox().entries.length
@@ -26,7 +26,7 @@ function useStartCheck(seasonId: string) {
     return () => {
       live = false
     }
-  }, [seasonId, attempt, pending, online])
+  }, [seasonId, attempt, pending, online, published])
   return { check, reload: () => setAttempt((n) => n + 1) }
 }
 
@@ -49,8 +49,8 @@ function Reason({ check, tournamentId }: { check: Check; tournamentId: string })
  * The Start card on the Matches tab while the Season is in registration (Story 3.5): the reason in words (a polite live region),
  * and "Start tournament" behind a Confirm sheet. The database decides readiness (app.start_check); the command re-checks it.
  */
-export function StartCard({ tournamentId, seasonId, number, onStarted }: { tournamentId: string; seasonId: string; number: number; onStarted: () => void }) {
-  const { check, reload } = useStartCheck(seasonId)
+export function StartCard({ tournamentId, seasonId, number, published, onStarted }: { tournamentId: string; seasonId: string; number: number; /** Whether the Fixtures below were read as published. */ published: boolean; onStarted: () => void }) {
+  const { check, reload } = useStartCheck(seasonId, published)
   const online = useOnline()
   const waiting = useOutbox().entries.filter((e) => e.scope === tournamentId && e.state === 'pending').length > 0
   const [confirm, setConfirm] = useState(false)

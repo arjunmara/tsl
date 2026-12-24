@@ -56,7 +56,8 @@ async function fresh({ kick = false } = {}) {
     if (path === '/rest/v1/team') return json(route, teams)
     if (path === '/rest/v1/draw_slot') return json(route, [])
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
-    if (path === '/rest/v1/rpc/start_check') return json(route, { ready: false, teams: [], reason: "Can't start yet: no Teams approved." })
+    if (path === '/rest/v1/rpc/start_check') return json(route, mock.published ? { ready: true, teams: [], reason: 'Ready to start: 5 Teams approved.' }
+      : { ready: false, teams: [], reason: "Can't start yet: publish the Fixtures first." })
     if (path === '/rest/v1/season') return json(route, [{ fixtures_published_at: mock.published ? '2026-11-12T00:00:00Z' : null }])
     if (path === '/rest/v1/match') return json(route, mock.matches)
     if (path === '/rest/v1/rpc/standings' || path === '/rest/v1/rpc/match_sides') return json(route, [])
@@ -170,12 +171,52 @@ try {
     await button(page, 'Publish fixtures').click()
     await text(page, 'Published').first().waitFor()
     assert.equal(calls(mock, 'publish_fixtures').length, 1)
+    // The Start card reads its check again by itself, without a reload.
+    await text(page, 'Ready to start: 5 Teams approved.').waitFor()
+    assert.equal(await button(page, 'Start tournament').isDisabled(), false, 'Start still blocked after publishing')
     assert.deepEqual(await page.locator('.fixtures h3').allInnerTexts(), ['Round 1', 'Round 2'])
     assert.equal(await button(page, 'Publish fixtures').count() + await button(page, 'Suggest fixtures again').count(), 0)
     await button(page, 'Arrange fixtures').click()
     await page.locator('.match-arrange').first().getByRole('button', { name: /^Move down/ }).click()
     await until(page, async () => calls(mock, 'swap_fixtures').length === 1, 'swap after publish')
     assert.equal(await page.getByRole('dialog').count(), 0, 'a Confirm sheet appeared')
+    await context.close()
+  }
+  // --- Clashes (default 2 × 20 min): said while the kick-off is typed, and listed before publishing; neither blocks.
+  {
+    const { context, mock, page } = await fresh({ kick: true }) // 14:45 on 10, 11, 12 and 13 November
+    await page.locator('.match-card').first().click() // RTM v TUF
+    const clash = page.locator('.kickoff-form [role="status"] p', { hasText: /^Clash: / })
+    await page.getByLabel('Kick-off date').fill('2026-11-11')
+    await page.getByLabel('Kick-off date').blur()
+    await clash.filter({ hasText: 'Clash: GFC v BYC is played at the same time, Wednesday · Kartik 25, 2083 BS (11 Nov 2026) · 14:45.' }).waitFor()
+    for (const [time, n] of [['14:05', 0], ['14:06', 1], ['15:24', 1], ['15:25', 0]]) {
+      await page.getByLabel('Kick-off time').fill(time)
+      await until(page, async () => (await clash.count()) === n, `${n} clashes at ${time}`)
+    }
+    await page.getByLabel('Kick-off date').fill('2026-11-12')
+    await page.getByLabel('Kick-off time').fill('15:00')
+    await clash.filter({ hasText: /^Clash: RTM also plays in HFC v RTM, .* · 14:45\.$/ }).waitFor()
+    await button(page, 'Save kick-off').click()
+    await text(page, 'Kick-off saved').waitFor()
+    await page.getByRole('button', { name: 'Back to the Matches' }).click()
+    await button(page, 'Publish fixtures').click()
+    const sheet = page.locator('dialog[open]')
+    await sheet.getByText(/^RTM v TUF \(.* · 15:00\) and HFC v RTM \(.* · 14:45\): RTM plays in both\.$/).waitFor()
+    await button(sheet, 'Cancel').click()
+    assert.equal(calls(mock, 'publish_fixtures').length, 0)
+    await button(page, 'Publish fixtures').click()
+    await button(sheet, 'Publish the Fixtures anyway').click()
+    await text(page, 'Published').first().waitFor()
+    assert.equal(calls(mock, 'publish_fixtures').length, 1)
+    await context.close()
+  }
+  // --- Published, but the answer was lost: the Start card still reads its check again.
+  {
+    const { context, mock, page } = await fresh({ kick: true })
+    await context.route(`${SUPA}/rest/v1/rpc/publish_fixtures`, (r) => (mock.published = true, r.abort('connectionreset')))
+    await button(page, 'Publish fixtures').click()
+    await text(page, 'Ready to start: 5 Teams approved.').waitFor()
     await context.close()
   }
   // --- Publish refused on the server: said in words.

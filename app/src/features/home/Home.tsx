@@ -139,6 +139,7 @@ function LoadHome({ tournamentId }: { tournamentId: string }) {
   const { teamId } = useParams()
   const [head, setHead] = useState<Head | 'missing' | 'offline' | 'unknown' | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const [published, setPublished] = useState(false) // as the Fixtures last read it; the Start card reads its check again when it changes
   // The wizard's end opens Teams (state.tab), and that becomes the remembered tab.
   const location = useLocation()
   const wanted = (location.state as { tab?: string } | null)?.tab
@@ -250,9 +251,9 @@ function LoadHome({ tournamentId }: { tournamentId: string }) {
             ) : h.season.status !== 'setup' ? (
               <>
                 {h.season.status === 'registration' && (
-                  <StartCard tournamentId={tournamentId} seasonId={h.season.id} number={h.season.number} onStarted={() => setAttempt((n) => n + 1)} />
+                  <StartCard tournamentId={tournamentId} seasonId={h.season.id} number={h.season.number} published={published} onStarted={() => setAttempt((n) => n + 1)} />
                 )}
-                <Fixtures tournamentId={tournamentId} head={h} fallback={matchesText[h.season.status]} onOpenGraphics={() => choose('graphics')} />
+                <Fixtures tournamentId={tournamentId} head={h} fallback={matchesText[h.season.status]} onPublished={setPublished} onOpenGraphics={() => choose('graphics')} />
                 {h.season.status === 'started' && (
                   <FinishCard tournamentId={tournamentId} seasonId={h.season.id} number={h.season.number} onFinished={() => setAttempt((n) => n + 1)} />
                 )}
