@@ -9,7 +9,7 @@ export type ConfirmSheetProps = {
   before: string
   after: string
   actionLabel: string
-  /** One more line under the change. */
+  /** More under the change; each line break starts a new line. */
   note?: string
   destructive?: boolean
   onConfirm: () => void
@@ -27,7 +27,7 @@ export function ConfirmSheet({ open, title, before, after, actionLabel, note, de
             {before} <span aria-hidden="true">→</span>
             <span className="ui-visually-hidden"> {t('to')}</span> {after}
           </p>
-          {note && <p className="body">{note}</p>}
+          {note && <p className="body ui-sheet-note">{note}</p>}
           <div className="ui-sheet-actions">
             <button type="button" className="ui-button ui-primary" onClick={() => {
               try {

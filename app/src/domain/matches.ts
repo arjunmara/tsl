@@ -133,6 +133,30 @@ export async function matchSeason(matchId: string): Promise<string | null> {
   }
 }
 
+// ponytail: periods and half-time only; stoppages and extra time are not counted, so only certain overlaps are said.
+const playingMs = (season: MatchSettings, m: Match) => {
+  const f = matchFormat(season, m.settings)
+  return (f.period_lengths.reduce((a, b) => a + b, 0) + (f.period_lengths.length > 1 ? f.half_time_minutes : 0)) * 60_000
+}
+
+/** Two Matches played at the same time; `shared`: the Team in both, if any. */
+export type Clash = { a: Match; b: Match; shared: string | null }
+
+/** The unfinished `others` whose playing time overlaps this Match's. One that starts as the other ends doesn't clash. */
+export function clashesWith(season: MatchSettings, a: Match, others: Match[]): Clash[] {
+  if (!a.kickOff || a.status === 'finished') return []
+  const from = Date.parse(a.kickOff)
+  return others.flatMap((b) => {
+    if (b.id === a.id || !b.kickOff || b.status === 'finished') return []
+    const at = Date.parse(b.kickOff)
+    if (at >= from + playingMs(season, a) || from >= at + playingMs(season, b)) return []
+    return [{ a, b, shared: [a.homeTeamId, a.awayTeamId].find((id) => id && (id === b.homeTeamId || id === b.awayTeamId)) ?? null }]
+  })
+}
+
+/** Every pair of unfinished Matches played at the same time, each once. */
+export const allClashes = (season: MatchSettings, matches: Match[]) => matches.flatMap((m, i) => clashesWith(season, m, matches.slice(i + 1)))
+
 /** Unfinished Matches that name a Team, as ids. */
 const unfinishedNames = (matches: Match[]) => matches.filter((m) => m.status !== 'finished').flatMap((m) => [m.homeTeamId, m.awayTeamId]).filter((id): id is string => !!id)
 

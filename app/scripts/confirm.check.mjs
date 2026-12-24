@@ -125,7 +125,7 @@ try {
     await page.getByLabel('Kick-off time').fill('09:30')
     await button(page, 'Save kick-off').click()
     await sheet(page).getByRole('heading', { name: 'Move RTM v RE8 from 8:10 to 9:30 AM, Saturday · Kartik 28, 2083 BS (14 Nov 2026)?' }).waitFor()
-    await text(sheet(page), 'This is logged.').waitFor()
+    await sheet(page).getByText(/^Clash: .* is played at the same time, .*\nThis is logged\.$/).waitFor()
     await button(sheet(page), 'Cancel').click()
     assert.equal(calls(mock, 'set_kick_off').length, 0)
     await until(page, async () => (await page.getByLabel('Kick-off time').inputValue()) === '08:10', 'time back to saved')

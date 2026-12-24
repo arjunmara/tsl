@@ -5,7 +5,7 @@ import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, use
 import { forgetRefused, queuedFor, runCommand, send, useOutbox } from '../../domain/commands'
 import { suggestFixtures } from '../../domain/fixtures'
 import { formatDate, inZone } from '../../domain/format'
-import { matchMeta, overlayMatches, ownFormatText, seasonMatches, staleFixtures, type Match } from '../../domain/matches'
+import { allClashes, matchMeta, overlayMatches, ownFormatText, seasonMatches, staleFixtures, type Match } from '../../domain/matches'
 import { messageFor, messages } from '../../domain/messages'
 import type { Team } from '../../domain/teams'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
@@ -67,7 +67,7 @@ export function kickOffText(kickOff: string | null) {
  * The Matches tab from the Draw on (Stories 3.1, 3.2): the "Suggest fixtures" action, the Match cards, and the Draw board
  * below. The phone works out the pairings and sends the whole list in one command that needs a signal.
  */
-export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { tournamentId: string; head: Head; fallback: string; onOpenGraphics?: () => void }) {
+export function Fixtures({ tournamentId, head: h, fallback, onPublished, onOpenGraphics }: { tournamentId: string; head: Head; fallback: string; /** Told each time the read says otherwise: also when the answer to publishing was lost. */ onPublished?: (published: boolean) => void; onOpenGraphics?: () => void }) {
   const navigate = useNavigate()
   const { teams } = useTeams(tournamentId, h.season.id)
   const { slots } = useDraw(tournamentId, h.season.id)
@@ -80,6 +80,7 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
   const [notice, setNotice] = useState('')
   const [justPublished, setJustPublished] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const [clashing, setClashing] = useState<string[] | null>(null)
   const [arranging, setArranging] = useState(false)
   const inflight = useRef(false) // a swap sent, its result not on the cards yet: the versions shown are stale
   const moved = useRef<{ id: string; dir: 'up' | 'down'; idx: number } | null>(null)
@@ -91,6 +92,8 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
   const started = h.season.status === 'started'
   // After start an Organiser can still rearrange the Fixtures, each swap confirmed first (Story 3.6).
   const [asking, setAsking] = useState<{ title: string; before: string; after: string; go: () => void } | null>(null)
+
+  useEffect(() => onPublished?.(published), [published, onPublished])
 
   // After a Move up / Move down the card sits somewhere else in the list; put focus back on its button.
   useEffect(() => {
@@ -182,6 +185,13 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
     return `${sideText(s ? s.homeTeamId : m.homeTeamId, m.homeSrc, byId)} v ${sideText(s ? s.awayTeamId : m.awayTeamId, m.awaySrc, byId)}`
   }
   const waiting = pending > 0
+  /** Matches played at the same time are said first, every one of them; the Organiser can still publish. */
+  function askPublish() {
+    const lines = allClashes(h.season.settings, matches as Match[]).map(({ a, b, shared }) =>
+      `${pairName(a)} (${kickOffText(a.kickOff)}) and ${pairName(b)} (${kickOffText(b.kickOff)})${shared ? `: ${byId.get(shared)?.code ?? '?'} plays in both` : ''}.`)
+    if (lines.length) setClashing(lines)
+    else void publish()
+  }
   // Fixtures made before a Team was withdrawn, or approved, no longer match the Teams (FT-2); only said, never changed here.
   const stale = Array.isArray(teams) ? staleFixtures(matches, teams, started) : { gone: [], missing: [] }
   const codes = (ids: string[]) => ids.map((id) => byId.get(id)?.code ?? '?').join(', ')
@@ -198,7 +208,7 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
           {!isStale && <SecondaryButton label="Suggest fixtures again" onClick={() => setConfirm(true)} />}
           {waiting ? <PrimaryButton label="Publish fixtures" disabled disabledReason="Waiting for your changes to send." />
             : missing ? <PrimaryButton label="Publish fixtures" disabled disabledReason={`${missing} ${missing === 1 ? 'Match has' : 'Matches have'} no kick-off time.`} />
-            : <PrimaryButton label="Publish fixtures" onClick={() => void publish()} />}
+            : <PrimaryButton label="Publish fixtures" onClick={askPublish} />}
         </>
       ))}
     </>
@@ -308,6 +318,8 @@ export function Fixtures({ tournamentId, head: h, fallback, onOpenGraphics }: { 
       <ConfirmSheet open={!!asking} title={asking?.title ?? ''} before={asking?.before ?? ''} after={asking?.after ?? ''}
         actionLabel="Swap these two Fixtures" note={messages.logged_note} onConfirm={() => asking?.go()}
         onClose={() => (inflight.current || (moved.current = null), setAsking(null))} />
+      <ConfirmSheet open={!!clashing} title={clashing?.length === 1 ? 'Publish with 2 Matches at the same time?' : `Publish with ${clashing?.length ?? 0} clashes?`} before="Not published" after="Published"
+        note={clashing?.join('\n')} actionLabel="Publish the Fixtures anyway" onConfirm={() => void publish()} onClose={() => setClashing(null)} />
       <ConfirmSheet open={confirm} title={`Replace the ${matches.length} suggested Fixtures?`} before={`${matches.length} suggested Fixtures`}
         after="a new suggestion" actionLabel="Replace the Fixtures" destructive onConfirm={() => void suggest(true)} onClose={() => setConfirm(false)} />
     </div>

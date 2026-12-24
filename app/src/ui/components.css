@@ -147,6 +147,9 @@ a.ui-button { /* a link that looks like a button, e.g. a mailto */
 .ui-sheet-change {
   margin: var(--spacing-3) 0 var(--spacing-5);
 }
+.ui-sheet-note {
+  white-space: pre-line;
+}
 .ui-sheet-actions {
   display: flex;
   flex-wrap: wrap;

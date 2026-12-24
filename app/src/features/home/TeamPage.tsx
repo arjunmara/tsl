@@ -1,18 +1,21 @@
 import { useEffect, useId, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { forgetRefused, queuedFor, send } from '../../domain/commands'
+import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands'
 import { serverNow } from '../../domain/clock'
 import { formatDay, inZone } from '../../domain/format'
 import { candidateLine, lastOpenDay, overlayForm, registrationClosed, reopened, sameQuestions, signSignature, teamForm, type RegistrationForm, type SameQuestion } from '../../domain/registration'
 import { messageFor, messages } from '../../domain/messages'
 import { newLink } from '../../domain/teamCode'
 import { linkToken, registrationUrl, rememberLink, type Team } from '../../domain/teams'
+import { seasonProgress } from '../../domain/teamProgress'
+import { ConfirmSheet } from '../../ui/ConfirmSheet'
 import { backIcon, DestructiveButton, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { TeamMark } from '../../ui/TeamMark'
 import { teamLogoUrl } from '../../domain/teamLogo'
 import { StatusPill } from '../../ui/StatusPill'
 import { blocked } from '../auth/form'
 import { Problem } from '../auth/Screen'
+import { useOnline } from '../app/online'
 import { ClosedTeam, TeamEditor } from '../register/Register'
 import { SquadSlot } from '../register/Squad'
 import { UUID } from '../setup/Setup'
@@ -304,6 +307,29 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange, delete
       live = false
     }
   }, [team.id, s])
+  // How many of its documents are added and checked, read again when a check is sent from the form below; 'unread' offline or refused.
+  const [read, setRead] = useState<{ players: number; added: number; checked: number } | 'unread' | null>(null)
+  const [asking, setAsking] = useState(false)
+  const sent = useOutbox().entries.length
+  const online = useOnline()
+  const docs = online ? read : 'unread'
+  useEffect(() => {
+    if (s !== 'submitted' || started || !online) return
+    let live = true
+    // A read that hangs must not hold the approval back.
+    const late = setTimeout(() => setRead((r) => r ?? 'unread'), 5000)
+    void seasonProgress(seasonId).then((p) => {
+      const players = p?.teams[team.id]?.players
+      if (live) setRead(players ? { players: players.length, added: players.filter((x) => x.document).length, checked: players.filter((x) => x.document && !x.toCheck).length } : 'unread')
+    })
+    return () => {
+      live = false
+      clearTimeout(late)
+    }
+  }, [seasonId, team.id, s, started, sent, online])
+  const counted = docs && docs !== 'unread' ? docs : null
+  const unchecked = counted ? counted.players - counted.checked : 0
+  const approve = () => void review('approve_team', {}, `${team.name} is approved`)
   const open = Array.isArray(questions) ? questions.filter((q) => !answered.includes(q.playerId)) : []
 
   async function review(name: string, args: Record<string, unknown>, said: string) {
@@ -359,9 +385,15 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange, delete
       ))}
       {!started && questions === 'unread' && <p className="meta">Pending same-person questions will be checked when this is sent.</p>}
       {!started && s === 'submitted' && (
-        <PrimaryButton label="Approve team" onClick={() => void review('approve_team', {}, `${team.name} is approved`)}
-          {...blocked(open.length > 0 && 'Answer each same-person question first.')}
-        />
+        <>
+          {counted && counted.players > 0 && <p className="body">Documents: {counted.added} of {counted.players} added, {counted.checked} of {counted.players} checked.</p>}
+          {docs === 'unread' && <p className="meta">The documents can't be counted now. Check them before you approve.</p>}
+          <PrimaryButton label="Approve team" onClick={() => (unchecked > 0 ? setAsking(true) : approve())}
+            {...blocked(open.length > 0 ? 'Answer each same-person question first.' : !docs && 'Counting the documents…')} />
+          <ConfirmSheet open={asking} title={`Approve ${team.name} with ${unchecked} ${unchecked === 1 ? 'document' : 'documents'} not checked?`}
+            before={`${counted?.checked ?? 0} of ${counted?.players ?? 0} documents checked`} after={`${team.name} is approved`}
+            note="To check them first, cancel and open each Player below." actionLabel="Approve the Team anyway" onConfirm={approve} onClose={() => setAsking(false)} />
+        </>
       )}
       {!started && (s === 'submitted' || s === 'approved') && (writing ? (
         <>

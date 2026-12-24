@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands'
 import { formatDay, formatDate, inZone, toBs } from '../../domain/format'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { matchMeta, matchSeason, overlayMatches, seasonMatches, type Match } from '../../domain/matches'
+import { clashesWith, matchMeta, matchSeason, overlayMatches, seasonMatches, type Match } from '../../domain/matches'
 import type { MatchSettings } from '../../domain/tournaments'
 import { messageFor, messages } from '../../domain/messages'
 import { backIcon, IconButton, PrimaryButton } from '../../ui/Button'
@@ -34,6 +34,7 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
   const [notice, setNotice] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [match, setMatch] = useState<Match | 'missing' | 'offline' | 'unknown' | null>(null)
+  const [others, setOthers] = useState<Match[]>([])
   useEffect(() => {
     let live = true
     void (async () => {
@@ -44,11 +45,13 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
       setSeason({ editable: h.season.status === 'registration' || h.season.status === 'started', started: h.season.status === 'started', finished: h.season.status === 'finished', starts: h.season.answers.starts_on, ends: h.season.answers.ends_on, settings: h.season.settings })
       const r = await seasonMatches(h.season.id)
       const queued = await queuedFor(tournamentId)
-      const m = 'code' in r ? r.code : overlayMatches(r.matches, queued, h.season.id).find((x) => x.id === matchId) ?? 'missing'
+      const all = 'code' in r ? [] : overlayMatches(r.matches, queued, h.season.id)
+      const m = 'code' in r ? r.code : all.find((x) => x.id === matchId) ?? 'missing'
       // An old link without ?season= to a Match of an earlier Season: open it in its own Season.
       const other = m === 'missing' && !seasonParam ? await matchSeason(matchId) : null
       if (!live) return
       if (other && other !== h.season.id) return void navigate(`?season=${other}`, { replace: true })
+      setOthers(all)
       setMatch(m)
     })()
     return () => {
@@ -89,6 +92,10 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
         {typeof match === 'object' && match && season.finished && <p className="meta">{messages.season_finished}</p>}
         {typeof match === 'object' && match && season.editable && seasonId && (
           <KickOffForm key={match.version} notice={notice} setNotice={setNotice} tournamentId={tournamentId} seasonId={seasonId} match={match} starts={season.starts} ends={season.ends}
+            clashes={(kickOff) => !season.settings ? [] : clashesWith(season.settings, { ...match, kickOff }, others).map(({ b, shared }) => {
+              const other = `${sideText(b.homeTeamId, b.homeSrc, byId)} v ${sideText(b.awayTeamId, b.awaySrc, byId)}`
+              return shared ? `Clash: ${sideText(shared, null, byId)} also plays in ${other}, ${kickOffText(b.kickOff)}.` : `Clash: ${other} is played at the same time, ${kickOffText(b.kickOff)}.`
+            })}
             started={season.started} name={`${sideText(match.homeTeamId, match.homeSrc, byId)} v ${sideText(match.awayTeamId, match.awaySrc, byId)}`} />
         )}
         {typeof match === 'object' && match && season.editable && season.settings && seasonId && (
@@ -107,7 +114,7 @@ const clock = (hhmm: string) => {
   return `${Number(h) % 12 || 12}:${m} ${Number(h) >= 12 ? 'PM' : 'AM'}`
 }
 
-function KickOffForm({ tournamentId, seasonId, match, starts, ends, notice, setNotice, started, name }: { notice: string; setNotice: (s: string) => void; tournamentId: string; seasonId: string; match: Match; starts: string; ends: string; started: boolean; name: string }) {
+function KickOffForm({ tournamentId, seasonId, match, starts, ends, notice, setNotice, started, name, clashes }: { /** What to say about the Matches played at the same time as a kick-off here. */ clashes: (kickOff: string) => string[]; notice: string; setNotice: (s: string) => void; tournamentId: string; seasonId: string; match: Match; starts: string; ends: string; started: boolean; name: string }) {
   const z = match.kickOff ? inZone(match.kickOff) : { date: '', time: '' }
   const [date, setDate] = useState(z.date)
   const [time, setTime] = useState(z.time)
@@ -117,6 +124,7 @@ function KickOffForm({ tournamentId, seasonId, match, starts, ends, notice, setN
   const dateProblem = (v: string) => (!toBs(v) || (starts && v < starts) || (ends && v > ends) ? range : null)
   const ok = !!date && !!time && !dateProblem(date)
   const [asking, setAsking] = useState(false)
+  const clash = ok ? clashes(`${date}T${time}:00+05:45`) : []
 
   async function save() {
     if (saving.current) return
@@ -152,11 +160,12 @@ function KickOffForm({ tournamentId, seasonId, match, starts, ends, notice, setN
         <input id="kickoff-time" type="time" className="ui-input" value={time} onChange={(e) => setTime(e.target.value)} />
         <p className="meta">Kathmandu time.</p>
       </div>
+      <div role="status">{clash.map((c, i) => <p key={i} className="body-strong">{c}</p>)}</div>
       <PrimaryButton label="Save kick-off" onClick={() => void save()} />
       <p role="status" aria-live="polite" className="body-strong">{notice}</p>
       <Problem text={problem} />
       <ConfirmSheet open={asking} title={moveTitle(name, z, date, time)} before={match.kickOff ? kickOffText(match.kickOff) : 'Kick-off not set'}
-        after={`${formatDate(date)} · ${time}`} actionLabel="Move this kick-off" note={messages.logged_note}
+        after={`${formatDate(date)} · ${time}`} actionLabel="Move this kick-off" note={[...clash, messages.logged_note].join('\n')}
         onConfirm={() => void commit(true)}
         onClose={() => (setAsking(false), !saving.current && (setDate(z.date), setTime(z.time)))} />
     </form>
