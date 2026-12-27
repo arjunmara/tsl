@@ -47,6 +47,7 @@ async function fresh({ status = 'started' } = {}) {
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
   const json = (route, data) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) })
   await context.route(`${SUPA}/auth/v1/**`, (route) => route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : json(route, session()))
+  await context.route(`${SUPA}/storage/v1/**`, (route) => route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : json(route, { Id: 'x', Key: 'x' }))
   await context.route(`${SUPA}/rest/v1/**`, (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
@@ -66,6 +67,7 @@ async function fresh({ status = 'started' } = {}) {
       return json(route, [{ team_id: TEAM, shirt_number: p.shirt, player: { id: PL, name: p.name, date_of_birth: '2000-01-01', version: p.version, photo_path: null,
         is_cutout: null, photo_consent: [{ season_id: S, consent_given: false, given_by: null }] } }])
     }
+    if (path === '/rest/v1/eligibility_record') return json(route, mock.record ? [mock.record] : [])
     if (path === '/rest/v1/season') return json(route, [{ fixtures_published_at: '2026-11-12T00:00:00Z' }])
     if (path === '/rest/v1/match') return json(route, mock.matches)
     if (path === '/rest/v1/rpc/server_now') return json(route, new Date().toISOString())
@@ -86,6 +88,9 @@ async function fresh({ status = 'started' } = {}) {
       if (a.shirt_number) mock.player.shirt = a.shirt_number
       mock.player.version++
     } else if (cmd === 'remove_player') mock.removed = true
+    else if (cmd === 'add_eligibility') {
+      mock.record = { id: a.record_id, player_id: a.player_id, document_type: a.document_type, document_number: null, scan_name: null, scan_path: null, scan_uploaded_at: null, verified_at: null, version: 1 }
+    } else if (cmd === 'edit_eligibility') Object.assign(mock.record, { document_number: a.document_number, version: mock.record.version + 1 })
     return json(route, { ok: true, code: null, message: 'ok', version: 2 })
   })
   await context.addInitScript((v) => localStorage.setItem('sb-fake-auth-token', v), JSON.stringify(session()))
@@ -209,6 +214,38 @@ try {
     assert.equal(calls(mock, 'add_player').length, 0)
     assert.equal(await page.getByText('Hari Rana added.').count(), 0, 'a cancelled add said it was added')
     assert.equal(await page.getByLabel("Player's name", { exact: true }).last().inputValue(), 'Hari Rana', 'the form was cleared')
+    await context.close()
+  }
+  // --- A Team that arrives late (0085): a first document saves with no sheet, still sent as confirmed; it can be verified, and the logo changed.
+  {
+    const { context, mock, page } = await fresh()
+    await openTeam(page)
+    const c = page.locator('.squad-card').first()
+    await c.getByLabel('Document type', { exact: true }).selectOption('emis')
+    await until(page, async () => calls(mock, 'add_eligibility').length === 1, 'first document sent')
+    assert.equal(calls(mock, 'add_eligibility')[0].confirmed, true)
+    assert.equal(await sheet(page).count(), 0, 'filling a blank asked')
+    await c.getByLabel('Document number', { exact: true }).fill('430010248')
+    await c.getByLabel('Document number', { exact: true }).blur()
+    await button(c, 'Mark verified').click()
+    await until(page, async () => calls(mock, 'verify_eligibility').length === 1, 'verify sent')
+    // Changing what is saved still asks.
+    await c.getByLabel('Document number', { exact: true }).fill('99')
+    await c.getByLabel('Document number', { exact: true }).blur()
+    await sheet(page).getByRole('heading', { name: "Change Ram Thapa's document number from 430010248 to 99?" }).waitFor()
+    await button(sheet(page), 'Cancel').click()
+    await button(page, "Close Ram Thapa's card").last().click()
+    await page.getByText('Choose a logo', { exact: true }).waitFor()
+    assert.equal(await page.getByLabel('Team name', { exact: true }).count(), 0, 'the name can be changed after start')
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+    await page.locator('input[type=file][accept="image/*"]').first().setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png })
+    await until(page, async () => calls(mock, 'set_team_profile').length === 1, 'logo sent')
+    // On a laptop the document check opens too, with no "Ask for a new photo": a started Season's Team can't be returned.
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await button(page, 'Check 1 document').click()
+    assert.equal(await button(page, 'Ask for a new photo').count(), 0, 'a Team could be returned after start')
+    await button(page, 'It matches, show the next one').click()
+    await until(page, async () => calls(mock, 'verify_eligibility').length === 2, 'verify sent from the document check')
     await context.close()
   }
   // --- Offline: a confirmed change queues with `confirmed` and replays with no second sheet.

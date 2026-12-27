@@ -1020,3 +1020,9 @@ Check: open a Team's Registration link on a phone, choose a logo and add an emai
 ## Apply 0084_deleted_team_logos.sql (FT-18)
 
 Apply after 0083 on **tsl-test**, as `postgres` in the SQL Editor; safe to run again, and run it again if 0083 is ever run again. A deleted Team's logos are now removed on the next hourly `delete-scans` run, like its photos, documents and signatures, instead of waiting until they are a day old. The function itself needs no new deploy if it was redeployed for 0083.
+
+## Apply 0085_matchday_team_updates.sql (late Teams)
+
+Apply after 0084 on **tsl-test**, as `postgres` in the SQL Editor; safe to run again, and run it again if 0083 or an earlier file is ever run again. Older previews keep working. For a Team that brings its papers on the day: an Organiser may send a Team for review before its Players have documents (a Team manager still can't), and after the start may still change its logo and contacts (`set_team_profile`, new action `edit_profile`) and mark a document verified. A Registration link stays closed after the start, and the Team's name, code and kit colour stay fixed.
+
+Check, on a throwaway tournament: add a Team with enough Players and no documents, tap "Send this Team for review", then approve it. After "Start tournament", open the Team, choose a logo, open a Player, add the document and tap "Mark verified". `check.sh` covers who may, a Registration link after the start and a finished Season.

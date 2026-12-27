@@ -517,6 +517,7 @@ export const ne: Record<string, string> = {
   'Squad needs at least {starters} Players. You have {n}.': 'स्क्वाडमा कम्तीमा {starters} जना खेलाडी चाहिन्छ। तपाईंसँग {n} जना छन्।',
   Review: 'समीक्षा',
   'Sent for review. You can still change the Squad until the deadline.': 'समीक्षाका लागि पठाइयो। म्याद सकिनु अघि तपाईंले स्क्वाड अझै बदल्न सक्नुहुन्छ।',
+  'Players who still need a document: {n}. You can send the Team now and add the documents when it arrives.': 'कागजात बाँकी खेलाडी: {n}। टोली अहिले नै पठाउन सक्नुहुन्छ र कागजात टोली आइपुगेपछि थप्न सक्नुहुन्छ।',
   'When the Squad and Staff are complete, send them to the organiser.': 'स्क्वाड र स्टाफ पूरा भएपछि आयोजकलाई पठाउनुहोस्।',
   'Send this Team for review': 'यो टिम समीक्षाका लागि पठाउनुहोस्',
   'Sending the Team…': 'टिम पठाउँदै…',
