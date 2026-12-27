@@ -27,7 +27,8 @@ import { hasDocument, squadProgress } from '../../domain/squadProgress'
 type Run = (name: string, args: Record<string, unknown>, versionOf?: string, upload?: Upload, change?: Ask | 'given') => Promise<string | null>
 /**
  * What a change says on the Confirm sheet once the Season has started (FR-16): the question, before → after and the button.
- * 'given' = the caller's own sheet already confirmed it (a removal). Without one, a command is sent as it is.
+ * 'given' = nothing to ask: the caller's own sheet confirmed it (a removal), or it only fills a blank (a first photo or document).
+ * Without one, a command is sent as it is.
  */
 type Ask = { title: string; before: string; after: string; actionLabel: string }
 /** What run answers when the Confirm sheet was cancelled: nothing was sent, and it is not a problem to show. */
@@ -140,7 +141,7 @@ export function Squad({ form, reload }: { form: RegistrationForm; reload: () => 
   const players = (
     <>
           {!confirming && <Progress form={form} />}
-          {docked && <DocumentCheck form={form} reload={reload} />}
+          {form.organiser && desk && <DocumentCheck form={form} reload={reload} />}
           <section className="card squad" id="step-players">
             <h2 className="body-strong">{t('Players')} · {form.players.length}</h2>
             {starters !== null && maxBench !== null && (
@@ -578,7 +579,8 @@ function EligibilityProof({ player: p, form, run }: { player: SquadPlayer; form:
   async function store(fields: Record<string, unknown>, upload?: Upload) {
     setProblem(null)
     const id = e?.id ?? created.current
-    const ask = changeAsk(p.name, [
+    const was = { document_type: e?.documentType, document_number: e?.documentNumber, scan_name: e?.scanName }
+    const ask = Object.keys(was).every((k) => !(k in fields) || !was[k as keyof typeof was]) ? 'given' : changeAsk(p.name, [
       ...('document_type' in fields ? [[t('document type'), documentLabel(e?.documentType ?? null) || t('none'), documentLabel(String(fields.document_type)) || t('none')] as Part] : []),
       ...('document_number' in fields ? [[t('document number'), e?.documentNumber || t('none'), String(fields.document_number) || t('none')] as Part] : []),
       ...('scan_name' in fields ? [[t('document scan'), e?.scanName ?? t('none'), String(fields.scan_name)] as Part] : []),
@@ -670,7 +672,6 @@ const numberWord = (type: string | null) => (type === 'emis' ? t('EMIS number') 
  * "Mark verified" sends verify_eligibility (versioned); a paper-sheet record without a scan can be verified too.
  */
 function ScanViewer({ player: p, record: e, run }: { player: SquadPlayer; record: Eligibility; run: Run }) {
-  const confirming = useContext(Confirming)
   const [url, setUrl] = useState<string | null>(null)
   const [full, setFull] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -712,7 +713,7 @@ function ScanViewer({ player: p, record: e, run }: { player: SquadPlayer; record
       {(url || !e.scanPath) && e.documentNumber && (
         <>
           <p className="body">{t('Document number')}: <span className="body-strong">{e.documentNumber}</span></p>
-          {!confirming && <PrimaryButton label={t('Mark verified')} onClick={() => void verify()} {...blocked(busy && t('Saving…'))} />}
+          <PrimaryButton label={t('Mark verified')} onClick={() => void verify()} {...blocked(busy && t('Saving…'))} />
         </>
       )}
       <Problem text={problem} />
@@ -824,7 +825,7 @@ function PhotoSection({ id, name, photo, form, run }: { id: string; name: string
     const path = `${form.team.tournamentId}/${form.team.id}/${id}/${crypto.randomUUID()}.webp`
     const refused = await run('set_photo', { person_id: id, photo_path: path, is_cutout: cutout }, id,
       { bucket: photoBucket, path, blob, contentType: blob.type || 'image/webp', upsert: false },
-      changeAsk(name, [[t('photo'), photo ? t('the current photo') : t('no photo'), t('the new photo')]]))
+      photo ? changeAsk(name, [[t('photo'), t('the current photo'), t('the new photo')]]) : 'given')
     // Refused (upload or command): the stored photo, if any, shows again.
     if (refused) show(null)
     picked.current = null
@@ -1114,6 +1115,7 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
     setBusy(false)
   }
   const tm = form.team
+  const noDocument = form.organiser ? form.players.filter((p) => !hasDocument(p, true)).length : 0
   const missing = !form.organiser && !tm.logoPath ? t(messages.logo_missing) : !form.organiser && !tm.phone && !tm.email ? t(messages.contact_missing) : !signing ? false : !agreed ? t('Tick that you agree to the rules first.') : signer.trim().length < 2 ? t('Type your full name first.')
     : !inked ? t('Draw your signature first.') : false
   return (
@@ -1144,6 +1146,7 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
             <p className="meta">{t('Signed by {name} on {date}', { name: form.acceptance.signerName, date: formatDay(inZone(form.acceptance.signedAt).date) })}</p>
           )}
           <p className="body">{t('When the Squad and Staff are complete, send them to the organiser.')}</p>
+          {noDocument > 0 && <p className="meta">{t('Players who still need a document: {n}. You can send the Team now and add the documents when it arrives.', { n: noDocument })}</p>}
           <PrimaryButton label={t('Send this Team for review')} onClick={() => void submit()} {...blocked(busy ? t('Sending the Team…') : missing)} />
         </>
       )}

@@ -256,13 +256,25 @@ export function TeamEditor({ form, setForm, load }: {
     void reload()
   }
 
-  // A started Season: the Team's own details are fixed; only the Squad changes, each change confirmed first.
-  if (form.seasonStatus === 'started') return <><TeamCard form={form} /><Squad form={form} reload={reload} /></>
+  const logo = <LogoField form={form} onPick={(upload) => void saveProfile({ logo_path: upload.path }, upload)} />
+  // A started Season: the Team's name, code and kit are fixed; an Organiser still adds its logo and changes the Squad.
+  if (form.seasonStatus === 'started') {
+    return (
+      <>
+        <TeamCard form={form} />
+        <section className="card">
+          {logo}
+          <Problem text={problem} />
+        </section>
+        <Squad form={form} reload={reload} />
+      </>
+    )
+  }
   return (
     <>
       <section className="card" id="step-team">
         <h2 className="body-strong">{t('Team')}</h2>
-        <LogoField form={form} onPick={(upload) => void saveProfile({ logo_path: upload.path }, upload)} />
+        {logo}
         <Field label={t('Team name')} value={tm.name} required requiredMessage={t(messages.team_name_required)} autoComplete="off"
           validate={(v) => (v.length > 80 ? t(messages.name_long) : null)} onSave={(name) => void save({ name })} />
         <Field label={t('Team code')} value={tm.code} required requiredMessage={t(messages.team_code_required)} autoComplete="off"

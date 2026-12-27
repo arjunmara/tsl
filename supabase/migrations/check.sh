@@ -1552,9 +1552,9 @@ q "insert into auth.users (id, is_anonymous) values ('$G6', true)" >/dev/null
 obj $A player-photos "$T5/$Q/$Q1/$QV.webp" >/dev/null || fail "paper: Organiser cannot upload a photo"
 [ "$(ae $A 1412 $Q $Q1 $QR "'birth_certificate', '12-34'")|$(sp_ $A 1413 $Q $Q1 "$(pv $Q1), '$T5/$Q/$Q1/$QV.webp', true")" = 'ok|ok' ] \
   || fail "paper: Organiser adds Eligibility and a photo"
-# FT-11: Rita has no document yet, so sending is refused; an Organiser's paper record needs no scan.
-[ "$(tc $A "submit_team('$(cmd 8210)', '$Q')")|$(ae $A 8211 $Q $Q2 b1111111-0000-4000-8000-000000000012 "'emis', '55'")" = 'documents_missing|ok' ] \
-  || fail "paper: sent with a Player missing a document"
+# 0085: Rita has no document yet, and the Organiser may still send the Team; a paper record needs no scan.
+[ "$(tc $A "submit_team('$(cmd 8210)', '$Q')")|$(ae $A 8211 $Q $Q2 b1111111-0000-4000-8000-000000000012 "'emis', '55'")" = 'ok|ok' ] \
+  || fail "paper: not sent with a Player missing a document"
 [ "$(tc $A "submit_team('$(cmd 1414)', '$Q')")|$(q "select status from app.team where id='$Q'")" = 'ok|submitted' ] || fail "paper: Organiser sends the Team"
 q "delete from app.eligibility_record where id = 'b1111111-0000-4000-8000-000000000012'" >/dev/null # the verify section adds Rita's own
 [ "$(q "select count(*) filter (where actor is distinct from '$A')||'/'||(count(*) > 0) from app.activity_log where command_id between '$(cmd 1400)' and '$(cmd 1414)'")" = 0/true ] \
@@ -1622,9 +1622,9 @@ for f in "scans_to_delete()" "scans_deleted('{}')"; do
 done
 [ "$(q "select count(*) from app.eligibility_record where verified_at is not null and id <> '$R2'")" = 0 ] || fail "leak: a refused verify wrote"
 
-# Refusals in words: no record, not in the Squad, no number yet, a started Season, a stale version (conflict without the path).
+# Refusals in words: no record, not in the Squad (a started Season's too, 0085), no number yet, a stale version (conflict without the path).
 [ "$(ae $A 1505 $Q $Q2 $QR2 "'emis'")" = ok ] || fail "verify: fixture record without a number"
-[ "$(vf $A 1506 $Q $P1 1)|$(vf $A 1507 $Q $Q2 1)|$(vf $A 1508 $Z $P1 1)" = 'player_missing|document_incomplete|season_started' ] \
+[ "$(vf $A 1506 $Q $P1 1)|$(vf $A 1507 $Q $Q2 1)|$(vf $A 1508 $Z $P1 1)" = 'player_missing|document_incomplete|player_missing' ] \
   || fail "verify: refusals"
 [ "$(as $A "select r->>'message' from app.verify_eligibility('$(cmd 1509)', '$Q', '$Q2', 1) r")" = 'Add the document type and number first.' ] \
   || fail "verify: incomplete in words"
@@ -5066,6 +5066,7 @@ q "insert into app.match (id, tournament_id, season_id, stage, round, ord, home_
 psql < "$dir/0076_withdrawn_forfeits.sql" >/dev/null || fail "0076: re-run failed"
 psql < "$dir/0083_team_logo_contact.sql" >/dev/null || fail "0083: re-run failed"  # 0076 re-created public_page without the logos
 psql < "$dir/0084_deleted_team_logos.sql" >/dev/null || fail "0084: re-run failed"
+psql < "$dir/0085_matchday_team_updates.sql" >/dev/null || fail "0085: re-run failed"
 [ "$(ffo 114)|$(q "select results_void from app.team where id = '$(fwt 113)'")|$(ffo 111)" = 'F111:4-1|f|F111:0-2' ] || fail "0076: backfill: $(ffo 114)"
 
 # --- 0080 (FT-12): Teams register themselves from the Season's open link. A organises T80 (S80 in registration, deadline 2099); B is not a member;
@@ -5371,7 +5372,16 @@ q "insert into storage.objects (bucket_id, name) values ('team-logos', '$(l83 2 
 [ "$(svc "select app.logos_to_delete()")" = "$(l83 1 2)" ] || fail "0084: a Team's own logo is listed"
 [ "$(tc $A "delete_team('$(cmd 84001)', '$(t83 2)')")|$(svc "select string_agg(x, ',' order by x) from app.logos_to_delete() x")" = "ok|$(l83 1 2),$(l83 2 1)" ] || fail "0084: a deleted Team's logo"
 # A returning Team brings its logo and contacts.
-q "update app.season set status = 'started' where id = '$S83'; update app.season set status = 'finished' where id = '$S83';
+q "update app.season set status = 'started' where id = '$S83'" >/dev/null
+# 0085: after the start an Organiser still adds a logo and a contact, and checks a late document; name, code and a Registration link stay closed.
+P85=9f111111-0000-4000-8000-000000008501 R85=bf111111-0000-4000-8000-000000008501
+[ "$(up83 $A "$(l83 5 1)")|$(pr83 $A 85001 5 "logo_path => '$(l83 5 1)', phone => '9822222222'")|$(row83 5)" = '0|ok|1.webp|9822222222|-|-' ] || fail "0085: logo after the start $(row83 5)"
+[ "$(pr83 $GL2 85002 3 "phone => '9833333333'")|$(pr83 $B 85003 5 "phone => '9833333333'")|$(tc $A "edit_team('$(cmd 85004)', '$(t83 5)', $(ver "$(t83 5)"), name => 'Late')")" = 'season_started|not_authorized|season_started' ] || fail "0085: who edits after the start"
+[ "$(tc $A "add_player('$(cmd 85005)', '$(t83 5)', '$P85', 'Late Rana', 9, '$grown', false, confirmed => true)")|$(tc $A "add_eligibility('$(cmd 85006)', '$(t83 5)', '$P85', '$R85', 'emis', '85', confirmed => true)")" = 'ok|ok' ] || fail "0085: a late Player and document"
+[ "$(vf $B 85007 "$(t83 5)" $P85 1)|$(vf $GL2 85008 "$(t83 5)" $P85 1)|$(vf $A 85009 "$(t83 5)" $P85 1)|$(q "select verified_by from app.eligibility_record where id = '$R85'")" = "not_authorized|not_authorized|ok|$A" ] || fail "0085: verify after the start"
+q "update app.season set status = 'finished' where id = '$S83'" >/dev/null
+[ "$(pr83 $A 85010 5 "phone => '9844444444'")|$(vf $A 85011 "$(t83 5)" $P85 2)" = 'season_finished|season_finished' ] || fail "0085: a finished Season"
+q "
 insert into app.season (id, tournament_id, number, status) values ('$(t83 90)', '$T83', 2, 'registration')" >/dev/null
 [ "$(tc $A "add_returning_teams('$(cmd 83030)', '$(t83 90)', '[{\"from_team_id\": \"$(t83 1)\", \"team_id\": \"$(t83 91)\", \"link_id\": \"$(t83 91)\", \"token_hash\": \"$(hash logo91)\"}]')")|$(row83 91)" = 'ok|1.webp|9811111111|me@x.test|-' ] || fail "0083: returning Team $(row83 91)"
 

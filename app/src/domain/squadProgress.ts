@@ -1,7 +1,7 @@
 /** What a Squad still needs before it can be sent, worked out from the form itself (no stored percentage). */
 type P = { id: string; eligibility: { documentType: string | null; documentNumber: string; scanName: string | null; verified: boolean } | null; photo: unknown }
 
-/** The same rule submit_team uses (migration 0079): type and number, plus a scan unless verified or entered by an Organiser. */
+/** What counts as a document: type and number, plus a scan unless verified or entered by an Organiser. submit_team asks it of a Team manager only (0085). */
 export const hasDocument = (p: P, organiser = false) => {
   const e = p.eligibility
   return !!(e?.documentType && e.documentNumber && (e.scanName || e.verified || organiser))

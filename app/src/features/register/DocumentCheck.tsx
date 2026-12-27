@@ -55,8 +55,8 @@ function Desk({ ids, form, reload, refused, setRefused, close }: {
   const player = left.find((p) => p.id === at) ?? left[0]
   const e = player?.eligibility
   const path = e?.scanPath ?? null
-  // Only a Team that was sent can be returned.
-  const canRefuse = sent(form)
+  // Only a Team that was sent can be returned, and none once the Season has started.
+  const canRefuse = sent(form) && form.seasonStatus !== 'started'
 
   useEffect(() => {
     if (!path) return
