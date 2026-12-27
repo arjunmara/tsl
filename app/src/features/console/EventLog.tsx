@@ -33,7 +33,7 @@ export function EventLog({ c, waiting, onEdit, onShare }: { c: Console; waiting:
             const text = eventText(e, team(e))
             return (
               <li key={e.id} className="body event-goal" data-event={e.id}>
-                <span aria-hidden="true">{icons[e.kind as EventKind]}</span>
+                <span aria-hidden="true">{e.card === 'red' ? '🟥' : icons[e.kind as EventKind]}</span>
                 <span className="body-strong">{eventMinute(e, c.rules)}</span>
                 <span className="event-goal-text">{text}</span>
                 {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>{t('Waiting')}</span>}
