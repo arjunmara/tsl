@@ -65,8 +65,10 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   // The last scoring state seen: whether this phone held scoring, and the Match's version and event stamp.
   const seen = useRef({ holder: false, version: 0, stamp: null as string | null })
   // The open picker: a goal's scorer, a goal's assist, or the steps of an event (card colour, Player off, ...).
-  const [picker, setPicker] = useState<{ team: string } | { assist: string } | { ev: EventKind; card?: 'yellow' | 'red'; off?: string } | null>(null)
+  const [picker, setPicker] = useState<{ team: string } | { assist: string } | { ev: EventKind; card?: 'yellow' | 'red'; off?: string; second?: string } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  /** A sending-off for a second yellow is two events: the red card's id and its yellow's, so Undo takes both away. */
+  const [sentOff, setSentOff] = useState<{ red: string; yellow: string } | null>(null)
   // "Start half-time" can be taken back for 8 seconds (Story 7.3); resume: the clock was running before it.
   const [half, setHalf] = useState<{ resume: boolean; text: string } | null>(null)
   // The Overlay's manual scene ('auto' when none), read from the server.
@@ -429,7 +431,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   }
 
   // Records a card, foul, sub, timeout or missed penalty at once (offline too); same outbox scope as goals and the clock.
-  function record(kind: EventKind, tm: ConsoleTeam, player: string | null, on: string | null, card: 'yellow' | 'red' | null) {
+  function record(kind: EventKind, tm: ConsoleTeam, player: string | null, on: string | null, card: 'yellow' | 'red' | null): string | undefined {
     if (!c || typeof c === 'string') return
     const at = serverNow()
     const id = crypto.randomUUID()
@@ -438,15 +440,17 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       teamId: tm.teamId, playerId: player, playerOnId: on, card, clockMs: Math.floor(elapsedAt(c.clock, at)), version: 1 }
     setProblem(null)
     setNotice('')
-    setC({ ...c, events: [e, ...c.events] })
+    // Two events can be recorded in one tap (a second yellow and its red), so this adds to what is there now.
+    setC((x) => (x && typeof x === 'object' ? { ...x, events: [e, ...x.events] } : x))
     setToast(id)
     setHalf(null)
     void noteVersion(id, 1)
     void send('record_event', { season_id: scope, match_id: matchId, kind, team_id: tm.teamId, player_id: player, player_on_id: on, card, period: e.period, minute: e.minute,
       clock_ms: e.clockMs, at: e.enteredAt }, { scope: matchId, commandId: id }).then(settle)
+    return id
   }
-  // The picker's steps for an event: card colour, then Player; Team; Player off, then Player coming on; Player.
-  function stepOf(f: { ev: EventKind; card?: 'yellow' | 'red'; off?: string }): { title: string; groups?: PickGroup[]; extras?: { label: string; value: string; reason?: string }[]; pick: (who: string) => boolean } | null {
+  // The picker's steps for an event: card colour, then Player (a second yellow asks whether to send the Player off; closing it records nothing); Team; Player off, then Player coming on; Player.
+  function stepOf(f: { ev: EventKind; card?: 'yellow' | 'red'; off?: string; second?: string }): { title: string; groups?: PickGroup[]; extras?: { label: string; value: string; reason?: string }[]; pick: (who: string) => boolean } | null {
     if (!c || typeof c === 'string' || !home || !away) return null
     const pair = [home, away]
     const everyone = (tm: ConsoleTeam): PickGroup => {
@@ -456,8 +460,22 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     const owner = (id: string) => c.teams.find((tm) => tm.squad.some((p) => p.playerId === id))
     const teams = (verb: string, reason?: (tm: ConsoleTeam) => string | null) => pair.map((tm) => ({ label: t('{verb} for {team}', { verb, team: tm.name }), value: tm.teamId, reason: reason?.(tm) ?? undefined }))
     const byTeam = (id: string) => c.teams.find((tm) => tm.teamId === id)
+    if (f.second) {
+      const id = f.second
+      const tm = owner(id)
+      const name = tm?.squad.find((p) => p.playerId === id)?.name ?? ''
+      return { title: t('Second yellow card for {name}. Send off?', { name }), extras: [{ label: t('Send {name} off', { name }), value: 'off' }, { label: t('Keep {name} on the pitch', { name }), value: 'keep' }],
+        pick: (v) => {
+          const yellow = tm && record('card', tm, id, null, 'yellow')
+          const red = tm && v === 'off' && record('card', tm, id, null, 'red')
+          if (yellow && red) setSentOff({ red, yellow })
+          return false
+        } }
+    }
     if (f.ev === 'card' && !f.card) return { title: t('Which card?'), extras: [{ label: t('Give yellow card'), value: 'yellow' }, { label: t('Give red card'), value: 'red' }], pick: (v) => (setPicker({ ev: 'card', card: v as 'yellow' | 'red' }), true) }
-    if (f.ev === 'card') return { title: f.card === 'red' ? t('Who got the red card?') : t('Who got the yellow card?'), groups: pair.map(everyone), pick: (id) => (owner(id) && record('card', owner(id)!, id, null, f.card!), false) }
+    const booked = (id: string) => c.events.some((e) => e.kind === 'card' && e.card === 'yellow' && e.playerId === id)
+    if (f.ev === 'card') return { title: f.card === 'red' ? t('Who got the red card?') : t('Who got the yellow card?'), groups: pair.map(everyone),
+      pick: (id) => f.card === 'yellow' && booked(id) ? (setPicker({ ev: 'card', second: id }), true) : (owner(id) && record('card', owner(id)!, id, null, f.card!), false) }
     if (f.ev === 'foul') return { title: t('Which Team fouled?'), extras: teams(t('Record foul')), pick: (id) => (byTeam(id) && record('foul', byTeam(id)!, null, null, null), false) }
     if (f.ev === 'timeout') return { title: t('Which Team takes the timeout?'), extras: teams(t('Record timeout'), (tm) => timeoutReason(c, tm)), pick: (id) => (byTeam(id) && record('timeout', byTeam(id)!, null, null, null), false) }
     if (f.ev === 'missed_penalty') return { title: t('Who missed the penalty?'), groups: pair.map(everyone), pick: (id) => (owner(id) && record('missed_penalty', owner(id)!, id, null, null), false) }
@@ -487,6 +505,11 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     const cid = crypto.randomUUID()
     appliedIds.push(cid)
     void send('delete_event', { season_id: scope, event_id: id }, { scope: id, versionOf: id, commandId: cid }).then(settle)
+  }
+  async function undo(id: string) {
+    const yellow = sentOff?.red === id ? sentOff.yellow : null
+    await takeAway(id)
+    if (yellow) await takeAway(yellow)
   }
   const patch = (id: string, p: Partial<MatchEvent>) => (events: MatchEvent[]) => events.map((x) => (x.id === id ? { ...x, ...p } : x))
   const toastEvent = c.events.find((x) => x.id === toast)
@@ -616,7 +639,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
           )}
           {live && !fin && !c.clock.interval && <GoalButtons home={home} away={away} kits={kits} onGoal={(tm) => setPicker({ team: tm.teamId })} />}
           {toastEvent && live && <UndoToast key={toastEvent.id} label={toastEvent.kind === 'goal' ? t('Goal recorded') : t('Event recorded')} text={toastText ?? ''}
-            onUndo={() => void takeAway(toastEvent.id)}
+            onUndo={() => void undo(toastEvent.id)}
             onAddAssist={toastEvent.kind !== 'goal' || toastEvent.ownGoal ? null : () => (setToast(null), setPicker({ assist: toastEvent.id }))} onExpire={() => setToast(null)} />}
           {half && live && !fin && <UndoToast key="half" label={t('Half-time started')} text={half.text} onAddAssist={null} onExpire={() => setHalf(null)}
             onUndo={() => (setHalf(null), void clockStep('undo', half.resume ? 1 : 0))} />}

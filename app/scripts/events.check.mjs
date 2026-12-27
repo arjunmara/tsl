@@ -45,7 +45,7 @@ const ev = (id, kind, team, period, extra = {}) => ({ id, kind, period, minute: 
   own_goal: false, version: 1, ...extra })
 // M1: futsal, paused at 5:30 of the 2nd half. M2: 11-a-side style (no fouls or timeouts, 2 substitutions, both used by RTM). M3: 20:00 of the 1st half with 5 RTM fouls.
 // M4: extra time with 5 RTM fouls from the 2nd half.
-const mock = { calls: [], events: {}, conflict: false }
+const mock = { calls: [], events: {}, conflict: false, offline: false }
 const matches = [
   { id: mid(1), rules: futsal, clock: frozen(2, 330000) }, { id: mid(2), rules: limited, clock: frozen(2, 330000) },
   { id: mid(3), rules: futsal, clock: frozen(1, 1200000) }, { id: mid(4), rules: { ...futsal, extra_time_periods: 2 }, clock: frozen(3, 60000) },
@@ -96,6 +96,7 @@ async function ctx() {
   const json = (route, data) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) })
   await context.route(`${SUPA}/auth/v1/**`, (route) => route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : json(route, session(ORG, false)))
   await context.route(`${SUPA}/rest/v1/**`, (route) => {
+    if (mock.offline) return route.abort('internetdisconnected')
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const path = new URL(req.url()).pathname
@@ -179,7 +180,7 @@ try {
   await text(op, 'Red card · RTM Player 2 26′').waitFor()
   assert.equal(await op.getByRole('group', { name: 'Event recorded' }).count(), 1)
   assert.equal(await op.getByRole('button', { name: 'Add assist' }).count(), 0, 'Add assist on a card')
-  assert.deepEqual(await rows(op), ['🟨 26′ Red card · RTM Player 2 Edit event'])
+  assert.deepEqual(await rows(op), ['🟥 26′ Red card · RTM Player 2 Edit event'])
   assert.equal(await scoreText(op), '0 – 0')
 
   // Power play for the opponent: counts down with the clock (paused here, so it holds), never in a live region.
@@ -284,7 +285,7 @@ try {
   await sent('edit_event', 1)
   const ed = calls('edit_event')[0]
   assert.deepEqual([ed.event_id, ed.expected_version, ed.player_id, ed.own_goal, ed.minute], [red, 1, pid(1, 3), false, 27])
-  assert.ok((await rows(op)).includes('🟨 27′ Red card · RTM Player 3 Edit event'))
+  assert.ok((await rows(op)).includes('🟥 27′ Red card · RTM Player 3 Edit event'))
   // A foul has no Player to edit; Delete event names the event.
   const foul = calls('record_event')[2].command_id
   await op.locator(`[data-event="${foul}"]`).getByRole('button').click()
@@ -304,6 +305,66 @@ try {
   await op.waitForTimeout(500)
   assert.deepEqual(await op.getByRole('alert').allInnerTexts(), ["Couldn't save"], 'the conflict is left to the hand-back')
   mock.conflict = false
+
+  // A second yellow to one Player asks first (FT-20). The first is recorded at once.
+  const yellow = async (who) => {
+    await button(op, 'Record card').click()
+    await dialog(op).getByRole('button', { name: 'Give yellow card', exact: true }).click()
+    await dialog(op).getByRole('button', { name: who, exact: false }).click()
+  }
+  const cards = () => calls('record_event').filter((x) => x.kind === 'card' && x.player_id === pid(2, 3)).map((x) => x.card)
+  const ofRe3 = async () => (await rows(op)).filter((x) => x.includes('card · RE8 Player 3'))
+  const base0 = calls('record_event').length
+  const gone0 = calls('delete_event').length
+  await yellow('RE8 Player 3')
+  await closed(op)
+  await sent('record_event', base0 + 1)
+  // Closing the question records nothing.
+  await yellow('RE8 Player 3')
+  await text(op, 'Second yellow card for RE8 Player 3. Send off?').waitFor()
+  assert.deepEqual(await tiles(op), ['Send RE8 Player 3 off', 'Keep RE8 Player 3 on the pitch'])
+  await dialog(op).getByRole('button', { name: 'Cancel', exact: true }).click()
+  await closed(op)
+  assert.deepEqual(cards(), ['yellow'], 'a closed question recorded a card')
+  assert.equal((await ofRe3()).length, 1)
+  // "Send off" records the yellow, then the red; Undo takes both away and leaves the first yellow.
+  await yellow('RE8 Player 3')
+  await button(op, 'Send RE8 Player 3 off').click()
+  await sent('record_event', base0 + 3)
+  assert.deepEqual(cards(), ['yellow', 'yellow', 'red'])
+  assert.deepEqual(await ofRe3(), ['🟥 26′ Red card · RE8 Player 3 Edit event', '🟨 26′ Yellow card · RE8 Player 3 Edit event', '🟨 26′ Yellow card · RE8 Player 3 Edit event'])
+  await button(op, 'GOAL RE8').click()
+  assert.ok(!(await tiles(op)).some((x) => x.startsWith('RE8 Player 3 ')), 'a sent-off Player is still on the pitch')
+  await op.keyboard.press('Escape')
+  await closed(op)
+  await button(op, 'Undo').click()
+  await sent('delete_event', gone0 + 2)
+  assert.deepEqual(await ofRe3(), ['🟨 26′ Yellow card · RE8 Player 3 Edit event'])
+  // "Keep on the pitch" records only the yellow.
+  await yellow('RE8 Player 3')
+  await button(op, 'Keep RE8 Player 3 on the pitch').click()
+  await sent('record_event', base0 + 4)
+  assert.deepEqual(cards(), ['yellow', 'yellow', 'red', 'yellow'])
+  assert.equal((await ofRe3()).length, 2)
+  // Offline: the same question; both cards wait on the phone, Undo drops both, and they go in order once the signal is back.
+  const waits = (n) => op.waitForFunction((k) => document.querySelectorAll('.event-waiting').length === k, n, { timeout: 8000 })
+  const held = await op.locator('.event-waiting').count()
+  mock.offline = true
+  await op.context().setOffline(true)
+  await yellow('RE8 Player 3')
+  await button(op, 'Send RE8 Player 3 off').click()
+  await waits(held + 2)
+  await button(op, 'Undo').click()
+  await waits(held)
+  assert.equal((await ofRe3()).length, 2, 'Undo offline left a card')
+  await yellow('RE8 Player 3')
+  await button(op, 'Send RE8 Player 3 off').click()
+  await waits(held + 2)
+  assert.equal(calls('record_event').length, base0 + 4, 'sent while offline')
+  mock.offline = false
+  await op.context().setOffline(false)
+  await sent('record_event', base0 + 6)
+  assert.deepEqual(cards().slice(-2), ['yellow', 'red'])
 
   // 11-a-side style Format: no Foul and no Timeout button; the substitution limit disables the Team with its reason.
   await open(op, 2, 'Group A · RTM v RE8')
