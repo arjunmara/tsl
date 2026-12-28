@@ -1027,6 +1027,6 @@ Apply after 0084 on **tsl-test**, as `postgres` in the SQL Editor; safe to run a
 
 Check, on a throwaway tournament: add a Team with enough Players and no documents, tap "Send this Team for review", then approve it. After "Start tournament", open the Team, choose a logo, open a Player, add the document and tap "Mark verified". `check.sh` covers who may, a Registration link after the start and a finished Season.
 
-## Apply 0086_emis_no_scan.sql (EMIS number without a photo)
+## Apply 0086_document_number_only.sql (scans optional)
 
-Apply after 0085 on **tsl-test**, as `postgres` in the SQL Editor, **before** the app change goes out: until then a Team manager can add an EMIS number without a photo but sending the Team is refused (`documents_missing`). Safe to run again, and run it again if 0085 or an earlier file is ever run again. For now a Team manager may send a Team whose Players have an EMIS number without a scan; the Organiser looks each number up on the government website and marks it verified. Birth certificate, Citizenship and Passport still need the scan. To ask for the EMIS scan again: run 0085 again and make `scanOptional` in `app/src/domain/squadProgress.ts` return false.
+Apply after 0085 on **tsl-test**, as `postgres` in the SQL Editor, **before** the app change goes out: until then a Team manager can add a document number without a scan but sending the Team is refused (`documents_missing`). Safe to run again, and run it again if 0085 or an earlier file is ever run again. For now a Team manager may send a Team once every Player has a document type and number; the scan is optional for every type, and the Organiser checks the numbers by hand and marks them verified. To ask for scans again: run 0085 again and revert the app change.

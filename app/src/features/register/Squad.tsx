@@ -21,7 +21,7 @@ import { Problem } from '../auth/Screen'
 import { useDesk } from '../../ui/useDesk'
 import { DocumentCheck } from './DocumentCheck'
 import { PlayerHistory } from './PlayerHistory'
-import { hasDocument, scanOptional, squadProgress } from '../../domain/squadProgress'
+import { hasDocument, squadProgress } from '../../domain/squadProgress'
 
 /** Sends one Squad command for the Team (after its file, if any); returns the refusal in words (dropped from the queue), else null. */
 type Run = (name: string, args: Record<string, unknown>, versionOf?: string, upload?: Upload, change?: Ask | 'given') => Promise<string | null>
@@ -247,7 +247,7 @@ function AddPlayer({ form, run, docked = false }: { form: RegistrationForm; run:
   const [nameConsent, setNameConsent] = useState(false)
   const [photoBy, setPhotoBy] = useState('')
   const [positions, setPositions] = useState<Position[]>([])
-  const [docType, setDocType] = useState('')
+  const [docType, setDocType] = useState<string>('emis')
   const [scan, setScan] = useState<{ blob: Blob; name: string } | null>(null)
   const [reading, setReading] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -255,7 +255,6 @@ function AddPlayer({ form, run, docked = false }: { form: RegistrationForm; run:
   const [busy, setBusy] = useState(false)
   const typeId = useId()
   const fileId = useId()
-  const needScan = !form.organiser && !scanOptional(docType)
   const [added, setAdded] = useState<{ id: string; name: string; shirt: string }[]>([])
   const who = givenByField(isMinor(dob))
   const publicName = nameConsent && isMinor(dob)
@@ -295,7 +294,7 @@ function AddPlayer({ form, run, docked = false }: { form: RegistrationForm; run:
     setNameConsent(false)
     setPhotoBy('')
     setPositions([])
-    setDocType('')
+    setDocType('emis')
     setScan(null)
     setProblem(null)
     clearErrors()
@@ -305,11 +304,8 @@ function AddPlayer({ form, run, docked = false }: { form: RegistrationForm; run:
   async function add() {
     if (busy || reading) return
     const v = values()
-    // The document's own gaps show with the field errors, all at once.
-    const docGap = docked && !docType && !v?.['document-number'] ? null
-      : !docType ? t(messages.document_type_required) : needScan && !scan ? t(messages.document_scan_required) : null
-    setProblem(docGap)
-    if (!v || docGap) return
+    setProblem(null)
+    if (!v) return
     setBusy(true)
     await noteNew(id)
     const name = v['player-name']!
@@ -331,7 +327,7 @@ function AddPlayer({ form, run, docked = false }: { form: RegistrationForm; run:
     const recordId = crypto.randomUUID()
     await noteNew(recordId)
     const path = `${form.team.tournamentId}/${form.team.id}/${id}/${crypto.randomUUID()}.webp`
-    const docRefused = docked && !docType ? null : await run('add_eligibility', { player_id: id, record_id: recordId, document_type: docType, document_number: v['document-number'],
+    const docRefused = docked && !v['document-number'] ? null : await run('add_eligibility', { player_id: id, record_id: recordId, document_type: docType, document_number: v['document-number'],
       ...(scan ? { scan_path: path, scan_name: scan.name } : {}) }, undefined,
     scan ? { bucket: scanBucket, path, blob: scan.blob, contentType: scan.blob.type || 'image/webp', upsert: false } : undefined, 'given')
     setBusy(false)
@@ -348,14 +344,13 @@ function AddPlayer({ form, run, docked = false }: { form: RegistrationForm; run:
         <div className="ui-field">
           <label htmlFor={typeId} className="body-strong">{t('Document type')}</label>
           <select id={typeId} className="ui-input" value={docType} onChange={(ev) => (setDocType(ev.target.value), setProblem(null))}>
-            <option value="">{t('Choose a document type')}</option>
             {DOCUMENT_TYPES.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
           </select>
         </div>
-        <Field label={t('Document number')} name="document-number" value="" onSave={() => {}} required={!docked || !!docType} requiredMessage={t(messages.document_number_required)}
+        <Field label={t('Document number')} name="document-number" value="" onSave={() => {}} required={!docked || !!scan} requiredMessage={t(messages.document_number_required)}
           validate={(v) => (v.length > 40 ? t(messages.number_long) : null)} showErrors={showErrors} autoComplete="off" />
         <div className="ui-field">
-          <span className="body-strong">{needScan ? t('Document scan') : scanOptional(docType) ? t('Document scan (optional for an EMIS number)') : t('Document scan (optional for a paper sheet)')}</span>
+          <span className="body-strong">{t('Document scan (optional)')}</span>
           {scan && <p className="body eligibility-file"><span>{scan.name}</span><span className="meta"> · {t('only the organiser sees it')}</span></p>}
           <input id={fileId} className="ui-visually-hidden file-input" type="file" accept="image/*" disabled={reading}
             onChange={(ev) => (void pick(ev.target.files?.[0]), (ev.target.value = ''))} />
@@ -510,7 +505,7 @@ function PlayerCard({ player: p, form, run }: { player: SquadPlayer; form: Regis
         </span>
         <span className="body-strong squad-name"><span className="ui-visually-hidden">{t('Open')} {p.shirtNumber !== null && `#${p.shirtNumber} `}</span>{p.name}</span>
         {p.positions.length > 0 && <span className="ui-visually-hidden"> · {positionLine(p.positions)}</span>}
-        <span className={`meta squad-flags${hasDocument(p, form.organiser) ? '' : ' squad-needs'}`}>{documentLine(p)}</span>
+        <span className={`meta squad-flags${hasDocument(p) ? '' : ' squad-needs'}`}>{documentLine(p)}</span>
         <span className="ui-visually-hidden"> · {consentLine(p)}</span>
         {p.sameAs && <span className="meta"> · {t('Suggested: same as {name}', { name: p.name })}</span>}
       </button>
@@ -570,6 +565,8 @@ function EligibilityProof({ player: p, form, run }: { player: SquadPlayer; form:
   const [uploading, setUploading] = useState(false)
   const fileId = useId()
   const typeId = useId()
+  // The type a first number is saved with: EMIS unless another was chosen here.
+  const chosen = useRef('emis')
 
   function save(fields: Record<string, unknown>, upload?: Upload) {
     const next = queue.current.then(() => store(fields, upload))
@@ -636,17 +633,17 @@ function EligibilityProof({ player: p, form, run }: { player: SquadPlayer; form:
       <h3 className="body-strong">{t('Eligibility')}</h3>
       <div className="ui-field">
         <label htmlFor={typeId} className="body-strong">{t('Document type')}</label>
-        <select id={typeId} className="ui-input" value={e?.documentType ?? ''}
-          onChange={(ev) => ev.target.value && void save({ document_type: ev.target.value })}>
-          {!e?.documentType && <option value="">{t('Choose a document type')}</option>}
+        <select id={typeId} className="ui-input" value={e?.documentType ?? (e?.documentNumber ? '' : 'emis')}
+          onChange={(ev) => { if (ev.target.value) { chosen.current = ev.target.value; void save({ document_type: ev.target.value }) } }}>
+          {e?.documentNumber && !e.documentType && <option value="">{t('Choose a document type')}</option>}
           {DOCUMENT_TYPES.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
         </select>
       </div>
-      <Field label={t('Document number')} value={e?.documentNumber ?? ''} onSave={(document_number) => void save({ document_number })}
+      <Field label={t('Document number')} value={e?.documentNumber ?? ''} onSave={(document_number) => void save({ document_number, ...(e?.documentType ? {} : { document_type: chosen.current }) })}
         required requiredMessage={t(messages.document_number_required)} validate={(v) => (v.length > 40 ? t(messages.number_long) : null)}
         autoComplete="off" />
       <div className="ui-field">
-        <span className="body-strong">{scanOptional(e?.documentType ?? null) ? t('Document scan (optional for an EMIS number)') : t('Document scan')}</span>
+        <span className="body-strong">{t('Document scan (optional)')}</span>
         {e?.scanName && (
           <p className="body eligibility-file"><span>{e.scanName}</span><span className="meta"> · {t('Uploaded · only the organiser sees it')}</span></p>
         )}
@@ -959,7 +956,7 @@ function StaffCard({ staff: s, form, run }: { staff: StaffMember; form: Registra
 /** What the Squad still needs before it can be sent, counted from the form itself; each Player without a document opens their card. */
 function Progress({ form }: { form: RegistrationForm }) {
   const { starters, maxBench } = form.rules
-  const g = squadProgress(form.players, starters, starters !== null && maxBench !== null ? starters + maxBench : null, form.organiser)
+  const g = squadProgress(form.players, starters, starters !== null && maxBench !== null ? starters + maxBench : null)
   const show = (id: string) => {
     document.getElementById(`player-${id}`)?.querySelector<HTMLButtonElement>('.squad-open')?.click()
   }
@@ -1115,7 +1112,7 @@ function Submit({ form, run }: { form: RegistrationForm; run: Run }) {
     setBusy(false)
   }
   const tm = form.team
-  const noDocument = form.organiser ? form.players.filter((p) => !hasDocument(p, true)).length : 0
+  const noDocument = form.organiser ? form.players.filter((p) => !hasDocument(p)).length : 0
   const missing = !form.organiser && !tm.logoPath ? t(messages.logo_missing) : !form.organiser && !tm.phone && !tm.email ? t(messages.contact_missing) : !signing ? false : !agreed ? t('Tick that you agree to the rules first.') : signer.trim().length < 2 ? t('Type your full name first.')
     : !inked ? t('Draw your signature first.') : false
   return (

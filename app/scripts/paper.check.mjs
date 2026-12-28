@@ -242,15 +242,15 @@ try {
     await until(page, async () => calls(mock, 'remove_player').length === 1, 'undo not sent')
     assert.equal(calls(mock, 'remove_player')[0].player_id, calls(mock, 'add_player')[0].player_id)
     await until(page, async () => (await button(dock, 'Undo adding Kamal Oli').count()) === 0, 'undone Player still listed')
-    // A document number without its type is asked for in words.
+    // A document number alone is enough: its type is EMIS number unless changed.
     await dock.getByLabel("Player's name", { exact: true }).fill('Hari Pun')
     await dock.getByLabel('Shirt number', { exact: true }).fill('24')
     await dock.getByLabel('Date of birth', { exact: true }).fill('1990-01-01')
     await dock.getByText('Document (optional now)').click()
     await dock.getByLabel('Document number', { exact: true }).fill('123')
     await button(dock, 'Add this Player').click()
-    await text(dock, 'Choose the document type.').waitFor()
-    assert.equal(calls(mock, 'add_player').length, 1)
+    await until(page, async () => calls(mock, 'add_eligibility').length === 1, 'document not sent')
+    assert.deepEqual([calls(mock, 'add_eligibility')[0].document_type, calls(mock, 'add_eligibility')[0].document_number], ['emis', '123'])
     assert.equal(await button(page, 'Open Paper Sheet FC').getAttribute('aria-current'), 'true')
     await button(page, 'Open Friends Sporting Wing').click()
     await page.getByRole('heading', { name: 'Friends Sporting Wing', level: 2 }).waitFor()

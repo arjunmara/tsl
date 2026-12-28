@@ -185,7 +185,7 @@ const scanImage = async (page) => Buffer.from(await page.evaluate(() => {
   c.getContext('2d').fillRect(0, 0, 400, 300)
   return c.toDataURL('image/png').split(',')[1]
 }), 'base64')
-/** The required document: type, number and (unless told not to) a scan, then waits for the scan to be read. */
+/** The document: type, number and (unless told not to) a scan, then waits for the scan to be read. */
 const addDoc = async (page, f, { scan = true } = {}) => {
   await f.getByLabel('Document type').selectOption('emis')
   await fill(f, 'Document number', '430010249')
@@ -237,23 +237,24 @@ try {
     await text(f, 'Add the name of the person giving consent.').waitFor()
     assert.equal(calls(mock, 'add_player').length, 0)
     await fill(f, 'Name of the person giving consent', 'Sita KC')
-    // FT-11: no document, no add; the type, the scan, then it goes.
+    // Only the document's number is required (0086): the type starts as EMIS number, with the others offered; the scan is optional.
     await button(f, 'Add this Player').click()
-    await text(f, 'Choose the document type.').waitFor()
-    await f.getByLabel('Document type').selectOption('citizenship')
-    await fill(f, 'Document number', '430010249')
-    await button(f, 'Add this Player').click()
-    await text(f, 'Add a photo of the document. Only the organiser sees it.').waitFor()
+    await text(f, 'Add the document number.').waitFor()
     assert.equal(calls(mock, 'add_player').length, 0)
-    // An EMIS number goes without a photo (0086).
-    await addDoc(page, f, { scan: false })
-    await text(f, 'Document scan (optional for an EMIS number)').waitFor()
+    const type = f.getByLabel('Document type')
+    assert.equal(await type.inputValue(), 'emis')
+    assert.deepEqual(await type.locator('option').allTextContents(), ['EMIS number', 'Birth certificate', 'Citizenship', 'Passport'])
+    await text(f, 'Document scan (optional)').waitFor()
+    await type.selectOption('citizenship')
+    await fill(f, 'Document number', '430010249')
     await button(f, 'Add this Player').click()
     await until(page, async () => calls(mock, 'add_player').length === 1, 'add_player not sent')
     const [a] = calls(mock, 'add_player')
     assert.deepEqual([a.team_id, a.name, a.shirt_number, a.date_of_birth, a.consent, a.given_by], [TEAM, 'Sita KC', 7, ADULT, true, 'Sita KC'])
     assert.match(a.player_id, /^[0-9a-f-]{36}$/)
     await text(page, 'Sita KC added.').waitFor()
+    const [d] = calls(mock, 'add_eligibility')
+    assert.deepEqual([d.document_type, d.document_number, d.scan_path], ['citizenship', '430010249', undefined])
     assert.equal(await f.locator('[aria-invalid="true"], .ui-error').count(), 0, 'the emptied sheet shows errors after an add')
     await card(page, 'Sita KC').getByText('photo consent: Sita KC').waitFor()
     await text(page, 'Players · 1').waitFor()

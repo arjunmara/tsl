@@ -1,9 +1,9 @@
--- 0086_emis_no_scan.sql: a Team manager may send a Team whose Players have an EMIS number without a scan, for now: the Organiser checks the
--- number by hand on the government website. Every other document type still needs its scan.
+-- 0086_document_number_only.sql: a Team manager may send a Team once every Player has a document type and number; the scan is optional for
+-- every type, for now: the Organiser checks the numbers by hand.
 -- Apply after 0085; works with older app versions. The founder applies this in the Supabase SQL Editor as `postgres`: test first, then
--- live. Safe to run twice. After running 0085 or an earlier file again, run this one again. To ask for the scan again, run 0085 again.
+-- live. Safe to run twice. After running 0085 or an earlier file again, run this one again. To ask for scans again, run 0085 again.
 
--- As in 0085, except that an EMIS number needs no scan.
+-- As in 0085, except that no scan is needed.
 create or replace function app.submit_team(command_id uuid, team_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_variable
@@ -38,8 +38,7 @@ begin
     r := jsonb_build_object('ok', false, 'code', 'lineup_violation', 'message', array_to_string(why, ' '));
   elsif manager and exists (select 1 from app.squad_entry e where e.team_id = x.id and not exists (
       select 1 from app.eligibility_record d where d.player_id = e.player_id and d.season_id = x.season_id
-        and d.document_type is not null and d.document_number is not null
-        and (d.document_type = 'emis' or d.scan_path is not null or d.verified_at is not null))) then
+        and d.document_type is not null and d.document_number is not null)) then
     r := jsonb_build_object('ok', false, 'code', 'documents_missing', 'message', 'Every Player needs a document before the Team is sent.');
   elsif manager and x.status <> 'submitted' and x.logo_path is null then
     r := jsonb_build_object('ok', false, 'code', 'logo_missing', 'message', 'Add the Team logo before sending the Team.');

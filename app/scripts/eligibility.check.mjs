@@ -168,7 +168,7 @@ try {
     await card(page, 'Bisho Basnet').getByText('document still needed').waitFor()
     const c = await open(page, 'Bisho Basnet')
     const type = c.getByLabel('Document type', { exact: true })
-    assert.deepEqual(await type.locator('option').allTextContents(), ['Choose a document type', 'EMIS number', 'Birth certificate', 'Citizenship', 'Passport'])
+    assert.deepEqual(await type.locator('option').allTextContents(), ['EMIS number', 'Birth certificate', 'Citizenship', 'Passport'])
     await type.selectOption('emis')
     await until(page, async () => calls(mock, 'add_eligibility').length === 1, 'add_eligibility not sent')
     const [add] = calls(mock, 'add_eligibility')

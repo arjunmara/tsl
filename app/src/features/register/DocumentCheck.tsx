@@ -6,16 +6,15 @@ import { documentLabel, signScan, type RegistrationForm, type SquadPlayer } from
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
 import { blocked } from '../auth/form'
-import { scanOptional } from '../../domain/squadProgress'
 import { Problem } from '../auth/Screen'
 
 const sent = (f: RegistrationForm) => f.team.status === 'submitted' || f.team.status === 'approved'
-/** Ready to check: type, number and a scan that has arrived. Without a scan (an EMIS number, or a paper entry) only once the Team is sent. */
+/** Ready to check: type, number and a scan that has arrived. Without a scan (it is optional) only once the Team is sent. */
 const waits = (f: RegistrationForm, { eligibility: e }: SquadPlayer) =>
   !!(e?.documentType && e.documentNumber && !e.verified && (e.scanPath || (sent(f) && !e.scanName)))
 const REASONS = ['The photo is blurred', "It's the wrong document", 'Part of it is cut off', "The details don't match"]
-/** For an EMIS number without a scan, checked by hand on the government website. */
-const EMIS_REASONS = ["The EMIS number wasn't found", "The details don't match"]
+/** For a number without a scan, checked by hand. */
+const NUMBER_REASONS = ["The number wasn't found", "The details don't match"]
 /** Why a new photo is needed, for the scan that was looked at: a newer scan starts afresh. */
 type Refused = Record<string, { why: string; path: string | null }>
 const isRefused = (r: Refused, p: SquadPlayer) => !!r[p.id] && r[p.id]!.path === (p.eligibility?.scanPath ?? null)
@@ -58,7 +57,7 @@ function Desk({ ids, form, reload, refused, setRefused, close }: {
   const player = left.find((p) => p.id === at) ?? left[0]
   const e = player?.eligibility
   const path = e?.scanPath ?? null
-  const byNumber = !path && scanOptional(e?.documentType ?? null)
+  const byNumber = !path
   // Only a Team that was sent can be returned, and none once the Season has started.
   const canRefuse = sent(form) && form.seasonStatus !== 'started'
 
@@ -141,8 +140,7 @@ function Desk({ ids, form, reload, refused, setRefused, close }: {
         )}
       </nav>
       <div className="doc-scan">
-        {byNumber ? <p className="body">No scan needed: look up this EMIS number on the government website and compare the details.</p>
-          : !path ? <p className="body">No scan: this document was entered from paper. Compare it with the paper copy.</p>
+        {byNumber ? <p className="body">No scan: check this number by hand, on the government website or against the paper copy.</p>
           : url ? (
             <div className="doc-view">
               <div className="doc-page" style={{ width: `${view.zoom * 100}%` }}>
@@ -182,7 +180,7 @@ function Desk({ ids, form, reload, refused, setRefused, close }: {
               setAsking(false)
             }}>
             <p className="body-strong">{byNumber ? 'What is wrong with this number?' : 'Why is a new photo needed?'}</p>
-            {(byNumber ? EMIS_REASONS : REASONS).map((r, i) => <button key={r} type="button" autoFocus={i === 0} className="ui-button ui-secondary" onClick={() => refuse(r)}>{r}</button>)}
+            {(byNumber ? NUMBER_REASONS : REASONS).map((r, i) => <button key={r} type="button" autoFocus={i === 0} className="ui-button ui-secondary" onClick={() => refuse(r)}>{r}</button>)}
             <SecondaryButton label="Go back to the document" onClick={() => setAsking(false)} />
           </div>
         ) : (
