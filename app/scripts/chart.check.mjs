@@ -230,16 +230,20 @@ const cases = {
     await c.context.close()
   },
   async unseen() {
-    // A manager's document whose photo is missing is not offered for checking; one on a Team sent from paper is.
+    // A manager's document without a scan is not offered for checking until the Team is sent.
     const teams = all()
     const { context, mock, page } = await fresh({ teams })
     for (const r of mock.records) Object.assign(r, { scan_path: null, scan_name: null })
     await page.goto(`${base}/t/${T}/teams/${id(2)}`)
     await page.getByText('Players · 8', { exact: true }).waitFor()
-    assert.equal(await page.getByRole('button', { name: /^Check \d+ document/ }).count(), 0, 'a document without its photo can be accepted')
+    assert.equal(await page.getByRole('button', { name: /^Check \d+ document/ }).count(), 0, 'a document is checked before its Team is sent')
     await page.goto(`${base}/t/${T}/teams/${id(4)}`)
     await button(page, 'Check 5 documents').click()
-    await page.getByText(/^No scan: this document was entered from paper/).waitFor()
+    // Looked up by hand, and refused in words about the number.
+    await page.getByText(/^No scan: check this number by hand/).waitFor()
+    await button(page, 'Ask for a corrected number').click()
+    await button(page, "The number wasn't found").click()
+    await page.getByText('1 to send again').waitFor()
     await context.close()
   },
   async documents() {

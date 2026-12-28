@@ -157,7 +157,7 @@ try {
     await until(page, async () => calls(mock, 'verify_eligibility').length === 1, 'verify_eligibility not sent')
     const v = calls(mock, 'verify_eligibility')[0]
     assert.deepEqual([v.team_id, v.player_id, v.expected_version], [TEAM, P1, 3])
-    const done = c.getByText('Verified. Scan deleted; EMIS number kept.', { exact: true })
+    const done = c.getByText('Verified. Any scan is deleted; EMIS number kept.', { exact: true })
     await done.waitFor()
     const saved = await page.evaluate(() => {
       const d = document.createElement('i')
@@ -190,7 +190,7 @@ try {
     await button(g, 'Mark verified').click()
     await g.getByText('Add the document type and number first.', { exact: true }).waitFor()
     await button(g, 'Mark verified').click()
-    await g.getByText('Verified. Scan deleted; Birth certificate number kept.', { exact: true }).waitFor()
+    await g.getByText('Verified. Any scan is deleted; Birth certificate number kept.', { exact: true }).waitFor()
     await context.close()
   }
 } finally {
