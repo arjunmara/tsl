@@ -240,12 +240,14 @@ try {
     // FT-11: no document, no add; the type, the scan, then it goes.
     await button(f, 'Add this Player').click()
     await text(f, 'Choose the document type.').waitFor()
-    await f.getByLabel('Document type').selectOption('emis')
+    await f.getByLabel('Document type').selectOption('citizenship')
     await fill(f, 'Document number', '430010249')
     await button(f, 'Add this Player').click()
     await text(f, 'Add a photo of the document. Only the organiser sees it.').waitFor()
     assert.equal(calls(mock, 'add_player').length, 0)
-    await addDoc(page, f)
+    // An EMIS number goes without a photo (0086).
+    await addDoc(page, f, { scan: false })
+    await text(f, 'Document scan (optional for an EMIS number)').waitFor()
     await button(f, 'Add this Player').click()
     await until(page, async () => calls(mock, 'add_player').length === 1, 'add_player not sent')
     const [a] = calls(mock, 'add_player')

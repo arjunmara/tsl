@@ -21,7 +21,7 @@ import { Problem } from '../auth/Screen'
 import { useDesk } from '../../ui/useDesk'
 import { DocumentCheck } from './DocumentCheck'
 import { PlayerHistory } from './PlayerHistory'
-import { hasDocument, squadProgress } from '../../domain/squadProgress'
+import { hasDocument, scanOptional, squadProgress } from '../../domain/squadProgress'
 
 /** Sends one Squad command for the Team (after its file, if any); returns the refusal in words (dropped from the queue), else null. */
 type Run = (name: string, args: Record<string, unknown>, versionOf?: string, upload?: Upload, change?: Ask | 'given') => Promise<string | null>
@@ -61,9 +61,9 @@ const consentLine = (p: SquadPlayer) => (p.consent ? t('photo consent: {name}', 
 /** Anything a family can ask the Organiser to delete (Story 2.10). */
 const hasPersonal = ({ dateOfBirth, photo, givenBy, eligibility: e }: SquadPlayer) =>
   !!(dateOfBirth || photo || givenBy || e?.documentNumber || e?.scanName)
-/** "EMIS number added" once type, number and scan are all given; else what is still needed. */
-const documentLine = ({ eligibility: e }: SquadPlayer) =>
-  (e?.documentType && e.documentNumber && e.scanName ? t('{document} added', { document: documentLabel(e.documentType) }) : t('document still needed'))
+/** "EMIS number added" once the document is complete (hasDocument); else what is still needed. */
+const documentLine = (p: SquadPlayer) =>
+  (hasDocument(p) ? t('{document} added', { document: documentLabel(p.eligibility!.documentType) }) : t('document still needed'))
 /** "Goalkeeper, Defender": the Player's positions in words, '' when none. */
 const positionLine = (ps: readonly Position[]) => ps.map((k) => t(POSITIONS.find(([c]) => c === k)![1])).join(', ')
 const GROUPS: Record<Position, string> = { GK: 'Goalkeepers', DF: 'Defenders', MF: 'Midfielders', FW: 'Forwards' }
@@ -255,7 +255,7 @@ function AddPlayer({ form, run, docked = false }: { form: RegistrationForm; run:
   const [busy, setBusy] = useState(false)
   const typeId = useId()
   const fileId = useId()
-  const needScan = !form.organiser
+  const needScan = !form.organiser && !scanOptional(docType)
   const [added, setAdded] = useState<{ id: string; name: string; shirt: string }[]>([])
   const who = givenByField(isMinor(dob))
   const publicName = nameConsent && isMinor(dob)
@@ -355,7 +355,7 @@ function AddPlayer({ form, run, docked = false }: { form: RegistrationForm; run:
         <Field label={t('Document number')} name="document-number" value="" onSave={() => {}} required={!docked || !!docType} requiredMessage={t(messages.document_number_required)}
           validate={(v) => (v.length > 40 ? t(messages.number_long) : null)} showErrors={showErrors} autoComplete="off" />
         <div className="ui-field">
-          <span className="body-strong">{needScan ? t('Document scan') : t('Document scan (optional for a paper sheet)')}</span>
+          <span className="body-strong">{needScan ? t('Document scan') : scanOptional(docType) ? t('Document scan (optional for an EMIS number)') : t('Document scan (optional for a paper sheet)')}</span>
           {scan && <p className="body eligibility-file"><span>{scan.name}</span><span className="meta"> · {t('only the organiser sees it')}</span></p>}
           <input id={fileId} className="ui-visually-hidden file-input" type="file" accept="image/*" disabled={reading}
             onChange={(ev) => (void pick(ev.target.files?.[0]), (ev.target.value = ''))} />
@@ -617,7 +617,7 @@ function EligibilityProof({ player: p, form, run }: { player: SquadPlayer; form:
     return (
       <section className="eligibility" aria-label={t('Eligibility for {name}', { name: p.name })}>
         <h3 className="body-strong">{t('Eligibility')} <StatusPill state="done" label={t('Verified')} /></h3>
-        <p className="body eligibility-verified">{t('Verified. Scan deleted; {number} kept.', { number: numberWord(e.documentType) })}</p>
+        <p className="body eligibility-verified">{t('Verified. Any scan is deleted; {number} kept.', { number: numberWord(e.documentType) })}</p>
         <p className="body">{[documentLabel(e.documentType), e.documentNumber].filter(Boolean).join(' · ')}</p>
       </section>
     )
@@ -646,7 +646,7 @@ function EligibilityProof({ player: p, form, run }: { player: SquadPlayer; form:
         required requiredMessage={t(messages.document_number_required)} validate={(v) => (v.length > 40 ? t(messages.number_long) : null)}
         autoComplete="off" />
       <div className="ui-field">
-        <span className="body-strong">{t('Document scan')}</span>
+        <span className="body-strong">{scanOptional(e?.documentType ?? null) ? t('Document scan (optional for an EMIS number)') : t('Document scan')}</span>
         {e?.scanName && (
           <p className="body eligibility-file"><span>{e.scanName}</span><span className="meta"> · {t('Uploaded · only the organiser sees it')}</span></p>
         )}

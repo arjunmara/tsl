@@ -1221,8 +1221,13 @@ q "update app.season set staff_roles = '{manager,coach}' where id = '$S5'" >/dev
 # order and drops duplicates, refuses anything else and a Player not in the Team.
 [ "$(tc $G1 "submit_team('$(cmd 8201)', '$X')")|$(q "select status from app.team where id='$X'")" = 'documents_missing|invited' ] || fail "documents: sent with none"
 q "insert into app.eligibility_record (id, tournament_id, player_id, season_id, document_type, document_number)
-   select gen_random_uuid(), '$T5', e.player_id, '$S5', 'emis', '12345' from app.squad_entry e where e.team_id = '$X'" >/dev/null
+   select gen_random_uuid(), '$T5', e.player_id, '$S5', 'citizenship', '12345' from app.squad_entry e where e.team_id = '$X'" >/dev/null
 [ "$(tc $G1 "submit_team('$(cmd 8202)', '$X')")" = documents_missing ] || fail "documents: a manager sent without scans"
+# 0086: an EMIS number needs no scan (the next refusal is the logo), but one other document without a scan still stops the Team.
+q "update app.eligibility_record d set document_type = 'emis' from app.squad_entry e where e.team_id = '$X' and d.player_id = e.player_id and d.player_id <> '$P5'" >/dev/null
+[ "$(tc $G1 "submit_team('$(cmd 86001)', '$X')")" = documents_missing ] || fail "0086: a citizenship without a scan was sent"
+q "update app.eligibility_record d set document_type = 'emis' where d.player_id = '$P5'" >/dev/null
+[ "$(tc $G1 "submit_team('$(cmd 86002)', '$X')")" = logo_missing ] || fail "0086: an EMIS number without a scan was refused"
 q "update app.eligibility_record d set scan_path = 'x/'||d.id||'.webp', scan_name = 'doc.webp' from app.squad_entry e where e.team_id = '$X' and d.player_id = e.player_id" >/dev/null
 sp() { tc "$1" "set_positions('$(cmd "$2")', '$3', '$4', $5)"; }
 [ "$(sp $G1 8203 $X $P5 "'{FW,GK,FW}'")|$(q "select array_to_string(positions, ',') from app.squad_entry where player_id='$P5'")|$(sp $G1 8204 $X $P5 "'{ST}'")|$(sp $G1 8205 $X $P3 "'{GK}'")|$(sp $B 8206 $X $P5 "'{GK}'")" \
@@ -5067,6 +5072,7 @@ psql < "$dir/0076_withdrawn_forfeits.sql" >/dev/null || fail "0076: re-run faile
 psql < "$dir/0083_team_logo_contact.sql" >/dev/null || fail "0083: re-run failed"  # 0076 re-created public_page without the logos
 psql < "$dir/0084_deleted_team_logos.sql" >/dev/null || fail "0084: re-run failed"
 psql < "$dir/0085_matchday_team_updates.sql" >/dev/null || fail "0085: re-run failed"
+psql < "$dir/0086_emis_no_scan.sql" >/dev/null || fail "0086: re-run failed"
 [ "$(ffo 114)|$(q "select results_void from app.team where id = '$(fwt 113)'")|$(ffo 111)" = 'F111:4-1|f|F111:0-2' ] || fail "0076: backfill: $(ffo 114)"
 
 # --- 0080 (FT-12): Teams register themselves from the Season's open link. A organises T80 (S80 in registration, deadline 2099); B is not a member;

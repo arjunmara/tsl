@@ -240,6 +240,14 @@ const cases = {
     await page.goto(`${base}/t/${T}/teams/${id(4)}`)
     await button(page, 'Check 5 documents').click()
     await page.getByText(/^No scan: this document was entered from paper/).waitFor()
+    // An EMIS number without a scan is looked up by hand, and refused in words about the number.
+    for (const r of mock.records) r.document_type = 'emis'
+    await page.reload()
+    await button(page, 'Check 5 documents').click()
+    await page.getByText(/^No scan needed: look up this EMIS number/).waitFor()
+    await button(page, 'Ask for a corrected number').click()
+    await button(page, "The EMIS number wasn't found").click()
+    await page.getByText('1 to send again').waitFor()
     await context.close()
   },
   async documents() {

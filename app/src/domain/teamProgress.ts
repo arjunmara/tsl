@@ -1,3 +1,4 @@
+import { scanOptional } from './squadProgress'
 import { supabase } from './supabase'
 import type { TeamStatus } from './teams'
 
@@ -20,7 +21,7 @@ type Row = {
   staff: { created_at: string }[] | null
   terms_acceptance: { terms: string; signed_at: string }[] | null
   squad_entry: { shirt_number: number; created_at: string; player: { id: string; name: string
-    eligibility_record: { scan_name: string | null; scan_uploaded_at: string | null; verified_at: string | null; created_at: string }[] | null } | null }[] | null
+    eligibility_record: { document_type: string; scan_name: string | null; scan_uploaded_at: string | null; verified_at: string | null; created_at: string }[] | null } | null }[] | null
 }
 
 /**
@@ -32,7 +33,7 @@ export async function seasonProgress(seasonId: string): Promise<SeasonProgress |
   try {
     const { data, error } = await supabase.schema('app').from('team')
       .select('id, status, logo_path, contact_phone, contact_email, applied_contact, return_note, season(rules, starters, max_bench), registration_grant(created_at), staff(created_at), '
-        + 'terms_acceptance(terms, signed_at), squad_entry(shirt_number, created_at, player(id, name, eligibility_record(scan_name, scan_uploaded_at, verified_at, created_at)))')
+        + 'terms_acceptance(terms, signed_at), squad_entry(shirt_number, created_at, player(id, name, eligibility_record(document_type, scan_name, scan_uploaded_at, verified_at, created_at)))')
       .eq('season_id', seasonId).eq(`${record}.season_id`, seasonId).not(`${record}.document_type`, 'is', null).not(`${record}.document_number`, 'is', null)
       .order('signed_at', { referencedTable: 'terms_acceptance', ascending: false }).limit(1, { referencedTable: 'terms_acceptance' })
     if (error || !Array.isArray(data)) return null
@@ -48,7 +49,7 @@ export async function seasonProgress(seasonId: string): Promise<SeasonProgress |
 function progressOf(r: Row): TeamProgress {
   const rules = r.season?.rules?.trim() ? r.season.rules : null
   const entries = [...(r.squad_entry ?? [])].sort((a, b) => a.shirt_number - b.shirt_number)
-  // As submit_team: a scan is needed too, unless the document is verified or an Organiser sent the Team from its paper sheet.
+  // As submit_team: a scan is needed too, unless the document is an EMIS number, is verified or an Organiser sent the Team from its paper sheet.
   const paper = r.status === 'submitted' || r.status === 'approved'
   const at = [
     ...(r.registration_grant ?? []).map((x) => x.created_at), ...(r.staff ?? []).map((x) => x.created_at), ...(r.terms_acceptance ?? []).map((x) => x.signed_at),
@@ -60,7 +61,7 @@ function progressOf(r: Row): TeamProgress {
     opened: !!r.registration_grant?.length || !!r.applied_contact || !!entries.length, note: r.return_note,
     players: entries.flatMap((e) => {
       const d = e.player?.eligibility_record?.[0]
-      return e.player ? [{ id: e.player.id, name: e.player.name, shirt: e.shirt_number, document: !!d && (!!d.scan_name || !!d.verified_at || paper), toCheck: !!d && !d.verified_at }] : []
+      return e.player ? [{ id: e.player.id, name: e.player.name, shirt: e.shirt_number, document: !!d && (scanOptional(d.document_type) || !!d.scan_name || !!d.verified_at || paper), toCheck: !!d && !d.verified_at }] : []
     }),
     staff: r.staff?.length ?? 0,
     signed: rules === null ? null : r.terms_acceptance?.[0]?.terms === rules,

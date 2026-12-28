@@ -6,13 +6,16 @@ import { documentLabel, signScan, type RegistrationForm, type SquadPlayer } from
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
 import { blocked } from '../auth/form'
+import { scanOptional } from '../../domain/squadProgress'
 import { Problem } from '../auth/Screen'
 
 const sent = (f: RegistrationForm) => f.team.status === 'submitted' || f.team.status === 'approved'
-/** Ready to check: type, number and a scan that has arrived. Without a scan only when an Organiser sent the Team from paper, as submit_team allows. */
+/** Ready to check: type, number and a scan that has arrived. Without a scan (an EMIS number, or a paper entry) only once the Team is sent. */
 const waits = (f: RegistrationForm, { eligibility: e }: SquadPlayer) =>
   !!(e?.documentType && e.documentNumber && !e.verified && (e.scanPath || (sent(f) && !e.scanName)))
 const REASONS = ['The photo is blurred', "It's the wrong document", 'Part of it is cut off', "The details don't match"]
+/** For an EMIS number without a scan, checked by hand on the government website. */
+const EMIS_REASONS = ["The EMIS number wasn't found", "The details don't match"]
 /** Why a new photo is needed, for the scan that was looked at: a newer scan starts afresh. */
 type Refused = Record<string, { why: string; path: string | null }>
 const isRefused = (r: Refused, p: SquadPlayer) => !!r[p.id] && r[p.id]!.path === (p.eligibility?.scanPath ?? null)
@@ -55,6 +58,7 @@ function Desk({ ids, form, reload, refused, setRefused, close }: {
   const player = left.find((p) => p.id === at) ?? left[0]
   const e = player?.eligibility
   const path = e?.scanPath ?? null
+  const byNumber = !path && scanOptional(e?.documentType ?? null)
   // Only a Team that was sent can be returned, and none once the Season has started.
   const canRefuse = sent(form) && form.seasonStatus !== 'started'
 
@@ -137,7 +141,8 @@ function Desk({ ids, form, reload, refused, setRefused, close }: {
         )}
       </nav>
       <div className="doc-scan">
-        {!path ? <p className="body">No scan: this document was entered from paper. Compare it with the paper copy.</p>
+        {byNumber ? <p className="body">No scan needed: look up this EMIS number on the government website and compare the details.</p>
+          : !path ? <p className="body">No scan: this document was entered from paper. Compare it with the paper copy.</p>
           : url ? (
             <div className="doc-view">
               <div className="doc-page" style={{ width: `${view.zoom * 100}%` }}>
@@ -169,22 +174,22 @@ function Desk({ ids, form, reload, refused, setRefused, close }: {
         </dl>
         <Problem text={problem} />
         {asking ? (
-          <div role="group" aria-label="Why is a new photo needed?" className="doc-why"
+          <div role="group" aria-label={byNumber ? 'What is wrong with this number?' : 'Why is a new photo needed?'} className="doc-why"
             onKeyDown={(ev) => {
               if (ev.key !== 'Escape') return
               ev.preventDefault()
               ev.stopPropagation()
               setAsking(false)
             }}>
-            <p className="body-strong">Why is a new photo needed?</p>
-            {REASONS.map((r, i) => <button key={r} type="button" autoFocus={i === 0} className="ui-button ui-secondary" onClick={() => refuse(r)}>{r}</button>)}
+            <p className="body-strong">{byNumber ? 'What is wrong with this number?' : 'Why is a new photo needed?'}</p>
+            {(byNumber ? EMIS_REASONS : REASONS).map((r, i) => <button key={r} type="button" autoFocus={i === 0} className="ui-button ui-secondary" onClick={() => refuse(r)}>{r}</button>)}
             <SecondaryButton label="Go back to the document" onClick={() => setAsking(false)} />
           </div>
         ) : (
           <>
             <PrimaryButton label="It matches, show the next one" onClick={() => void accept()} {...blocked(busy ? 'Saving…' : !ready && 'Wait for the document to open.')} />
-            {canRefuse && <SecondaryButton label="Ask for a new photo" onClick={() => !busy && setAsking(true)} />}
-            <p className="meta">Press Y if it matches{canRefuse ? ', N to ask for a new photo' : ''}. The scan is deleted after you accept it.</p>
+            {canRefuse && <SecondaryButton label={byNumber ? 'Ask for a corrected number' : 'Ask for a new photo'} onClick={() => !busy && setAsking(true)} />}
+            <p className="meta">Press Y if it matches{canRefuse ? (byNumber ? ', N to ask for a corrected number' : ', N to ask for a new photo') : ''}.{path && ' The scan is deleted after you accept it.'}</p>
           </>
         )}
       </section>
