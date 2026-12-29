@@ -60,7 +60,7 @@ type ViewProps<D> = PackProps & {
 /** Visible text is short; the accessible name adds which Graphic, and still contains the visible text. */
 const named = (visible: string, full: string, heading: string) => full.toLowerCase() === visible.toLowerCase() ? undefined : `${visible}: ${heading}`
 
-function GraphicView<D>({ heading, data, problem: dataProblem, text, file: fileName, retryLabel, shareLabel, downloadLabel, onRetry, children, canRender = true, onState, primary = true }: ViewProps<D>) {
+export function GraphicView<D>({ heading, data, problem: dataProblem, text, file: fileName, retryLabel, shareLabel, downloadLabel, onRetry, children, canRender = true, onState, primary = true }: ViewProps<D>) {
   const [made, setMade] = useState<{ k: string; text: string } | null>(null)
   const [done, setDone] = useState<{ k: string; b: Blob } | null>(null)
   const [attempt, setAttempt] = useState(0)

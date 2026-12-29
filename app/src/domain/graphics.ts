@@ -110,7 +110,7 @@ function keptInfo(k: string): Info | null {
 }
 
 /** The console and what every Template of a finished Match shows; { code } when the server can't be reached or doesn't answer. A Scorer phone (scorer) reads scorer_pack instead. */
-async function load(tournamentId: string, seasonId: string, match: Match, scorer: boolean): Promise<Loaded | Failed> {
+export async function load(tournamentId: string, seasonId: string, match: Match, scorer: boolean): Promise<Loaded | Failed> {
   const [{ c, kept: keptC }, scored] = await Promise.all([packConsole(match.id), scorer ? scorerInfo(match.id) : null])
   if (typeof c !== 'object' || !('match' in c)) return { code: c === 'none' ? (scorer ? 'unavailable' : 'unknown') : c.code }
   // The Match's own Season: the Tournament's latest one may be a later Season with another venue and other Sponsors.
@@ -188,8 +188,8 @@ export const emptyReason: Record<Kind, string> = {
 export const combinedCaption = (p: Pack) => [caption(p.result), ...p.players.map((x) => x.caption)].join('\n\n')
 
 /** The last word of a name. */
-const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name
-const slug = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'player'
+export const surname = (name: string) => name.trim().split(/\s+/).at(-1) ?? name
+export const slug = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'player'
 
 /** The Match as the pack reads it, from its console. */
 export const matchOfConsole = (c: Console): Match => {

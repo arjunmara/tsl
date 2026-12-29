@@ -59,3 +59,14 @@ export async function downloadAsPng(url: string, name: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(href), 10000)
 }
+
+/** Where a photo sits in its frame: zoom 1 just covers the frame; x and y (0 to 1) are the photo's point in the frame's centre. */
+export type Framing = { x: number; y: number; zoom: number }
+/** The part of a w×h photo that fills an fw×fh frame. Always inside the photo, whatever the framing says. */
+export function cropOf(w: number, h: number, fw: number, fh: number, f: Framing) {
+  const scale = Math.max(fw / w, fh / h) * Math.max(1, f.zoom)
+  const sw = fw / scale
+  const sh = fh / scale
+  const at = (centre: number, size: number, all: number) => Math.min(Math.max(centre * all - size / 2, 0), all - size)
+  return { sx: at(f.x, sw, w), sy: at(f.y, sh, h), sw, sh }
+}
