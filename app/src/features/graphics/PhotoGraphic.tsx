@@ -52,7 +52,7 @@ export const PhotoGraphic = forwardRef<HTMLDivElement, { data: PhotoData }>(func
   const root = (children: React.ReactNode) => (
     <div ref={ref} className={`graphic-player photo-graphic photo-${data.kind}`} style={{ background: darken(primary, 0.3), color: ink.white }}>{children}</div>
   )
-  const when = [base.date, kickOff, base.venue].filter(Boolean)
+  const when = [[base.date, kickOff].filter(Boolean).join(', '), base.venue].filter(Boolean)
 
   if (data.kind === 'preview') {
     const half = (k: 'home' | 'away', i: number) => {
@@ -83,8 +83,8 @@ export const PhotoGraphic = forwardRef<HTMLDivElement, { data: PhotoData }>(func
     const most = Math.max(base.home.goals.length, base.away.goals.length)
     return root(
       <>
-        {shot && <img className="photo-full" src={shot.photo} alt="" />}
-        <div className="photo-shade" style={{ background: `linear-gradient(180deg, ${ink.navy}00 45%, ${ink.navy} 100%)` }} />
+        {shot && <img className="photo-upper" src={shot.photo} alt="" />}
+        <div className="photo-shade" style={{ background: `linear-gradient(180deg, ${ink.navy}00 50%, ${ink.navy} 72%)` }} />
         <div className="graphic-frame" style={{ borderColor: accent, borderWidth: 14 }} />
         {top}
         <div className="photo-bottom">

@@ -97,7 +97,7 @@ function Maker({ d, finished }: { d: PhotoBase; finished: boolean }) {
             <PhotoFramer key="home" label={`Photo of a ${d.base.home.name} Player`} w={620} h={700} onShot={set(0)} />
             <PhotoFramer key="away" label={`Photo of a ${d.base.away.name} Player`} w={620} h={700} onShot={set(1)} />
           </>
-        ) : <PhotoFramer key={kind} label={kind === 'result' ? 'Photo from the Match' : 'Photo of the Player'} w={1080} h={1350} cutout={kind === 'player'} onShot={set(0)} />}
+        ) : <PhotoFramer key={kind} label={kind === 'result' ? 'Photo from the Match' : 'Photo of the Player'} w={1080} h={kind === 'result' ? 980 : 1350} cutout={kind === 'player'} onShot={set(0)} />}
         {d.base.sponsors.length > 0 && (
           <div className="ui-field">
             <label htmlFor={`${id}s`} className="body-strong">Presented by (optional)</label>

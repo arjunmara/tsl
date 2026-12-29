@@ -41,8 +41,8 @@ export async function photoBase(tournamentId: string, seasonId: string, match: M
   return { base: d, logos: { home: logoOf(c.match.homeId), away: logoOf(c.match.awayId) }, players, kickOff: time }
 }
 
-/** The big word behind a Player: the surname. */
-export const bigWord = (p: PhotoPlayer) => surname(p.name)
+/** The big word behind a Player: the surname, or the whole name when a short surname would vanish behind the head. */
+export const bigWord = (p: PhotoPlayer) => (surname(p.name).length < 5 ? p.name : surname(p.name))
 
 export function photoCaption(x: PhotoData): string {
   const { base, kickOff } = x.d
