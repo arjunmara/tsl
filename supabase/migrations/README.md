@@ -1036,3 +1036,9 @@ Apply after 0085 on **tsl-test**, as `postgres` in the SQL Editor, **before** th
 Apply after 0086 on **tsl-test**, as `postgres` in the SQL Editor, **before** the app change goes out: until then choosing a design is refused (`layout_invalid`) and a formation is dropped without a word. Safe to run again, and run it again if 0081 or an earlier file is ever run again. Older apps keep working, and every stream keeps its present look until an Organiser chooses a design.
 
 Check: Settings → Overlay → "Edit design and layout", choose a design and save; open the Overlay link in a browser. Confirm line-ups with a formation, show the "Line-ups" scene, then record a goal.
+
+## Apply 0088_overlay_cards_subs.sql (cards and substitutions on the stream)
+
+Apply after 0087 on **tsl-test**, as `postgres` in the SQL Editor; safe to run again, and run it again if 0087 or an earlier file is ever run again. Without it the app works as before and announces no cards or substitutions. They show in the four designs, not in Simple.
+
+Check: with a design chosen and a Match on the stream, record a yellow card, then a substitution; each shows for 10 seconds. Delete one while it shows: it goes at once.

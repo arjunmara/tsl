@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { clockText, reachedLimit, serverNow } from '../../domain/clock'
 import { formatDate, inZone } from '../../domain/format'
-import { DEFAULT_LAYOUT, teamLogoUrl, logoUrl, type Design, type LineupSide, type OverlayGoal, type OverlayState, type OverlayTeam } from '../../domain/overlay'
+import { DEFAULT_LAYOUT, teamLogoUrl, logoUrl, type Design, type LineupSide, type OverlayGoal, type OverlayMoment, type OverlayState, type OverlayTeam } from '../../domain/overlay'
 import { contrast, darken, inkFor, mix } from '../../ui/brand'
 import { Ads, bugLines, elapsedMs, look, periodLabel } from './parts'
 import './designs.css'
@@ -9,17 +9,26 @@ import './designs.css'
 // The four designs an Organiser may choose for the stream (0087): Broadcast, Light, Team colours and Glass. Every size is a pixel of a 1920 x 1080 frame,
 // written with px(), so a screen scales with its box. Colours are the Tournament's own and the kits'; every ink is measured against its fill.
 const px = (n: number) => `calc(${n} * var(--p))`
-const GOAL_MS = 10_000
+const NEWS_MS = 10_000
 const TURN_MS = 10_000
 
 type Team = OverlayTeam & { name: string }
-type Part = 'score_bug' | 'break' | 'starting_soon' | 'lineups' | 'goal'
+type Part = 'score_bug' | 'break' | 'starting_soon' | 'lineups' | 'news'
 
-/** The newest goal while it is being announced: 10 seconds from when the server heard of it. */
-export function goalNow(state: OverlayState): OverlayGoal | null {
+/** What is being announced: a goal, a card, or one Team's substitutions. */
+export type News = { side: 'home' | 'away'; minute: number; at: string } & ({ kind: 'goal'; goal: OverlayGoal } | { kind: 'card'; card: OverlayMoment } | { kind: 'sub'; subs: OverlayMoment[] })
+
+/** The news of the last 10 seconds, from when the server heard of it: a goal before anything else, then the newest; one Team's substitutions are shown together. */
+export function newsNow(state: OverlayState): News | null {
   const now = serverNow().getTime()
-  const fresh = (state.match?.goals ?? []).filter((g) => g.at && now - Date.parse(g.at) < GOAL_MS)
-  return fresh.sort((a, b) => Date.parse(b.at!) - Date.parse(a.at!))[0] ?? null
+  const latest = <T extends { at: string | null }>(l: T[] | undefined) => (l ?? []).filter((x) => x.at && now - Date.parse(x.at) < NEWS_MS).sort((a, b) => Date.parse(b.at!) - Date.parse(a.at!))
+  const goal = latest(state.match?.goals)[0]
+  if (goal) return { kind: 'goal', side: goal.side, minute: goal.minute, at: goal.at!, goal }
+  const moments = latest(state.match?.moments)
+  const m = moments[0]
+  if (!m) return null
+  const base = { side: m.side, minute: m.minute, at: m.at }
+  return m.kind === 'card' ? { ...base, kind: 'card', card: m } : { ...base, kind: 'sub', subs: moments.filter((x) => x.kind === 'sub' && x.side === m.side).slice(0, 5).reverse() }
 }
 
 /** The colours one design draws with. Glass sits on the live picture, so its panels are navy at 82%, measured over a white picture. */
@@ -70,26 +79,26 @@ const Ball = ({ size, ink, fill }: { size: number; ink: string; fill: string }) 
   <svg viewBox="-50 -50 100 100" aria-hidden="true" style={{ width: px(size), height: px(size), flex: 'none' }}><circle r="46" fill={fill} stroke={ink} strokeWidth="5" />
     <path d="M0-18 17-6 11 15-11 15-17-6Z" fill={ink} /><path d="M0-18V-44M17-6 42-14M11 15 27 37M-11 15-27 37M-17-6-42-14" stroke={ink} strokeWidth="5" /></svg>)
 
-/** One part of a design: its own box when it is a Layer's content, the whole frame for a goal. */
-export function Designed({ part, state, goal }: { part: Part; state: OverlayState; goal?: OverlayGoal }) {
+/** One part of a design: its own box when it is a Layer's content, the whole frame for news. */
+export function Designed({ part, state, news }: { part: Part; state: OverlayState; news?: News }) {
   const design = state.layout?.design ?? 'broadcast'
   const th = theme(state, design)
   const width = part === 'score_bug' ? DEFAULT_LAYOUT.layers.score_bug.w * 19.2 : 1920
   const inside = part === 'score_bug' ? <Bug state={state} th={th} /> : part === 'lineups' ? <Lineups state={state} th={th} />
-    : part === 'goal' ? goal && design !== 'glass' ? <Goal key={goal.at} state={state} goal={goal} th={th} /> : null : <Board state={state} th={th} soon={part === 'starting_soon'} />
+    : part === 'news' ? news && design !== 'glass' ? <Announce key={news.at} state={state} news={news} th={th} /> : null : <Board state={state} th={th} soon={part === 'starting_soon'} />
   return (
     <div data-design={design} data-part={part} className="ovd-box">
       <div className="ovd" style={{ ['--p' as string]: `calc(100cqw / ${width})`, color: th.ink }}>{inside}</div>
     </div>)
 }
 
-/** The score bug: codes on the kits, score, clock and period, then fouls and the like. In Glass a goal opens under it, so the picture stays clear. */
+/** The score bug: codes on the kits, score, clock and period, then fouls and the like. In Glass the news opens under it, so the picture stays clear. */
 function Bug({ state, th }: { state: OverlayState; th: Theme }) {
   const m = state.match!
-  const { design, t } = th
+  const { design } = th
   const ms = elapsedMs(m.clock)
   const lines = bugLines(m, state, ms)
-  const goal = design === 'glass' ? goalNow(state) : null
+  const news = design === 'glass' ? newsNow(state) : null
   const timeUp = m.status === 'live' && m.period >= 1 && !m.clock.interval && reachedLimit(ms, m.clock.limit_ms, m.clock.added)
   const skew = design === 'teams'
   const cell = (key: string, fill: string, ink: string, children: ReactNode, data?: Record<string, string>) =>
@@ -112,38 +121,70 @@ function Bug({ state, th }: { state: OverlayState; th: Theme }) {
         {cell('clock', clockFill, clockInk, <><span data-clock>{clockText(ms, m.clock.limit_ms, m.clock.added)}</span> <small data-period>{timeUp ? 'Time up' : periodLabel(m.period, m.periods)}</small></>)}
       </div>
       {lines.length > 0 && <div data-layers className="ovd-row ovd-lines" style={{ background: th.panelCss }}>{lines.map((l) => <span key={l}>{l}</span>)}</div>}
-      {goal && <div data-goal className="ovd-row ovd-in" style={{ marginTop: px(10), width: px(620), padding: px(18), gap: px(18), background: th.panelCss, borderRadius: px(16), borderLeft: `${px(12)} solid ${th.kit(teamOf(m, goal).kit).fill}` }}>
-        <Ball size={58} ink={t.navy} fill={t.white} />
-        <div style={{ flex: 1, minWidth: 0 }}><div className="ovd-small" style={{ color: th.accent(th.panel) }}>Goal · {teamOf(m, goal).code}</div><Fit text={scorer(goal)} w={390} max={44} /></div>
-        <b style={{ fontSize: px(44) }}>{goal.minute}′</b>
-      </div>}
+      {news && <GlassNews key={news.at} news={news} team={teamOf(m, news.side)} th={th} />}
     </div>)
 }
 
-const teamOf = (m: NonNullable<OverlayState['match']>, g: OverlayGoal): Team => ({ ...m[g.side], name: m[g.side].name ?? m[g.side].code })
-/** The scorer in words. A goal with nobody recorded names only the Team. */
-const scorer = (g: OverlayGoal) => (g.own_goal ? 'Own goal' : g.name ?? 'Goal')
+const teamOf = (m: NonNullable<OverlayState['match']>, side: 'home' | 'away'): Team => ({ ...m[side], name: m[side].name ?? m[side].code })
+const CARDS = { yellow: 'Yellow card', red: 'Red card', second_yellow: 'Second yellow card' } as const
+/** The news in words, the Player's number and the name. A goal or card with nobody recorded names only the Team. */
+function words(n: News): { word: string; number: number | null; name: string } {
+  if (n.kind === 'goal') return { word: 'Goal', number: n.goal.own_goal ? null : n.goal.number, name: n.goal.own_goal ? 'Own goal' : n.goal.name ?? 'Goal' }
+  if (n.kind === 'card') return { word: CARDS[n.card.card ?? 'yellow'], number: n.card.number, name: n.card.name ?? CARDS[n.card.card ?? 'yellow'] }
+  return { word: n.subs.length > 1 ? 'Substitutions' : 'Substitution', number: null, name: '' }
+}
+/** A card as the referee shows it; a second yellow is a yellow in front of a red. */
+const CardIcon = ({ card, size, ink }: { card: OverlayMoment['card']; size: number; ink: string }) => (
+  <svg viewBox="0 0 100 110" aria-hidden="true" data-card-icon={card} style={{ width: px(size), height: px(size * 1.1), flex: 'none' }}><g stroke={ink} strokeWidth="4">
+    {card === 'second_yellow' && <rect x="38" y="8" width="54" height="78" rx="6" fill="var(--kit-red)" />}
+    <rect x={card === 'second_yellow' ? 10 : 20} y={card === 'second_yellow' ? 24 : 12} width={card === 'second_yellow' ? 54 : 60} height={card === 'second_yellow' ? 78 : 86} rx="6" fill={card === 'red' ? 'var(--kit-red)' : 'var(--kit-yellow)'} /></g></svg>)
+const Arrow = ({ on, size, ink }: { on: boolean; size: number; ink: string }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: px(size), height: px(size), flex: 'none' }}><path d={on ? 'M12 3 21 13H15V21H9V13H3Z' : 'M12 21 3 11H9V3H15V11H21Z'} fill={on ? ink : 'none'} stroke={ink} strokeWidth="2" /></svg>)
+/** Who comes on (a full arrow up) and who goes off (an open arrow down), a line for each substitution. */
+const Subs = ({ subs, size, w, ink }: { subs: OverlayMoment[]; size: number; w: number; ink: string }) => <>{subs.map((x) => {
+  const half = (on: boolean, name: string | null, number: number | null) => <span className="ovd-row" style={{ gap: px(size * 0.28), width: px(w / 2), color: ink }}>
+    <Arrow on={on} size={size * 0.8} ink={ink} />{number !== null && <b style={{ fontSize: px(size), minWidth: px(size) }}>{number}</b>}<Fit text={name ?? 'Player'} w={w / 2 - size * 2.6} max={size} /></span>
+  return <div key={`${x.at}${x.on_name}${x.name}`} data-sub className="ovd-row" style={{ height: px(size * 1.3) }}>{half(true, x.on_name, x.on_number)}{half(false, x.name, x.number)}</div>
+})}</>
 
-/** A goal across the bottom of the picture, for 10 seconds. */
-function Goal({ state, goal, th }: { state: OverlayState; goal: OverlayGoal; th: Theme }) {
-  const m = state.match!
-  const team = teamOf(m, goal)
+/** Glass: the news in a small panel under the score bug. */
+function GlassNews({ news, team, th }: { news: News; team: Team; th: Theme }) {
+  const { word, number, name } = words(news)
+  return (
+    <div {...{ [`data-${news.kind}`]: '' }} className="ovd-row ovd-in" style={{ marginTop: px(10), width: px(news.kind === 'sub' ? 760 : 620), boxSizing: 'border-box', padding: px(18), gap: px(18), background: th.panelCss, borderRadius: px(16), borderLeft: `${px(12)} solid ${th.kit(team.kit).fill}` }}>
+      {news.kind === 'goal' ? <Ball size={58} ink={th.t.navy} fill={th.t.white} /> : news.kind === 'card' ? <CardIcon card={news.card.card} size={58} ink={th.ink} /> : null}
+      <div style={{ flex: 1, minWidth: 0 }}><div className="ovd-small" style={{ color: th.accent(th.panel) }}>{word} · {team.code}{news.kind === 'sub' && ` · ${news.minute}′`}</div>
+        {news.kind === 'sub' ? <Subs subs={news.subs} size={36} w={710} ink={th.ink} /> : <Fit text={number === null ? name : `${number} ${name}`} w={390} max={44} />}</div>
+      {news.kind !== 'sub' && <b style={{ fontSize: px(44) }}>{news.minute}′</b>}
+    </div>)
+}
+
+/** The news across the bottom of the picture, for 10 seconds. */
+function Announce({ state, news, th }: { state: OverlayState; news: News; th: Theme }) {
+  const team = teamOf(state.match!, news.side)
   const k = th.kit(team.kit)
   const { design, t } = th
+  const { word, number, name } = words(news)
+  const goal = news.kind === 'goal'
+  const data = { [`data-${news.kind}`]: '' }
   if (design === 'teams') return (
-    <div data-goal className="ovd-in" style={{ position: 'absolute', left: px(-40), right: px(-40), bottom: px(80), height: px(290), transform: 'skewY(-2deg)', background: k.fill, color: k.ink, borderTop: `${px(8)} solid ${t.white}` }}>
-      <div className="ovd-row" style={{ height: '100%', padding: `0 ${px(110)}`, gap: px(40) }}>
-        {goal.number !== null && !goal.own_goal && <b style={{ fontSize: px(220), lineHeight: 1 }}>{goal.number}</b>}
-        <div style={{ flex: 1, minWidth: 0 }}><Fit text={`${team.name} · ${goal.minute}′`} w={900} max={36} /><Fit text={scorer(goal)} w={900} max={112} /></div>
-        <b className="ovd-caps" style={{ fontSize: px(210), lineHeight: 1 }}>Goal!</b>
+    <div {...data} className="ovd-in" style={{ position: 'absolute', left: px(-40), right: px(-40), bottom: px(80), padding: `${px(goal ? 20 : 24)} 0`, transform: 'skewY(-2deg)', background: k.fill, color: k.ink, borderTop: `${px(8)} solid ${t.white}` }}>
+      <div className="ovd-row" style={{ padding: `0 ${px(110)}`, gap: px(40) }}>
+        {number !== null && <b style={{ fontSize: px(goal ? 220 : 150), lineHeight: 1 }}>{number}</b>}
+        <div style={{ flex: 1, minWidth: 0 }}><Fit text={`${team.name} · ${news.minute}′`} w={900} max={36} />
+          {news.kind === 'sub' ? <Subs subs={news.subs} size={50} w={1240} ink={k.ink} /> : <Fit text={name} w={900} max={goal ? 112 : 84} />}</div>
+        {goal ? <b className="ovd-caps" style={{ fontSize: px(210), lineHeight: 1 }}>Goal!</b>
+          : <span className="ovd-row" style={{ gap: px(28) }}><Fit text={word} w={news.kind === 'sub' ? 330 : 420} max={56} />{news.kind === 'card' && <CardIcon card={news.card.card} size={130} ink={k.ink} />}</span>}
       </div>
     </div>)
   return (
-    <div data-goal className="ovd-row ovd-in" style={{ position: 'absolute', left: px(110), right: px(110), bottom: px(76), height: px(190), background: th.panelCss, borderRadius: px(design === 'light' ? 18 : 0), overflow: 'hidden', borderBottom: `${px(8)} solid ${th.second.fill}` }}>
-      <span className="ovd-mid" style={{ width: px(210), height: '100%', background: k.fill, color: k.ink, fontSize: px(130) }}>
-        {goal.number !== null && !goal.own_goal ? goal.number : <Crest team={team} size={130} th={th} />}</span>
-      <div style={{ flex: 1, minWidth: 0, padding: `0 ${px(44)}` }}><Fit text={`${team.name} · ${goal.minute}′`} w={960} max={34} style={{ color: th.accent(th.panel) }} /><Fit text={scorer(goal)} w={960} max={88} /></div>
-      <span className="ovd-mid ovd-row" style={{ height: '100%', padding: `0 ${px(44)}`, gap: px(24), background: th.second.fill, color: th.second.ink, fontSize: px(110) }}><Ball size={84} ink={t.navy} fill={t.white} />GOAL!</span>
+    <div {...data} className="ovd-in ovd-strap" style={{ left: px(110), right: px(110), bottom: px(76), minHeight: px(190), background: th.panelCss, borderRadius: px(design === 'light' ? 18 : 0), borderBottom: `${px(8)} solid ${th.second.fill}` }}>
+      <span className="ovd-mid" style={{ width: px(210), background: k.fill, color: k.ink, fontSize: px(130) }}>{number ?? <Crest team={team} size={130} th={th} />}</span>
+      <div style={{ flex: 1, minWidth: 0, padding: `${px(20)} ${px(44)}`, alignSelf: 'center' }}>
+        <Fit text={`${news.kind === 'sub' ? `${word} · ` : ''}${team.name} · ${news.minute}′`} w={960} max={34} style={{ color: th.accent(th.panel) }} />
+        {news.kind === 'sub' ? <Subs subs={news.subs} size={52} w={1380} ink={th.ink} /> : <Fit text={name} w={goal ? 960 : 860} max={88} />}</div>
+      {goal && <span className="ovd-mid" style={{ padding: `0 ${px(44)}`, gap: px(24), background: th.second.fill, color: th.second.ink, fontSize: px(110) }}><Ball size={84} ink={t.navy} fill={t.white} />GOAL!</span>}
+      {news.kind === 'card' && <span className="ovd-mid" style={{ padding: `0 ${px(44)}`, gap: px(24) }}><Fit text={word} w={360} max={50} /><CardIcon card={news.card.card} size={130} ink={th.ink} /></span>}
     </div>)
 }
 

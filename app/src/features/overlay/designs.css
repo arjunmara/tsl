@@ -27,3 +27,4 @@
 .ovd-both { position: absolute; width: calc(300 * var(--p)); display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(12 * var(--p)); }
 @keyframes ovd-in { from { opacity: 0; translate: 0 calc(40 * var(--p)); } }
 @media (prefers-reduced-motion: no-preference) { .ovd-in { animation: ovd-in 0.45s ease-out; } }
+.ovd-strap { position: absolute; display: flex; align-items: stretch; overflow: hidden; }
