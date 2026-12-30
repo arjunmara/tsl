@@ -1,5 +1,5 @@
 import { forwardRef, useLayoutEffect, useRef, useState } from 'react'
-import { bigWord, type PhotoData } from '../../domain/photoGraphics'
+import { bigWord, SCORERS, type PhotoData } from '../../domain/photoGraphics'
 import { brandDefaults, darken, inkFor, readable, textColours } from '../../ui/brand'
 import { GoalList, MadeWith } from './shared'
 import './graphics.css'
@@ -95,6 +95,53 @@ export const PhotoGraphic = forwardRef<HTMLDivElement, { data: PhotoData }>(func
           <div className="photo-names" style={solid}><Fit className="photo-team" text={base.home.name} max={40} /><Fit className="photo-team" text={base.away.name} max={40} /></div>
           {base.pens && <p className="photo-pens" style={solid}>{base.pens.home}–{base.pens.away} on penalties</p>}
           {most > 0 && <div className="photo-goals" style={solid}><GoalList side={base.home} limit={most > 4 ? 3 : 4} /><GoalList side={base.away} limit={most > 4 ? 3 : 4} /></div>}
+          {foot}
+        </div>
+      </>,
+    )
+  }
+
+  if (data.kind === 'fact') {
+    const n = data.fact.length
+    return root(
+      <>
+        {shot && <img className="photo-full" src={shot.photo} alt="" />}
+        <div className="photo-shade" style={{ background: `linear-gradient(180deg, ${ink.navy}00 45%, ${ink.navy} 100%)` }} />
+        <div className="graphic-frame" style={{ borderColor: accent, borderWidth: 14 }} />
+        {top}
+        <div className="photo-bottom">
+          <div className="photo-label photo-ask" style={tag}>Did you know?</div>
+          <p className="photo-fact-text" style={{ ...solid, fontSize: n <= 60 ? 72 : n <= 120 ? 58 : 46 }}>{data.fact.trim()}</p>
+          {foot}
+        </div>
+      </>,
+    )
+  }
+  if (data.kind === 'scorers') {
+    const all = data.d.scorers
+    const rows = all.slice(0, SCORERS)
+    // Players level with the last row who did not fit are counted, never dropped in silence.
+    const level = all.slice(SCORERS).filter((s) => s.goals === rows.at(-1)?.goals)
+    return root(
+      <>
+        {shot && <img className="photo-scorer-img" src={shot.photo} alt="" />}
+        <div className="photo-shade" style={{ background: `linear-gradient(180deg, ${ink.navy}00 30%, ${ink.navy} 54%)` }} />
+        {top}
+        <div className="photo-bottom">
+          <div className="photo-label" style={tag}>Top scorers</div>
+          <div className="photo-table" style={solid}>
+            {rows.map((s) => {
+              const kit = inkFor([s.kit ?? ink.navy], 40, ink)
+              return (
+                <div key={`${s.name}${s.code}`} className="photo-row">
+                  <b>{s.rank}</b>
+                  <span className="photo-crest photo-crest-s" style={s.logo ? { background: ink.white } : { background: kit.fill ?? s.kit ?? ink.navy, color: kit.text }}>{s.logo ? <img src={s.logo} alt="" crossOrigin="anonymous" /> : s.code}</span>
+                  <div className="photo-who"><Fit className="photo-team" text={s.name} max={46} /><Fit className="photo-of" text={s.team} max={30} /></div>
+                  <b className="photo-tally">{s.goals}</b>
+                </div>)
+            })}
+            {level.length > 0 && <p className="photo-level">and {level.length} more on {rows.at(-1)!.goals} {rows.at(-1)!.goals === 1 ? 'goal' : 'goals'}</p>}
+          </div>
           {foot}
         </div>
       </>,

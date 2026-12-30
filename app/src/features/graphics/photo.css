@@ -49,3 +49,17 @@
 .photo-frame { width: 100%; max-width: 320px; align-self: center; border-radius: var(--rounded-md); touch-action: none; cursor: grab; }
 .photo-label, .photo-stat span, .photo-event > span { white-space: nowrap; }
 .photo-names, .photo-goals, .photo-who, .photo-name { text-align: left; }
+/* Did you know? and Top scorers. */
+.photo-ask { align-self: flex-start; }
+.photo-fact-text { width: 100%; padding: 30px 34px; font-family: var(--graphic-team-font-family); font-weight: 700; line-height: 1.18; text-align: left; overflow-wrap: anywhere; }
+.photo-scorer-img { position: absolute; top: 0; left: 0; width: 1080px; height: 760px; }
+.photo-table { width: 100%; padding: 14px 28px; }
+.photo-row { display: flex; align-items: center; gap: 24px; height: 98px; font-family: var(--graphic-team-font-family); }
+.photo-row > b { width: 48px; font-size: 52px; font-weight: 800; text-align: center; }
+.photo-row > .photo-tally { width: 80px; font-size: 76px; text-align: right; }
+.photo-row .photo-who { line-height: 1.1; }
+.photo-of { white-space: nowrap; }
+.photo-of span { display: inline-block; }
+.photo-crest-s { width: 78px; height: 78px; border-radius: 12px; font-size: 30px; }
+.photo-crest-s img { width: 66px; height: 66px; }
+.photo-level { padding: 4px 0 6px; font: 600 30px/1.2 var(--graphic-fact-font-family); text-align: center; }

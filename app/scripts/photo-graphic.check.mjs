@@ -50,8 +50,10 @@ const consoleFor = (mid) => {
     teams: TEAMS.map((t, i) => ({ team_id: t.id, name: t.name, code: t.code, registered_kit: t.kit, side: i ? 'away' : 'home', lineup: null, last_lineup: null,
       squad: [{ player_id: pid(i + 1, 1), name: ['Ramesh Magar', 'Kiran Oli'][i], shirt: 10 }, { player_id: pid(i + 1, 2), name: ['Suman Thapa', 'Bikash Rana'][i], shirt: 9 }] })) }
 }
+// Six scorers for five rows: two level at the top, two level at the cut.
+const SCORERS = [[pid(1, 1), HOME, 4, 'Ramesh Magar'], [pid(2, 1), AWAY, 4, 'Kiran Oli'], [pid(1, 2), HOME, 3, 'Suman Bahadur Thapa Kshetri'], [pid(2, 2), AWAY, 2, 'Bikash Rana'], [pid(1, 3), HOME, 1, 'Anil Gharti'], [pid(2, 3), AWAY, 1, 'Dinesh Pun']]
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
-const READS = /^(server_now|console_match|season_paid|template_design_for|match_sides|standings|takeover_requests)$/
+const READS = /^(server_now|console_match|season_paid|template_design_for|match_sides|standings|takeover_requests|season_top_scorers)$/
 
 const browser = await chromium.launch({ channel: 'chrome' })
 const writes = []
@@ -72,6 +74,8 @@ async function open(mid, init) {
     if (name === 'match') return json(matches)
     if (name === 'team') return json(TEAMS.map((t) => ({ id: t.id, name: t.name, code: t.code, kit_colour: t.kit, logo_path: t.id === HOME ? 'x/home.webp' : null, status: 'approved', registration_link: [] })))
     if (name === 'sponsor') return json([{ id: id(6, 1), caption: 'Alpha Traders', logo_path: 'a.svg', ad_path: null, sort: 0, version: 1 }])
+    if (name === 'season_top_scorers') return json(SCORERS.map(([p, t, goals]) => ({ player_id: p, team_id: t, goals })))
+    if (name === 'squad_entry') return json(SCORERS.map(([p, t, , n]) => ({ team_id: t, shirt_number: 9, player: { id: p, name: n } })))
     if (name === 'season_paid') return json(true)
     if (name === 'console_match') return json(consoleFor(JSON.parse(q.postData()).p_match_id))
     return json([])
@@ -115,7 +119,7 @@ async function png(p, name) {
 const zoomTo = (p, label, v) => p.getByRole('slider').nth(label).fill(String(v))
 const fits = (p) => p.locator('.photo-graphic').evaluate((root) => {
   const box = root.getBoundingClientRect(), k = box.width / 1080
-  return [...root.querySelectorAll('.photo-bottom > *, .photo-top > *, .photo-team span, .photo-surname span, .photo-name')].filter((n) => {
+  return [...root.querySelectorAll('.photo-bottom > *, .photo-top > *, .photo-team span, .photo-surname span, .photo-name, .photo-of span')].filter((n) => {
     const r = n.getBoundingClientRect()
     return r.left < box.left + 20 * k || r.right > box.right - 20 * k || r.top < box.top || r.bottom > box.bottom - 20 * k
   }).map((n) => `${n.className || n.parentElement.className}: ${n.textContent}`)
@@ -164,6 +168,28 @@ try {
       assert.ok(name[1] < dates[0], 'the dates cover the away Team')
       assert.deepEqual(await fits(p), [], 'text leaves the Graphic')
       assert.equal(await png(p, 'preview'), 'SCA-v-SCB-preview-photo.png')
+      await p.context().close()
+    })(),
+    (async () => { // Top scorers: five rows, shared ranks, the level one that did not fit is counted. Then Did you know?, which needs its text.
+      const p = await open(NEXT, seg)
+      await p.getByRole('radio', { name: 'Top scorers with a photo' }).check()
+      await p.locator('input[type=file]').setInputFiles(photo('home'))
+      await p.locator('.photo-table').waitFor({ timeout: 20000 })
+      assert.deepEqual(await p.locator('.photo-row').evaluateAll((l) => l.map((r) => `${r.firstElementChild.textContent} ${r.querySelector('.photo-team').textContent} ${r.lastElementChild.textContent}`)),
+        ['1 Kiran Oli 4', '1 Ramesh Magar 4', '3 Suman Bahadur Thapa Kshetri 3', '4 Bikash Rana 2', '5 Anil Gharti 1'])
+      await p.getByText('and 1 more on 1 goal', { exact: true }).waitFor()
+      await p.getByLabel('Presented by (optional)').selectOption('Alpha Traders')
+      assert.deepEqual(await fits(p), [], 'text leaves the Graphic')
+      assert.equal(await png(p, 'scorers'), 'top-scorers-photo.png')
+      await p.getByRole('radio', { name: 'Did you know? with a photo' }).check()
+      await p.locator('input[type=file]').setInputFiles(photo('result'))
+      await p.getByText('Write the fact to see the Graphic.').waitFor({ timeout: 20000 })
+      await p.getByLabel('The fact', { exact: true }).fill('x'.repeat(400))
+      assert.equal((await p.getByLabel('The fact', { exact: true }).inputValue()).length, 200)
+      await p.locator('.photo-fact-text').waitFor()
+      assert.deepEqual(await fits(p), [], 'a long fact leaves the Graphic')
+      await p.getByLabel('The fact', { exact: true }).fill('This is a made-up fact about the tournament, only here to show how the text sits on the photo.')
+      assert.equal(await png(p, 'fact'), 'did-you-know-photo.png')
       await p.context().close()
     })(),
     (async () => { // No clear person: it says so and uses the whole photo.

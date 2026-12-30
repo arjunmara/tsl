@@ -6,7 +6,7 @@ import type { Shot } from '../../domain/photoGraphics'
 import { Problem } from '../auth/Screen'
 
 // People stand with their head near the top of a tall photo.
-const START: Framing = { x: 0.5, y: 0.35, zoom: 1 }
+const startOf = (w: number, h: number): Framing => ({ x: 0.5, y: w > h ? 0.2 : 0.35, zoom: 1 })
 const LIMIT = 4 * 1024 * 1024
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
 // A replaced picture may still be on its way into a PNG: let that finish first.
@@ -18,7 +18,7 @@ const drop = (s: Shot | null) => s && setTimeout(() => [s.photo, s.cut].forEach(
  */
 export function PhotoFramer({ label, w, h, cutout = true, onShot }: { label: string; w: number; h: number; /** Offer to remove the background (default). */ cutout?: boolean; onShot: (s: Shot | null) => void }) {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
-  const [f, setF] = useState(START)
+  const [f, setF] = useState(() => startOf(w, h))
   const [cutting, setCutting] = useState(cutout)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -35,7 +35,7 @@ export function PhotoFramer({ label, w, h, cutout = true, onShot }: { label: str
     setProblem(null)
     try {
       setCanvas(await toCanvas(file, 2400))
-      setF(START)
+      setF(startOf(w, h))
     } catch {
       setProblem(messages.photo_unreadable)
     }

@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { seasonMatches } from '../../domain/matches'
 import { messages } from '../../domain/messages'
-import { photoBase, photoCaption, photoFile, type PhotoBase, type PhotoData, type PhotoKind, type Shot } from '../../domain/photoGraphics'
+import { FACT, photoBase, photoCaption, photoFile, type PhotoBase, type PhotoData, type PhotoKind, type Shot } from '../../domain/photoGraphics'
 import { backIcon, IconButton, SecondaryButton } from '../../ui/Button'
 import { Problem } from '../auth/Screen'
 import { readHead } from '../home/Home'
@@ -60,9 +60,11 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
 }
 
 function Maker({ d, finished }: { d: PhotoBase; finished: boolean }) {
-  const kinds: [PhotoKind, string][] = [...(finished ? [['result', 'Result with a photo'] as [PhotoKind, string]] : []), ['player', 'One Player with a big name'], ['preview', 'Match preview with two Players']]
+  const kinds: [PhotoKind, string][] = [...(finished ? [['result', 'Result with a photo'] as [PhotoKind, string]] : []), ['player', 'One Player with a big name'], ['preview', 'Match preview with two Players'],
+    ...(d.scorers.length ? [['scorers', 'Top scorers with a photo'] as [PhotoKind, string]] : []), ['fact', 'Did you know? with a photo']]
   const [kind, setKind] = useState<PhotoKind>(kinds[0]![0])
   const [who, setWho] = useState(d.players[0]?.id ?? '')
+  const [fact, setFact] = useState('')
   const [sponsor, setSponsor] = useState('')
   const [shots, setShots] = useState<(Shot | null)[]>([null, null])
   const id = useId()
@@ -70,8 +72,8 @@ function Maker({ d, finished }: { d: PhotoBase; finished: boolean }) {
   const set = (i: number) => (s: Shot | null) => setShots((x) => x.map((o, j) => (j === i ? s : o)))
   const need = kind === 'preview' ? 2 : 1
   const got = shots.slice(0, need).filter((s): s is Shot => !!s)
-  const missing = kind === 'player' && !player
-  const data: PhotoData | null = got.length === need && !missing ? { kind, d, player: kind === 'player' ? player : null, shots: got, sponsor: d.base.sponsors.find((s) => s.name === sponsor) ?? null } : null
+  const missing = kind === 'player' && !player ? 'Choose a Player to see the Graphic.' : kind === 'fact' && !fact.trim() ? 'Write the fact to see the Graphic.' : null
+  const data: PhotoData | null = got.length === need && !missing ? { kind, d, player: kind === 'player' ? player : null, shots: got, fact, sponsor: d.base.sponsors.find((s) => s.name === sponsor) ?? null } : null
   const change = (k: PhotoKind) => {
     setKind(k)
     setShots([null, null])
@@ -92,12 +94,19 @@ function Maker({ d, finished }: { d: PhotoBase; finished: boolean }) {
             </select>
           </div>
         )}
+        {kind === 'fact' && (
+          <div className="ui-field">
+            <label htmlFor={`${id}t`} className="body-strong">The fact</label>
+            <textarea id={`${id}t`} className="ui-input" rows={3} maxLength={FACT} value={fact} aria-describedby={`${id}tn`} onChange={(e) => setFact(e.target.value)} />
+            <p id={`${id}tn`} className="meta">{fact.length} of {FACT} characters</p>
+          </div>
+        )}
         {kind === 'preview' ? (
           <>
             <PhotoFramer key="home" label={`Photo of a ${d.base.home.name} Player`} w={620} h={700} onShot={set(0)} />
             <PhotoFramer key="away" label={`Photo of a ${d.base.away.name} Player`} w={620} h={700} onShot={set(1)} />
           </>
-        ) : <PhotoFramer key={kind} label={kind === 'result' ? 'Photo from the Match' : 'Photo of the Player'} w={1080} h={kind === 'result' ? 980 : 1350} cutout={kind === 'player'} onShot={set(0)} />}
+        ) : <PhotoFramer key={kind} label={{ result: 'Photo from the Match', player: 'Photo of the Player', scorers: 'Photo of a top scorer', fact: 'Photo for the fact' }[kind]} w={1080} h={kind === 'result' ? 980 : kind === 'scorers' ? 760 : 1350} cutout={kind === 'player'} onShot={set(0)} />}
         {d.base.sponsors.length > 0 && (
           <div className="ui-field">
             <label htmlFor={`${id}s`} className="body-strong">Presented by (optional)</label>
@@ -107,7 +116,7 @@ function Maker({ d, finished }: { d: PhotoBase; finished: boolean }) {
             </select>
           </div>
         )}
-        {!data && <p className="meta">{got.length < need ? (need === 2 ? 'Add both photos to see the Graphic.' : 'Add a photo to see the Graphic.') : 'Choose a Player to see the Graphic.'}</p>}
+        {!data && <p className="meta">{got.length < need ? (need === 2 ? 'Add both photos to see the Graphic.' : 'Add a photo to see the Graphic.') : missing}</p>}
       </section>
       {data && (
         <GraphicView heading={kinds.find(([k]) => k === kind)![1]} data={data} problem={null} text={photoCaption(data)} file={photoFile(data)}
