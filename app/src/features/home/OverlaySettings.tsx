@@ -83,7 +83,7 @@ function Link({ tournamentId }: { tournamentId: string }) {
             {just && <p role="status" className="body-strong">{just}</p>}
             <PrimaryButton label="Copy Overlay link" onClick={() => void copy(link.key)} />
             <p role="status" className="body">{notice}</p>
-            <SecondaryButton label="Edit layout" onClick={() => navigate(`/t/${tournamentId}/settings/overlay/layout`)} />
+            <SecondaryButton label="Edit design and layout" onClick={() => navigate(`/t/${tournamentId}/settings/overlay/layout`)} />
             {online && !busy ? <SecondaryButton label="Make a new Overlay link" onClick={() => setAsking(true)} /> : <>
               <button type="button" className="ui-button ui-secondary" disabled aria-describedby="rotate-why">Make a new Overlay link</button>
               <p id="rotate-why" className="meta">{busy ? 'Making the new link.' : 'Making a new link needs a signal.'}</p>

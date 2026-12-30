@@ -1,0 +1,29 @@
+/* The Overlay's designs (designs.tsx). --p is one pixel of the 1920 x 1080 frame. */
+.ovd-box { position: absolute; inset: 0; container-type: inline-size; }
+.ovd { position: absolute; inset: 0; font-family: var(--graphic-score-font-family); font-weight: 700; font-size: calc(30 * var(--p)); line-height: 1.15; }
+.ovd b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.ovd-row { display: flex; align-items: center; }
+.ovd-mid { display: flex; align-items: center; justify-content: center; font-weight: 800; }
+.ovd-caps { display: block; text-transform: uppercase; font-weight: 800; line-height: 1.08; }
+.ovd-small { font-size: calc(26 * var(--p)); letter-spacing: 0.1em; text-transform: uppercase; }
+.ovd-grass { fill: #1f7a42; }
+.ovd-bugrow { height: calc(76 * var(--p)); overflow: hidden; white-space: nowrap; font-size: calc(42 * var(--p)); font-weight: 800; }
+.ovd-cell { height: 100%; display: flex; align-items: center; padding: 0 calc(20 * var(--p)); font-variant-numeric: tabular-nums; }
+.ovd-cell > span { display: block; }
+.ovd-cell small { font-size: calc(30 * var(--p)); }
+.ovd-lines { width: max-content; max-width: 100%; box-sizing: border-box; flex-wrap: wrap; margin-top: calc(6 * var(--p)); padding: calc(6 * var(--p)) calc(18 * var(--p)); column-gap: calc(26 * var(--p)); border-radius: calc(8 * var(--p)); font-size: calc(32 * var(--p)); }
+.ovd-board { position: absolute; display: flex; flex-direction: column; overflow: hidden; }
+.ovd-versus { flex: 1; min-height: 0; padding: 0 calc(50 * var(--p)); }
+.ovd-side { display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(20 * var(--p)); padding: calc(28 * var(--p)) calc(30 * var(--p)); box-sizing: border-box; }
+.ovd-goals { font-size: calc(34 * var(--p)); line-height: 1.35; }
+.ovd-score { gap: calc(26 * var(--p)); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ovd-score i { font-style: normal; opacity: 0.6; }
+.ovd-pens { margin-top: calc(14 * var(--p)); padding: calc(4 * var(--p)) calc(22 * var(--p)); font-size: calc(36 * var(--p)); }
+.ovd-when { text-align: center; padding-bottom: calc(56 * var(--p)); font-size: calc(38 * var(--p)); line-height: 1.4; }
+.ovd-when > span { display: inline-block; padding: calc(8 * var(--p)) calc(34 * var(--p)); }
+.ovd-spot { position: absolute; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ovd-num { display: grid; place-items: center; width: calc(82 * var(--p)); height: calc(82 * var(--p)); box-sizing: border-box; border: calc(4 * var(--p)) solid; border-radius: 50%; font-size: calc(44 * var(--p)); }
+.ovd-num-s { width: calc(64 * var(--p)); height: calc(64 * var(--p)); font-size: calc(34 * var(--p)); }
+.ovd-both { position: absolute; width: calc(300 * var(--p)); display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(12 * var(--p)); }
+@keyframes ovd-in { from { opacity: 0; translate: 0 calc(40 * var(--p)); } }
+@media (prefers-reduced-motion: no-preference) { .ovd-in { animation: ovd-in 0.45s ease-out; } }

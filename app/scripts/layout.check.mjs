@@ -135,7 +135,7 @@ try {
   {
     const { context, page } = await fresh()
     await page.goto(`${base}/t/${T}/settings/overlay`)
-    await button(page, 'Edit layout').click()
+    await button(page, 'Edit design and layout').click()
     await page.waitForURL((u) => u.pathname === `/t/${T}/settings/overlay/layout`)
     await page.getByTestId('stage').waitFor()
     await context.close()
@@ -144,7 +144,7 @@ try {
     const { context, page } = await fresh({ paid: false })
     await page.goto(`${base}/t/${T}/settings/overlay`)
     await page.getByText('Unlock for this Season', { exact: true }).waitFor()
-    assert.equal(await button(page, 'Edit layout').count(), 0, 'Edit layout on Free')
+    assert.equal(await button(page, 'Edit design and layout').count(), 0, 'Edit layout on Free')
     await page.goto(`${base}/t/${T}/settings/overlay/layout`)
     await page.getByText('The Overlay is part of the Paid tier.', { exact: true }).waitFor()
     assert.equal(await page.getByTestId('stage').count(), 0, 'a stage on Free')
@@ -181,6 +181,34 @@ try {
     const hs = await page.locator('.layout-handle').evaluateAll((a) => a.map((e) => [e.offsetWidth, e.offsetHeight]))
     assert.deepEqual(hs, [[24, 24], [24, 24], [24, 24], [24, 24]])
     assert.deepEqual(mock.calls, [], 'the editor sent a command by opening')
+    await context.close()
+  }
+
+  // --- Designs (0087): choosing one shows it on the canvas, its full-frame screens can't be moved but can be hidden, both previews are made up, and the save carries it.
+  {
+    const { context, mock, page } = await fresh()
+    await open(page)
+    assert.equal(await page.locator('[data-design]').count(), 0, 'a design before one is chosen')
+    assert.equal(await button(page, 'Preview a goal').count(), 0, 'a goal preview in the simple design')
+    await page.getByLabel('Design of the Overlay').selectOption({ label: 'Glass' })
+    await page.locator('[data-design="glass"][data-part="score_bug"]').waitFor()
+    await button(page, 'Preview a goal').click()
+    await page.locator('[data-goal]').waitFor()
+    await page.getByLabel('Design of the Overlay').selectOption({ label: 'Team colours' })
+    await button(page, 'Preview line-ups').click()
+    await page.locator('[data-design="teams"] [data-lineup]').waitFor()
+    assert.equal(await page.locator('[data-spot]').count(), 11)
+    await button(page, 'Preview break screen').click()
+    await page.getByText("This design fills the frame with the break screen, so it can't be moved or resized. You can still hide it.", { exact: true }).waitFor()
+    const b = await box(page, 'break')
+    near(b.w, 100, 0.3, 'a design fills the frame')
+    await page.locator('[data-layer=break]').focus()
+    await page.keyboard.press('ArrowRight')
+    await button(page, 'Save layout').click()
+    await until(page, () => mock.calls.length === 1, 'the design was sent')
+    const sent = mock.calls[0].layout
+    assert.equal(sent.design, 'teams')
+    assert.deepEqual(sent.layers.break, { x: 10, y: 10, w: 80, visible: true }, 'a full-frame screen moved')
     await context.close()
   }
 

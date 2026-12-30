@@ -4,7 +4,12 @@ import { supabase } from './supabase'
 export * from './layout'
 
 /** One Team's line-up on the stream: nothing of a Player but shirt number (null when none) and name. */
-export type LineupSide = { code: string; name: string; kit: string | null; starters: { number: number | null; name: string }[]; bench: { number: number | null; name: string }[] }
+export type LineupSide = { code: string; name: string; kit: string | null; logo_path?: string | null; formation?: string | null; starters: { number: number | null; name: string }[]; bench: { number: number | null; name: string }[] }
+
+/** A Team on the stream; name and logo since 0087. */
+export type OverlayTeam = { code: string; kit: string | null; name?: string; logo_path?: string | null }
+/** A goal (0087), counted for `side`; name null: an own goal or an unknown scorer. at: when the server heard of it, null when it was sent late and is not announced. */
+export type OverlayGoal = { side: 'home' | 'away'; name: string | null; number: number | null; minute: number; own_goal: boolean; at: string | null }
 
 /** What the stream may see (supabase/migrations/0046): no photo, date of birth or Eligibility data; Player fields only in `lineups` (0066). Empty while the Season is not Paid. */
 export type OverlayState = {
@@ -13,9 +18,12 @@ export type OverlayState = {
     status?: string
     periods?: number
     rules?: { foul_warning: number | null; timeouts_per_period: number | null; power_play_minutes: number | null }
-    home: { code: string; kit: string | null }
-    away: { code: string; kit: string | null }
+    home: OverlayTeam
+    away: OverlayTeam
     score: { home: number; away: number }
+    pens?: { home: number; away: number } | null
+    label?: string | null
+    goals?: OverlayGoal[]
     clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number; interval?: boolean; limit_ms?: number | null; added?: boolean }
     period: number
     fouls: { home: number; away: number }
@@ -28,7 +36,8 @@ export type OverlayState = {
   lineups?: { home: LineupSide; away: LineupSide } | null
   /** The Season's ad images (paths in the tournament-assets bucket), in Sponsor order. */
   ads?: string[]
-  next_fixture?: { home: string; away: string; home_name?: string; away_name?: string; kickoff_at: string | null } | null
+  next_fixture?: { home: string; away: string; home_name?: string; away_name?: string; kickoff_at: string | null
+    home_kit?: string | null; away_kit?: string | null; home_logo?: string | null; away_logo?: string | null; label?: string | null; venue?: string | null } | null
   branding?: { primary: string; secondary: string; logo_path: string | null; template: string }
   /** The Season's Sponsors in order (0049): the ticker. Empty or missing: no ticker. */
   sponsors?: { caption: string; logo_path: string }[]
@@ -51,6 +60,9 @@ export async function readLayout(tournamentId: string): Promise<{ layout: Layout
 
 /** The public URL of a Tournament logo in the tournament-assets bucket (the same bucket and URL as domain/tournaments, which the Overlay may not import). */
 export const logoUrl = (path: string) => supabase.storage.from('tournament-assets').getPublicUrl(path).data.publicUrl
+
+/** The public URL of a Team's logo, or null (the same bucket and URL as domain/teamLogo, which the Overlay may not import). */
+export const teamLogoUrl = (path: string | null | undefined) => (path ? supabase.storage.from('team-logos').getPublicUrl(path).data.publicUrl : null)
 
 /** An Organiser's Overlay link for the Tournament's latest Season: the key and whether the Season is Paid. */
 export async function overlayLink(tournamentId: string): Promise<{ key: string; paid: boolean } | 'missing' | 'offline'> {

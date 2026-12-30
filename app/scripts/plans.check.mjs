@@ -178,7 +178,7 @@ try {
     await done.waitFor({ timeout: 8000 })
     assert.equal(await done.getAttribute('role'), 'status')
     await page.getByRole('button', { name: 'Copy Overlay link', exact: true }).waitFor()
-    await page.getByRole('button', { name: 'Edit layout', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Edit design and layout', exact: true }).waitFor()
     await context.close()
   }
   // --- Failed: assertive text and "Try the payment again", which pays again.

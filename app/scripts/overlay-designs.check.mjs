@@ -1,0 +1,140 @@
+// The Overlay's designs (0087): every design in every scene in real Chrome at 1920x1080, with long school names, a light kit, a high score and a Team without a
+// formation. Text stays in its box and the frame, no two Players overlap, a goal shows for 10 seconds and never when it was sent late, one Team at a time takes turns.
+// Supabase is mocked; `npm run check:overlay-designs`. OVERLAY_SAVE=<folder> also writes the pictures; OVERLAY_BACK=<image> puts one behind them.
+import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { chromium } from 'playwright-core'
+import { build, preview } from 'vite'
+
+const SUPA = 'https://fake.supabase.co'
+const KEY = 'k3y-AbC_123456789012345678901234567890123'
+const outDir = 'node_modules/.overlay-designs-dist'
+Object.assign(process.env, { VITE_SUPABASE_URL: SUPA, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fake' })
+await build({ logLevel: 'silent', build: { outDir, emptyOutDir: true } })
+const server = await preview({ logLevel: 'silent', build: { outDir }, preview: { port: 4216 } })
+const base = server.resolvedUrls.local[0].replace(/\/$/, '')
+const save = process.env.OVERLAY_SAVE
+if (save) mkdirSync(save, { recursive: true })
+const back = process.env.OVERLAY_BACK && `data:image/jpeg;base64,${readFileSync(process.env.OVERLAY_BACK).toString('base64')}`
+
+const people = ['Bikash Karki', 'Suman Thapa Magar', 'Dipesh Pandey', 'Prakash Gurung', 'Anish Rana', 'Kiran Aryal', 'Milan Shrestha', 'Nabin Khatri Chhetri', 'Sandesh Bhandari', 'Ramesh Budhathoki', 'Tilak Rai', 'Gopal Poudel', 'Laxman Kunwar', 'Hari Basnet', 'Jeevan Neupane', 'Umesh Darlami', 'Ishwor Khanal', 'Yam Gharti']
+const list = (from, n) => people.slice(from, from + n).map((name, i) => ({ number: from + i + 1, name }))
+const home = { code: 'SRSS', name: 'Shree Resunga Secondary School, Tamghas', kit: '#1f66d6', logo_path: null }
+const away = { code: 'MKSS', name: 'Mahendra Kalika Model School', kit: '#ffffff', logo_path: null }
+const goal = (side, name, number, minute, x = {}) => ({ side, name, number, minute, own_goal: false, at: null, ...x })
+const seven = [3, 9, 17, 24, 31, 40, 52].map((m, i) => goal('home', people[8 + (i % 3)], 9 + (i % 3), m))
+const clock = { running: false, anchor_at: null, elapsed_ms: 1_044_000, period: 1, interval: false, limit_ms: 1_800_000 }
+const state = (design, x = {}) => ({
+  match: { id: 'm1', status: 'live', periods: 2, rules: { foul_warning: 5, timeouts_per_period: 1, power_play_minutes: null }, home, away, score: { home: 1, away: 0 }, label: 'Round of 16', pens: null,
+    goals: [goal('home', 'Sandesh Bhandari', 9, 17)], clock, period: 1, fouls: { home: 2, away: 5 }, timeouts: { home: 1, away: 0 }, ...x.match },
+  scene: x.scene ?? 'score_bug', ads: x.ads ?? [], sponsors: [], sponsor: null, power_play: null, lineups: x.lineups ?? null,
+  next_fixture: { home: home.code, away: away.code, home_name: home.name, away_name: away.name, home_kit: home.kit, away_kit: away.kit, home_logo: null, away_logo: null, label: 'Round of 16', venue: 'Chidichaur Ground, Tamghas', kickoff_at: '2027-01-06T05:15:00Z' },
+  branding: { primary: x.primary ?? '#0b1f4d', secondary: x.secondary ?? '#f7941d', logo_path: 'logo.png', template: 'classic' },
+  layout: { design, layers: { score_bug: { x: 3, y: 4, w: 40, visible: true }, ticker: { x: 5, y: 25, w: 34, visible: true }, popup: { x: 55, y: 55, w: 40, visible: true }, break: { x: 10, y: 10, w: 80, visible: true }, starting_soon: { x: 10, y: 10, w: 80, visible: true } } } })
+const lineups = (h, a) => ({ home: { ...home, formation: h, starters: list(0, 11), bench: list(11, 7) }, away: { ...away, formation: a, starters: list(0, 11), bench: list(11, 7) } })
+const five = (f) => ({ ...home, formation: f, starters: list(0, 5), bench: list(5, 9) })
+
+const browser = await chromium.launch({ channel: 'chrome' })
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+const shield = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="115"><path d="M50 3 95 14V62Q92 96 50 112 8 96 5 62V14Z" fill="#f7941d"/></svg>'
+const ad = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300"><rect width="1200" height="300" fill="#0f8a5f"/><text x="600" y="180" text-anchor="middle" font-size="90" fill="#fff">Sponsor ad</text></svg>'
+
+async function open(first) {
+  const mock = { state: first }
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1920, height: 1080 } })
+  // The real font is loaded, since widths are measured in it; with no internet the fallback is wider, and long text ends in "…" instead.
+  await context.route(`${SUPA}/**`, (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors })
+    if (path.startsWith('/storage/')) return r.fulfill({ status: 200, headers: cors, contentType: 'image/svg+xml', body: path.includes('ad') ? ad : shield })
+    return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(path.endsWith('server_now') ? new Date().toISOString() : path.endsWith('overlay_by_key') ? mock.state : null) })
+  })
+  await context.routeWebSocket(/\/realtime\/v1\/websocket/, () => {})
+  const p = await context.newPage()
+  const errors = []
+  p.on('pageerror', (e) => errors.push(String(e)))
+  await p.goto(`${base}/overlay/${KEY}`)
+  if (back) await p.addStyleTag({ content: `#root { position: fixed; inset: 0; background: url(${back}) center / cover }` })
+  return { p, context, errors }
+}
+
+/** What is wrong with the picture: text wider than its box or off the frame, Players over each other, pale text on its own fill. */
+const faults = (p) => p.evaluate(() => {
+  const out = []
+  const real = [...document.fonts].some((f) => /Barlow Condensed/.test(f.family) && f.status === 'loaded')
+  for (const e of document.querySelectorAll('.ovd *')) {
+    const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+    if (!own) continue
+    const range = document.createRange(); range.selectNodeContents(e)
+    const b = range.getBoundingClientRect()
+    if ((real || !e.matches('[data-fit]')) && (b.left < -1 || b.top < -1 || b.right > 1921 || b.bottom > 1081)) out.push(`off the frame: ${e.textContent}`)
+    if (real && e.matches('[data-fit]') && b.width > parseFloat(getComputedStyle(e).maxWidth) + 2) out.push(`too wide: ${e.textContent}`)
+    if (e.namespaceURI.endsWith('xhtml') && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(`too small: ${e.textContent}`)
+  }
+  const boxes = [...document.querySelectorAll('[data-spot]')].map((e) => [e.textContent, e.lastElementChild.getBoundingClientRect(), e.firstElementChild.getBoundingClientRect()])
+  const hit = (x, y) => x.left < y.right && x.right > y.left && x.top < y.bottom && x.bottom > y.top
+  boxes.forEach(([a, x], i) => boxes.forEach(([b, x2, y], j) => { if (i !== j && (hit(x, y) || hit(x, x2))) out.push(`${a} over ${b}`) }))
+  for (const s of document.querySelectorAll('.ovd-side')) {
+    const c = s.getBoundingClientRect(), v = document.querySelector('.ovd-board').getBoundingClientRect(), h = document.querySelector('.ovd-board header').getBoundingClientRect()
+    if (c.top < h.bottom - 1 || c.bottom > v.bottom + 1) out.push(`a Team's side does not fit: ${Math.round(c.top)} to ${Math.round(c.bottom)}`)
+    const next = document.querySelector('[data-ads], [data-kickoff]')?.getBoundingClientRect()
+    if (next && c.bottom > next.top + 1) out.push('a Team\'s side is over what is under it')
+  }
+  return out
+})
+
+const now = () => new Date().toISOString()
+const scenes = {
+  bug: (d) => state(d),
+  goal: (d) => state(d, { match: { goals: [goal('home', 'Sandesh Bhandari', 9, 17, { at: now() })] } }),
+  'goal-own': (d) => state(d, { match: { score: { home: 0, away: 1 }, goals: [goal('away', null, null, 38, { own_goal: true, at: now() })] } }),
+  lineups: (d) => state(d, { scene: 'lineups', lineups: lineups('4-3-3', '4-4-2') }),
+  'lineups-4231': (d) => state(d, { scene: 'lineups', lineups: lineups('4-2-3-1', null) }),
+  'lineups-532': (d) => state(d, { scene: 'lineups', lineups: lineups('5-3-2', '4-1-4-1') }),
+  'lineups-none': (d) => state(d, { scene: 'lineups', lineups: lineups(null, null) }),
+  'lineups-futsal': (d) => state(d, { scene: 'lineups', lineups: { home: five('1-2-1'), away: { ...five('2-2'), ...away, code: 'MKSS' } } }),
+  half: (d) => state(d, { scene: 'break', ads: ['ad.png'], match: { clock: { ...clock, interval: true } } }),
+  full: (d) => state(d, { scene: 'break', match: { status: 'finished', score: { home: 2, away: 1 }, goals: [goal('home', 'Sandesh Bhandari', 9, 17), goal('home', 'Ramesh Budhathoki', 10, 52), goal('away', null, null, 38, { own_goal: true })] } }),
+  'full-pens': (d) => state(d, { scene: 'break', ads: ['ad.png'], match: { status: 'finished', score: { home: 7, away: 7 }, pens: { home: 4, away: 3 }, goals: [...seven, ...seven.map((g) => ({ ...g, side: 'away' }))] } }),
+  soon: (d) => state(d, { scene: 'starting_soon' }),
+  'soon-light-brand': (d) => state(d, { scene: 'starting_soon', primary: '#ffd21f', secondary: '#d4202a' }),
+}
+
+try {
+  const problems = []
+  await Promise.all(['broadcast', 'light', 'teams', 'glass'].map(async (d) => {
+    for (const [name, make] of Object.entries(scenes)) {
+      const { p, context, errors } = await open(make(d))
+      await p.locator(`[data-design="${d}"]`).first().waitFor({ timeout: 10000 })
+      await p.waitForTimeout(700)
+      problems.push(...[...(await faults(p)), ...errors].map((x) => `${d} ${name}: ${x}`))
+      const goals = await p.locator('[data-goal]').count()
+      if (goals !== (name.startsWith('goal') ? 1 : 0)) problems.push(`${d} ${name}: ${goals} goals shown`)
+      if (name === 'lineups' && (await p.locator('[data-spot]').count()) !== (d === 'light' ? 22 : 11)) problems.push(`${d}: Players missing from the pitch`)
+      if (save) await p.screenshot({ path: `${save}/${d}-${name}.png` })
+      await context.close()
+    }
+  }))
+  assert.deepEqual(problems, [])
+
+  // Turns, the end of a goal, and a goal that arrived late.
+  await Promise.all([
+    (async () => {
+      const { p, context } = await open(scenes.lineups('glass'))
+      await p.locator('[data-lineup="home"]').waitFor()
+      await p.locator('[data-lineup="away"]').waitFor({ timeout: 13000 })
+      await context.close()
+    })(),
+    (async () => {
+      const { p, context } = await open(scenes.goal('teams'))
+      await p.locator('[data-goal]').waitFor()
+      await p.locator('[data-goal]').waitFor({ state: 'detached', timeout: 13000 })
+      assert.equal(await p.locator('[data-bug]').count(), 1, 'the score bug went with the goal')
+      await context.close()
+    })(),
+  ])
+  console.log('overlay designs ok')
+} finally {
+  await browser.close()
+  await server.close()
+}

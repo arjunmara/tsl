@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { serverNow } from '../../domain/clock'
 import { forgetRefused, noteVersion, queuedFor, send, useOutbox } from '../../domain/commands'
 import { fullLayout, moved, resized, resizedFrom, sameLayout, SAFE, snapped, type Corner } from '../../domain/layout'
 import { messageFor } from '../../domain/messages'
 import {
-  DEFAULT_LAYOUT, LAYER_NAMES, LAYERS, overlayLink, readLayout, readOverlay, type LayerKey, type Layout, type OverlayState,
+  DEFAULT_LAYOUT, DESIGNS, fullScreen, LAYER_NAMES, LAYERS, overlayLink, readLayout, readOverlay, type Design, type LayerKey, type Layout, type LineupSide, type OverlayState,
 } from '../../domain/overlay'
 import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { ConfirmSheet } from '../../ui/ConfirmSheet'
 import { Problem } from '../auth/Screen'
+import { Designed, goalNow } from '../overlay/designs'
 import { LayerBox, layerNode, sceneLayers } from '../overlay/Overlay'
 import { Unavailable, UUID } from '../setup/Setup'
 import './layout.css'
@@ -19,6 +21,8 @@ const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase())
 const versionKey = (tournamentId: string) => `layout:${tournamentId}`
 const CORNERS: Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
+const sampleSide = (code: string, name: string, kit: string | null): LineupSide => ({ code, name, kit, formation: '4-3-3',
+  starters: Array.from({ length: 11 }, (_, i) => ({ number: i + 1, name: `Player ${i + 1}` })), bench: Array.from({ length: 5 }, (_, i) => ({ number: i + 12, name: `Player ${i + 12}` })) })
 /** What the canvas shows where the Tournament has no On-air Match, Sponsors or branding yet. */
 const SAMPLE: OverlayState = {
   match: {
@@ -30,6 +34,12 @@ const SAMPLE: OverlayState = {
   sponsors: [{ caption: 'Your sponsor', logo_path: '' }],
   ads: [],
   scene: 'score_bug',
+}
+/** The canvas state with the made-up line-ups of its two Teams, or a goal scored at `goalAt`. */
+const withExtra = (s: OverlayState, extra: 'lineups' | 'goal' | null, goalAt: string): OverlayState => {
+  const m = s.match!
+  if (extra === 'goal') return { ...s, match: { ...m, goals: [{ side: 'home', name: 'Player 9', number: 9, minute: 12, own_goal: false, at: goalAt }] } }
+  return extra ? { ...s, lineups: { home: sampleSide(m.home.code, m.home.name ?? m.home.code, m.home.kit), away: sampleSide(m.away.code, m.away.name ?? m.away.code, m.away.kit) } } : s
 }
 /** The real state's Match, Teams, branding and Sponsors, with the sample where it has none. */
 const canvasState = (real: OverlayState | null): OverlayState => ({
@@ -57,6 +67,9 @@ function Editor({ tournamentId }: { tournamentId: string }) {
   const [draft, setDraft] = useState<Layout>(fullLayout(null))
   const [sel, setSel] = useState<LayerKey>('score_bug')
   const [scene, setScene] = useState<Scene>('score_bug')
+  // The line-ups or a goal, shown on the canvas with made-up Players; a goal goes after its 10 seconds, as on the stream.
+  const [extra, setExtra] = useState<'lineups' | 'goal' | null>(null)
+  const [goalAt, setGoalAt] = useState('')
   const [notice, setNotice] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [leaving, setLeaving] = useState(false)
@@ -120,18 +133,32 @@ function Editor({ tournamentId }: { tournamentId: string }) {
     return () => window.removeEventListener('beforeunload', ask)
   }, [dirty])
 
-  const place = useCallback((k: LayerKey, p: Layout['layers'][LayerKey]) => setDraft((d) => ({ layers: { ...d.layers, [k]: p } })), [])
+  const place = useCallback((k: LayerKey, p: Layout['layers'][LayerKey]) => setDraft((d) => ({ ...d, layers: { ...d.layers, [k]: p } })), [])
   const name = LAYER_NAMES[sel]
   const p = draft.layers[sel]
+  const fixed = fullScreen(draft, sel)
 
   function choose(k: LayerKey) {
     setSel(k)
+    setExtra(null)
     if (!sceneLayers(scene).includes(k)) setScene(k === 'ticker' ? 'score_bug' : (k as Scene))
   }
   function preview(k: LayerKey) {
     setSel(k)
+    setExtra(null)
     setScene(k as Scene)
     setNotice(`Showing the ${LAYER_NAMES[k]} on the canvas only. The stream is not changed.`)
+  }
+  function previewExtra(x: 'lineups' | 'goal') {
+    setExtra(x)
+    setSel('score_bug')
+    setScene('score_bug')
+    setGoalAt(serverNow().toISOString())
+    setNotice(x === 'goal' ? 'Showing a made-up goal on the canvas for 10 seconds. The stream is not changed.' : 'Showing made-up line-ups on the canvas only. The stream is not changed.')
+  }
+  function pickDesign(value: string) {
+    setDraft((d) => ({ layers: d.layers, ...(value ? { design: value as Design } : {}) }))
+    setNotice('Save the layout to use this design on the stream.')
   }
   const step = (k: LayerKey, dx: number, dy: number) => place(k, moved(k, draft.layers[k], dx, dy))
   const resize = (k: LayerKey, by: number) => place(k, resized(k, draft.layers[k], by))
@@ -146,6 +173,7 @@ function Editor({ tournamentId }: { tournamentId: string }) {
     e.stopPropagation()
     choose(k)
     e.currentTarget.closest<HTMLElement>('[data-layer]')?.focus()
+    if (fullScreen(draft, k)) return
     const box = stage.current.getBoundingClientRect()
     const start = draft.layers[k]
     const x0 = e.clientX
@@ -169,7 +197,7 @@ function Editor({ tournamentId }: { tournamentId: string }) {
     stopDrag.current = () => end()
   }
   function keys(e: KeyboardEvent, k: LayerKey) {
-    if (e.ctrlKey || e.altKey || e.metaKey) return
+    if (e.ctrlKey || e.altKey || e.metaKey || fullScreen(draft, k)) return
     const by = e.shiftKey ? 5 : 1
     const d = ({ ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] } as Record<string, [number, number]>)[e.key]
     if (!d) return
@@ -212,41 +240,54 @@ function Editor({ tournamentId }: { tournamentId: string }) {
 
   if (paid === 'missing') return <Unavailable />
   const unreadable = offline && saved === null
-  const state = canvasState(real)
+  const state = withExtra(canvasState(real), extra, goalAt)
+  const goal = draft.design ? goalNow({ ...state, layout: draft }) : null
   const all = sceneLayers(scene)
-  const status = `${cap(name)}: ${p.visible ? `${Math.round(p.x)}% across, ${Math.round(p.y)}% down, ${Math.round(p.w)}% wide` : 'hidden'}.`
+  const status = `${cap(name)}: ${!p.visible ? 'hidden' : fixed ? 'fills the frame' : `${Math.round(p.x)}% across, ${Math.round(p.y)}% down, ${Math.round(p.w)}% wide`}.`
   const sameAsDefault = saved && sameLayout(saved, DEFAULT_LAYOUT) && !dirty
 
   return (
     <main className="home layout-editor">
       <header className="home-bar">
         <IconButton label="Back to the Overlay settings" onClick={back}>{backIcon}</IconButton>
-        <h1 className="title home-title">Overlay layout</h1>
+        <h1 className="title home-title">Overlay design and layout</h1>
       </header>
       {paid === null ? <p role="status" className="body">Loading the layout.</p>
         : paid === 'offline' ? <Problem text="Can't reach the server. The layout editor needs a signal." />
         : paid === false ? <p className="body">The Overlay is part of the Paid tier.</p>
         : <>
           {saved === null && !offline ? <p role="status" className="body">Loading the layout.</p> : unreadable ? <><Problem text="The layout needs a signal to load." /><SecondaryButton label="Load the layout again" onClick={() => setAttempt((n) => n + 1)} /></> : <>
+          <section className="card" aria-label="Design">
+            <label className="ui-field"><span className="body-strong">Design of the Overlay</span>
+              <select className="ui-input" value={draft.design ?? ''} onChange={(e) => pickDesign(e.target.value)}>
+                <option value="">Simple</option>
+                {Object.entries(DESIGNS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+              </select>
+            </label>
+            <SecondaryButton label="Preview line-ups" aria-pressed={extra === 'lineups'} onClick={() => previewExtra('lineups')} />
+            {draft.design ? <SecondaryButton label="Preview a goal" onClick={() => previewExtra('goal')} /> : <p className="meta">The simple design does not announce goals.</p>}
+          </section>
           <p className="body">Drag a Layer to move it and its corners to resize it, or use the arrow keys and the buttons below. Layers stay inside the gold safe area.</p>
           <div className="layout-stage" ref={stage} data-testid="stage">
             <div className="layout-safe" aria-hidden="true" style={{ inset: `${SAFE}%` }} />
-            {LAYERS.filter((k) => all.includes(k)).map((k) => {
+            {extra === 'lineups' && <LayerBox layer="break" layout={draft}>{layerNode('lineups', state, draft)}</LayerBox>}
+            {extra !== 'lineups' && LAYERS.filter((k) => all.includes(k)).map((k) => {
               const q = draft.layers[k]
               const on = k === sel
               return (
                 <LayerBox key={k} layer={k} layout={draft} className="layout-layer" data-selected={on} data-hidden={!q.visible}
                   tabIndex={0} role="group"
-                  aria-label={`${cap(LAYER_NAMES[k])}${q.visible ? '' : ', hidden'}, ${Math.round(q.x)}% across, ${Math.round(q.y)}% down, ${Math.round(q.w)}% wide`}
+                  aria-label={`${cap(LAYER_NAMES[k])}${q.visible ? '' : ', hidden'}, ${fullScreen(draft, k) ? 'fills the frame' : `${Math.round(q.x)}% across, ${Math.round(q.y)}% down, ${Math.round(q.w)}% wide`}`}
                   onPointerDown={(e) => begin(e, k)} onFocus={() => setSel(k)} onKeyDown={(e) => keys(e, k)}>
                   {q.visible ? layerNode(k, state, draft, true) : <span className="layout-ghost">{cap(LAYER_NAMES[k])} is hidden</span>}
-                  {on && CORNERS.map((c) => (
+                  {on && !fullScreen(draft, k) && CORNERS.map((c) => (
                     <button key={c} type="button" tabIndex={-1} className={`layout-handle layout-handle-${c}`} aria-label={`Resize the ${LAYER_NAMES[k]} from its ${c.replace('-', ' ')} corner`}
                       onPointerDown={(e) => begin(e, k, c)} />
                   ))}
                 </LayerBox>
               )
             })}
+            {goal && <Designed part="goal" state={{ ...state, layout: draft }} goal={goal} />}
           </div>
           <p role="status" aria-live="polite" className="body-strong">{status}</p>
           <p role="status" aria-live="polite" className="body">{notice}</p>
@@ -269,7 +310,7 @@ function Editor({ tournamentId }: { tournamentId: string }) {
 
           <section className="card" aria-label={`Move and resize the ${name}`}>
             <h2 className="body-strong">{cap(name)}</h2>
-            <div className="layout-pad">
+            {fixed ? <p className="body">This design fills the frame with the {name}, so it can't be moved or resized. You can still hide it.</p> : <><div className="layout-pad">
               <SecondaryButton label={`Move ${name} up`} onClick={() => step(sel, 0, -1)} />
               <SecondaryButton label={`Move ${name} left`} onClick={() => step(sel, -1, 0)} />
               <SecondaryButton label={`Move ${name} right`} onClick={() => step(sel, 1, 0)} />
@@ -277,12 +318,12 @@ function Editor({ tournamentId }: { tournamentId: string }) {
               <SecondaryButton label={`Make ${name} bigger`} onClick={() => resize(sel, 2)} />
               <SecondaryButton label={`Make ${name} smaller`} onClick={() => resize(sel, -2)} />
             </div>
-            <p className="meta">Arrow keys move the selected Layer 1%; hold Shift for 5%.</p>
+            <p className="meta">Arrow keys move the selected Layer 1%; hold Shift for 5%.</p></>}
           </section>
 
           <section className="card" aria-label="Save the layout">
             {dirty ? <PrimaryButton label="Save layout" onClick={saveDraft} />
-              : <PrimaryButton label="Save layout" disabled disabledReason="Move, resize or hide a Layer first." />}
+              : <PrimaryButton label="Save layout" disabled disabledReason="Choose a design, or move, resize or hide a Layer first." />}
             {sameAsDefault ? <p className="meta">This is the default layout.</p> : <SecondaryButton label="Reset to default" onClick={() => setResetting(true)} />}
           </section>
         </>}</>}
