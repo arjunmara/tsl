@@ -1,7 +1,7 @@
 import { caption, load, slug, surname, type ResultData } from './graphics'
 import type { Match } from './matches'
 import { seasonTeams } from './teams'
-import { logoUrl } from './tournaments'
+import { teamLogoUrl } from './teamLogo'
 
 // Graphics made around a photo taken on match day. The photo stays on the phone: nothing here uploads or stores it.
 // Whoever chooses the photo has the consent for it (founder, 2026-12-29), so any Player can be chosen and nothing asks again.
@@ -21,10 +21,7 @@ export async function photoBase(tournamentId: string, seasonId: string, match: M
   const { c, d } = r
   const own = c.match.seasonId || seasonId
   const teams = await seasonTeams(own)
-  const logoOf = (id: string | null) => {
-    const path = 'teams' in teams ? teams.teams.find((t) => t.id === id)?.logoPath : null
-    return path ? logoUrl(path) : null
-  }
+  const logoOf = (id: string | null) => ('teams' in teams ? teamLogoUrl(teams.teams.find((t) => t.id === id)?.logoPath) : null)
   const count = (f: (e: (typeof c.events)[number]) => boolean) => c.events.filter(f).length
   const players = c.teams.filter((t) => t.teamId === c.match.homeId || t.teamId === c.match.awayId).flatMap((t) => t.squad.map((p): PhotoPlayer => {
     const goals = count((e) => e.kind === 'goal' && !e.ownGoal && e.playerId === p.playerId)

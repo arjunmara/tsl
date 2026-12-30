@@ -70,7 +70,7 @@ async function open(mid, init) {
     if (name === 'tournament') return json([{ id: T, name: '7th 14 Star Cup', brand_primary: '#0b1f4d', brand_secondary: '#f7941d', logo_path: 'logo.svg', version: 1, template: 'classic', season: [season] }])
     if (name === 'season') return json(url.searchParams.get('select') === 'venue' ? { venue: season.venue } : [season])
     if (name === 'match') return json(matches)
-    if (name === 'team') return json(TEAMS.map((t) => ({ id: t.id, name: t.name, code: t.code, kit_colour: t.kit, logo_path: null, status: 'approved', registration_link: [] })))
+    if (name === 'team') return json(TEAMS.map((t) => ({ id: t.id, name: t.name, code: t.code, kit_colour: t.kit, logo_path: t.id === HOME ? 'x/home.webp' : null, status: 'approved', registration_link: [] })))
     if (name === 'sponsor') return json([{ id: id(6, 1), caption: 'Alpha Traders', logo_path: 'a.svg', ad_path: null, sort: 0, version: 1 }])
     if (name === 'season_paid') return json(true)
     if (name === 'console_match') return json(consoleFor(JSON.parse(q.postData()).p_match_id))
@@ -132,6 +132,7 @@ try {
       assert.equal(await png(p, 'result'), 'SCA-v-SCB-result-photo.png')
       assert.deepEqual(await p.locator('.photo-num').allTextContents(), ['2', '1'])
       assert.deepEqual(await p.locator('.photo-goals li').allTextContents(), ['Suman Thapa 17′', 'Ramesh Magar 52′', 'Kiran Oli 38′'])
+      assert.match(await p.locator('.photo-crest img').getAttribute('src'), /\/team-logos\/x\/home\.webp$/, 'a Team logo from another bucket')
       assert.deepEqual(await fits(p), [], 'text leaves the Graphic')
       await p.context().close()
     })(),
