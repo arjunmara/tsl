@@ -1,23 +1,11 @@
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
-import { capMs, clockText, reachedLimit, serverNow, syncClock } from '../../domain/clock'
+import { clockText, reachedLimit, serverNow, syncClock } from '../../domain/clock'
 import { formatDate, inZone } from '../../domain/format'
-import { DEFAULT_LAYOUT, layerHeight, logoUrl, placeOf, watchOverlay, type LayerKey, type Layout, type LineupSide, type OverlayState } from '../../domain/overlay'
-import { brandDefaults, inkFor, textColours, token } from '../../ui/brand'
-
-type Match = NonNullable<OverlayState['match']>
-
-const ordinal = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`)
-/** The period as the console names it, short: "1st", "2nd", "P3" for a third regular period, "ET1" for extra time. None before kick-off. */
-const periodLabel = (n: number, periods?: number) =>
-  n < 1 ? '' : !periods ? ordinal(n) : n > periods ? `ET${n - periods}` : periods === 2 ? ordinal(n) : `P${n}`
-
-/** Elapsed Match time in ms: the stored elapsed time plus the time since its anchor while the clock runs, read on the server's time; never past the period's limit unless added. */
-function elapsedMs(c: Match['clock']): number {
-  const num = (n: number) => (Number.isFinite(n) ? n : 0)
-  const since = c.running && c.anchor_at ? Math.max(0, num(serverNow().getTime() - Date.parse(c.anchor_at))) : 0
-  return capMs(num(c.elapsed_ms) + since, c.limit_ms, c.added)
-}
+import { DEFAULT_LAYOUT, fullScreen, layerHeight, logoUrl, placeOf, watchOverlay, type LayerKey, type Layout, type LineupSide, type OverlayState } from '../../domain/overlay'
+import { inkFor, textColours, token } from '../../ui/brand'
+import { Designed, goalNow } from './designs'
+import { Ads, bugLines, elapsedMs, FONT, look, periodLabel, PX, SIZE, type Match } from './parts'
 
 /** A render error on stream shows nothing, not the app's crash screen. */
 class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -61,7 +49,8 @@ export function Overlay() {
   // The scene is derived in the database; a state with no scene (before 0048) is the score bug.
   const shown = shownLayers(state, state.scene ?? 'score_bug')
   if (!shown.length) return null
-  return <Stage>{shown.map((k) => <LayerBox key={k} layer={boxOf(k)} layout={state.layout}>{layerNode(k, state, state.layout)}</LayerBox>)}</Stage>
+  const goal = state.layout?.design && shown.includes('score_bug') ? goalNow(state) : null
+  return <Stage>{shown.map((k) => <LayerBox key={k} layer={boxOf(k)} layout={state.layout}>{layerNode(k, state, state.layout)}</LayerBox>)}{goal && <Designed part="goal" state={state} goal={goal} />}</Stage>
 }
 
 /** The full-frame box the Layers are placed in (the Overlay page; the editor has its own 16:9 stage). */
@@ -74,12 +63,13 @@ function Stage({ children }: { children: ReactNode }) {
  * design width, so the Layer scales with the box (at its default size 1 unit is 1% of the stage height, the 1080p sizes of 7.2 to 7.4).
  */
 export function LayerBox({ layer, layout, children, ...rest }: { layer: LayerKey; layout?: Layout | null; children?: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
-  const p = placeOf(layout, layer)
+  // A design's break, line-ups and starting-soon screens fill the frame; only hiding them is the Organiser's.
+  const p = fullScreen(layout, layer) ? { x: 0, y: 0, w: 100 } : placeOf(layout, layer)
   const d = DEFAULT_LAYOUT.layers[layer]
   const { style, ...more } = rest
   return (
     <div data-layer={layer} {...more} style={{
-      position: 'absolute', left: `${p.x}%`, top: `${p.y}%`, width: `${p.w}%`, height: `${layerHeight(layer, p.w)}%`, containerType: 'inline-size',
+      position: 'absolute', left: `${p.x}%`, top: `${p.y}%`, width: `${p.w}%`, height: `${fullScreen(layout, layer) ? 100 : layerHeight(layer, p.w)}%`, containerType: 'inline-size',
       // 100cqw is this box's width; the design width d.w (% of the stage width) is d.w * 9 / 16 units of 1% of the stage height.
       ['--u' as string]: `calc(100cqw / ${(d.w * 16) / 9})`, ...style,
     }}>{children}</div>
@@ -103,6 +93,9 @@ function shownLayers(state: OverlayState, scene: NonNullable<OverlayState['scene
 /** One Layer's content, for the Overlay and the editor. `sample` shows a placeholder where the real thing needs a stored image. */
 export function layerNode(k: SceneLayer, state: OverlayState, layout?: Layout | null, sample?: boolean): ReactNode {
   const m = state.match
+  const design = layout?.design
+  if (design && (k === 'score_bug' || k === 'break') && !m) return null
+  if (design && k !== 'ticker' && k !== 'popup') return <Designed part={k} state={{ ...state, layout }} />
   switch (k) {
     case 'score_bug': return m ? <ScoreBug m={m} state={state} /> : null
     case 'ticker': return <Ticker state={state} width={placeOf(layout, 'ticker').w} />
@@ -123,7 +116,7 @@ const FADE = 400
 
 /** The Sponsor ticker under the score bug: each Sponsor's logo on a light plate and its caption, sliding left one at a time with a pause on each; it loops. Under reduced motion it steps with no movement. */
 function Ticker({ state, width }: { state: OverlayState; width: number }) {
-  const bar = look(state).bar
+  const { bar, primary } = look(state)
   const slideMs = Math.round((SLIDE * width) / DEFAULT_LAYOUT.layers.ticker.w)
   const list = state.sponsors ?? []
   const n = list.length
@@ -167,7 +160,7 @@ function Ticker({ state, width }: { state: OverlayState; width: number }) {
   const cells = n > 1 && !reduced ? [...list, list[0]!] : list
   const plate = textColours().white
   return (
-    <div data-ticker style={{ width: '100%', overflow: 'hidden', background: bar.fill, color: bar.text, borderRadius: 'calc(0.8 * var(--u))' }}>
+    <div data-ticker style={{ width: '100%', overflow: 'hidden', background: bar.fill ?? primary, color: bar.text, borderRadius: 'calc(0.8 * var(--u))' }}>
       <div style={{ display: 'flex', transform: `translateX(-${(i < cells.length ? i : 0) * 100}%)`, transition: slide ? `transform ${slideMs}ms linear` : 'none' }}>
         {cells.map((x, k) => (
           <div key={k} data-sponsor style={{ flex: '0 0 100%', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 'calc(1.2 * var(--u))', padding: 'calc(0.6 * var(--u)) calc(1.6 * var(--u))', whiteSpace: 'nowrap', ...FONT, fontSize: `calc(${SIZE} * var(--u))`, lineHeight: 1.25 }}>
@@ -223,28 +216,6 @@ function PopupFrame({ secondary, opacity, reduced, children }: { secondary: stri
   )
 }
 
-const hex = /^#[0-9a-f]{6}$/i
-const FONT = { fontFamily: 'var(--graphic-score-font-family)', fontWeight: 'var(--graphic-score-font-weight)' } as const
-// 3.2 units is 34.6px at 1080p at the default size (the 32px floor) and scales with the Layer's box.
-const SIZE = 3.2
-const PX = (SIZE * 1080) / 100
-
-/** The brand colours of a state and the ink on them. Every text layer's ink comes from inkFor against the fill behind it, as for Graphics. */
-function look(state: OverlayState) {
-  const t = textColours()
-  const d = brandDefaults()
-  const b = state.branding
-  const primary = b && hex.test(b.primary) ? b.primary.toLowerCase() : d.primary
-  const secondary = b && hex.test(b.secondary) ? b.secondary.toLowerCase() : d.secondary
-  const bar = inkFor([primary], PX, t)
-  const chip = (kit: string | null) => {
-    const fill = kit && hex.test(kit) ? kit.toLowerCase() : primary
-    const r = inkFor([fill], PX, t)
-    return { background: r.fill ?? fill, color: r.text }
-  }
-  return { t, primary, secondary, bar, chip }
-}
-
 /** A centred card in the brand colours for the break and starting-soon screens. */
 function Card({ state, children }: { state: OverlayState; children: ReactNode }) {
   const { bar, primary, secondary } = look(state)
@@ -254,26 +225,6 @@ function Card({ state, children }: { state: OverlayState; children: ReactNode })
         background: bar.fill ?? primary, color: bar.text, borderBottom: `calc(0.8 * var(--u)) solid ${secondary}`, borderRadius: 'calc(1.2 * var(--u))', padding: 'calc(3 * var(--u)) calc(5 * var(--u))' }}>
         {children}
       </div>
-    </div>
-  )
-}
-
-/** The Season's ad images, one at a time on a light plate, a new one every 10 seconds. A plain swap, so reduced motion needs nothing more. */
-function Ads({ paths }: { paths: string[] }) {
-  const [n, setN] = useState(0)
-  useEffect(() => {
-    if (paths.length < 2) return
-    const t = setInterval(() => setN((i) => i + 1), 10_000)
-    return () => clearInterval(t)
-  }, [paths.length])
-  // An image that fails to load is skipped; with none left the plate is hidden.
-  const [bad, setBad] = useState<string[]>([])
-  const ok = paths.filter((p) => !bad.includes(p))
-  const path = ok[n % ok.length]
-  if (!path) return null
-  return (
-    <div data-ads style={{ background: textColours().white, padding: 'calc(1.2 * var(--u))', borderRadius: 'calc(0.8 * var(--u))' }}>
-      <img key={path} src={logoUrl(path)} alt="" style={{ display: 'block', maxHeight: 'calc(30 * var(--u))', maxWidth: 'calc(106.7 * var(--u))', width: 'auto', height: 'auto' }} onError={() => setBad((b) => [...b, path])} />
     </div>
   )
 }
@@ -347,18 +298,9 @@ function ScoreBug({ m, state }: { m: Match; state: OverlayState }) {
   const { t, primary, secondary, bar, chip } = look(state)
   const b = state.branding
   const live = inkFor([token('--live')], PX, t)
-  const rules = m.rules
   const ms = elapsedMs(m.clock)
-  const pp = state.power_play
-  const left = pp && rules?.power_play_minutes && pp.period === m.clock.period ? pp.end_ms - ms : 0
   const logo = b?.logo_path ? logoUrl(b.logo_path) : null
-  const teams = [['home', m.home], ['away', m.away]] as const
-  const layers: string[] = []
-  if (rules?.foul_warning != null) {
-    layers.push('Fouls ' + teams.map(([k, x]) => `${x.code} ${m.fouls[k]}${m.fouls[k] >= rules.foul_warning! ? ' Limit' : ''}`).join(' · '))
-  }
-  if (rules?.timeouts_per_period) layers.push('Timeouts ' + teams.map(([k, x]) => `${x.code} ${m.timeouts[k]}`).join(' · '))
-  if (left > 0 && pp) layers.push(`Power play ${(pp.short === 'home' ? m.home : m.away).code} ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}`)
+  const layers = bugLines(m, state, ms)
   const row = { display: 'flex', alignItems: 'center', gap: 'calc(1.2 * var(--u))', whiteSpace: 'nowrap', ...FONT, fontSize: `calc(${SIZE} * var(--u))`, lineHeight: 1.25 } as const
   const period = periodLabel(m.period, m.periods)
   return (

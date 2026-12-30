@@ -5,7 +5,12 @@ export const LAYERS = ['score_bug', 'ticker', 'popup', 'break', 'starting_soon']
 export type LayerKey = (typeof LAYERS)[number]
 /** Where a Layer sits, in % of the 16:9 stage: x, y its top-left corner (0 to 100), w its width (5 to 100); its height follows its aspect ratio. */
 export type Place = { x: number; y: number; w: number; visible: boolean }
-export type Layout = { layers: Record<LayerKey, Place> }
+export type Layout = { layers: Record<LayerKey, Place>; design?: Design }
+/** The Overlay's designs (0087). None saved is the simple look. */
+export const DESIGNS = { broadcast: 'Broadcast', light: 'Light', teams: 'Team colours', glass: 'Glass' } as const
+export type Design = keyof typeof DESIGNS
+/** A design draws these screens over the whole frame, so they are not moved or resized. */
+export const fullScreen = (layout: Layout | null | undefined, k: LayerKey) => !!layout?.design && (k === 'break' || k === 'starting_soon')
 
 /** Each Layer's name in words, as the editor's buttons use it. */
 export const LAYER_NAMES: Record<LayerKey, string> = {
@@ -44,6 +49,7 @@ export function placeOf(layout: Layout | null | undefined, k: LayerKey): Place {
 /** A whole Layout, with every Layer filled in. */
 export const fullLayout = (layout: Layout | null | undefined): Layout => ({
   layers: Object.fromEntries(LAYERS.map((k) => [k, placeOf(layout, k)])) as Layout['layers'],
+  ...(layout?.design && Object.hasOwn(DESIGNS, layout.design) ? { design: layout.design } : {}),
 })
 
 
@@ -89,7 +95,7 @@ export function resizedFrom(k: LayerKey, start: Place, corner: Corner, dx: numbe
 /** "Make bigger" / "Make smaller": 2% of the stage width, from the top-left corner. */
 export const resized = (k: LayerKey, p: Place, by: number): Place => fit(k, { ...p, w: p.w + by })
 
-export const sameLayout = (a: Layout, b: Layout) => LAYERS.every((k) => {
+export const sameLayout = (a: Layout, b: Layout) => a.design === b.design && LAYERS.every((k) => {
   const p = a.layers[k], q = b.layers[k]
   return p.x === q.x && p.y === q.y && p.w === q.w && p.visible === q.visible
 })

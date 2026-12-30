@@ -318,7 +318,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     if (!ready || !drafts || busy || !home || !away) return
     setBusy(true)
     setProblem(null)
-    const side = (tm: typeof home) => ({ team_id: tm.teamId, kit_colour: drafts[tm.teamId]!.kit,
+    const side = (tm: typeof home) => ({ team_id: tm.teamId, kit_colour: drafts[tm.teamId]!.kit, formation: drafts[tm.teamId]!.formation ?? null,
       starters: tm.squad.filter((p) => drafts[tm.teamId]!.picks[p.playerId] === 'start').map((p) => p.playerId),
       bench: tm.squad.filter((p) => drafts[tm.teamId]!.picks[p.playerId] === 'bench').map((p) => p.playerId) })
     const cid = crypto.randomUUID()

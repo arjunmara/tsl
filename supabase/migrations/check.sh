@@ -2665,6 +2665,7 @@ H=$(lu 1 '1 2' '3' $RED) AW=$(lu 2 '1 2' '' $BLUE)
 [ "$(cl $D5 2830 $M1 "$(lu 1 '1 2' '' $RED)" "$(printf '{"team_id":"%s","starters":["%s","%s"],"bench":[],"kit_colour":"#0000ff"}' $X2 "$(pl 1 3)" "$(pl 1 4)")")" = lineup_invalid ] \
   || fail "confirm_lineups: another Team's Players"
 [ "$(cl $D5 2836 $M1 "$H" "$(printf '{"team_id":"%s","starters":["%s","%s"],"bench":[]}' $X2 "$(pl 2 1)" "$(pl 2 2)")")" = lineup_invalid ] || fail "confirm_lineups: a missing kit colour"
+[ "$(cl $D5 87100 $M1 "${H%\}},\"formation\":\"2\"}" "$AW")|$(cl $D5 87101 $M1 "${H%\}},\"formation\":\"x\"}" "$AW")" = 'lineup_invalid|lineup_invalid' ] || fail "0087: a formation that does not fit was accepted"
 [ "$(sos $A 2837 $M4)" = sides_unknown ] || fail "show_on_stream: a Match with no Teams"
 [ "$(q "select count(*) from app.match_lineup")" = 0 ] || fail "confirm_lineups: a refused command wrote"
 # Confirm: both sides saved; the repeat answers alike; the console shows them.
@@ -2675,7 +2676,8 @@ H=$(lu 1 '1 2' '3' $RED) AW=$(lu 2 '1 2' '' $BLUE)
 [ "$(q "select count(*)||':'||bool_and(actor = '$D5') from app.activity_log where command_id='$(cmd 2831)' and table_name = 'match_lineup' and op = 'insert'")" = '2:true' ] || fail "confirm_lineups: not logged with the phone"
 [ "$(as $A "select who from app.activity_view where command_id = '$(cmd 2831)' and table_name = 'match_lineup' limit 1")" = 'Pitch phone' ] || fail "confirm_lineups: the log does not name the phone"
 # Swap and re-confirm before kick-off: the sides exchange, versions rise by one, the kit colour of the day can change.
-[ "$(cl $D5 2832 $M1 "$AW" "$(lu 1 '1 2' '3 4' '#fafafa')")" = ok ] || fail "confirm_lineups: swap"
+[ "$(cl $D5 2832 $M1 "${AW%\}},\"formation\":\"1\"}" "$(lu 1 '1 2' '3 4' '#fafafa')")" = ok ] || fail "confirm_lineups: swap"
+[ "$(as $D5 "select concat_ws('|', j->'teams'->0->'lineup'->>'formation', coalesce(j->'teams'->1->'lineup'->>'formation', 'none')) from (select app.console_match('$M1') j) x")" = '1|none' ] || fail "0087: formation not in console_match"
 [ "$(q "select string_agg(l.side||':'||t.code||':'||l.version||':'||l.kit_colour, ' ' order by l.side) from app.match_lineup l join app.team t on t.id = l.team_id where l.match_id='$M1'")" \
   = 'away:RTM:2:#fafafa home:RE8:2:#0000ff' ] || fail "confirm_lineups: swapped rows"
 [ "$(as $D5 "select (j->'teams'->0->>'code')||(j->'teams'->1->>'code') from (select app.console_match('$M1') j) x")" = RE8RTM ] || fail "console_match: swapped order"
@@ -3832,7 +3834,7 @@ q "insert into app.entitlement (season_id, kind, source) select s.id, 'paid_seas
 [ "$(q "select tournament_id from app.entitlement where season_id = '$SO'")" = $TO ] || fail "overlay: entitlement tournament not set from the Season"
 [ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state from app.overlay_state where tournament_id='$TO')) k")" = 'ads,branding,layout,lineups,match,next_fixture,power_play,scene,sponsor,sponsors' ] \
   || fail "overlay: state keys: $(ovs)"
-[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state->'match' from app.overlay_state where tournament_id='$TO')) k")" = 'away,clock,fouls,home,id,period,periods,rules,score,status,timeouts' ] \
+[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state->'match' from app.overlay_state where tournament_id='$TO')) k")" = 'away,clock,fouls,goals,home,id,label,pens,period,periods,rules,score,status,timeouts' ] \
   || fail "overlay: match keys"
 [ "$(q "select concat_ws('|', state#>>'{match,home,code}', state#>>'{match,home,kit}', state#>>'{match,away,code}', state#>>'{match,score,home}', state#>>'{match,score,away}',
    state#>>'{match,period}', state#>>'{match,clock,running}', state#>>'{match,clock,elapsed_ms}', state#>>'{match,clock,anchor_at}', state#>>'{next_fixture,home}', state#>>'{next_fixture,away}',
@@ -4064,6 +4066,11 @@ bad 5021 "'${L/\"visible\":true/\"visible\":\"yes\"}'::jsonb" 'visible as text'
 bad 5022 "'${L/\"y\":20,/}'::jsonb" 'a missing key'
 bad 5023 "'{\"layers\":{}}'::jsonb" 'no Layers'
 bad 5024 "'{\"layers\":\"x\"}'::jsonb" 'Layers as text'
+# 0087: the optional design is one of the four names.
+bad 87002 "'${L%\}},\"design\":\"neon\"}'::jsonb" 'an unknown design'
+bad 87003 "'${L%\}},\"design\":7}'::jsonb" 'a design as a number'
+bad 87004 "'${L%\}},\"design\":null}'::jsonb" 'a null design'
+[ "$(q "select bool_and(app.layout_valid(jsonb_set('$L'::jsonb, '{design}', to_jsonb(d)))) from unnest(array['broadcast', 'light', 'teams', 'glass']) d")" = t ] || fail "0087: a design is refused"
 bad 5032 "'${L/\"x\":5,\"y\":5,\"w\":30/\"x\":80,\"y\":5,\"w\":30}'::jsonb" 'x + w over 100'
 [ "$(lyv)|$(q "select layout#>>'{layers,score_bug,x}' from app.overlay_layout where tournament_id='$TO'")" = '2|12' ] || fail "layout: a refusal changed the Layout"
 # Edge values are valid: w 5 and 100, x and y 0 and 100.
@@ -4556,10 +4563,10 @@ ll() { as $A "select coalesce((select e->'last_lineup' from jsonb_array_elements
 # None yet: a Team with no other line-up gets null.
 [ "$(ll $W4 ZFR)" = null ] || fail "0062: first Match: $(ll $W4 ZFR)"
 # The latest of two (W2 over W1), by confirmed_at; the Match's own line-up (W3) is never used.
-[ "$(ll $W3 ZNW)" = '{"bench": ["bbbbbbbb-0000-4000-8000-000000000002"], "starters": ["aaaaaaaa-0000-4000-8000-000000000002"], "kit_colour": "#222222", "match_label": "SF · ZOP"}' ] || fail "0062: latest of two: $(ll $W3 ZNW)"
+[ "$(ll $W3 ZNW)" = '{"bench": ["bbbbbbbb-0000-4000-8000-000000000002"], "starters": ["aaaaaaaa-0000-4000-8000-000000000002"], "formation": null, "kit_colour": "#222222", "match_label": "SF · ZOP"}' ] || fail "0062: latest of two: $(ll $W3 ZNW)"
 [ "$(ll $W2 ZNW | grep -c QF)|$(ll $W1 ZNW | grep -c 000000000003)" = '0|1' ] || fail "0062: another Match's line-up, own Match skipped: $(ll $W2 ZNW) $(ll $W1 ZNW)"
 # A returning Team with no line-up this Season gets the previous Season's, with the old opponent.
-[ "$(ll $W5 ZBK)" = '{"bench": [], "starters": ["aaaaaaaa-0000-4000-8000-000000000000"], "kit_colour": "#ff0000", "match_label": "Final · ZPR"}' ] || fail "0062: returning Team: $(ll $W5 ZBK)"
+[ "$(ll $W5 ZBK)" = '{"bench": [], "starters": ["aaaaaaaa-0000-4000-8000-000000000000"], "formation": null, "kit_colour": "#ff0000", "match_label": "Final · ZPR"}' ] || fail "0062: returning Team: $(ll $W5 ZBK)"
 # A phone approved for another Season, and anon, get nothing new.
 [ "$(as $D8 "select coalesce(app.console_match('$W3')::text, 'none')")" = none ] || fail "0062: another Season's phone reads the console"
 out=$(as anon "select app.console_match('$W3')" 2>&1 || true)
@@ -4679,6 +4686,24 @@ q "update app.match_lineup set starters = '{$LP1}' where match_id = '$OM1' and t
 out=$(as anon "select app.set_scene('$(cmd 66005)', '$SO', 'lineups')" 2>&1 || true); [[ $out == *"permission denied for function"* ]] || fail "0066: anon can execute set_scene: $out"
 r66="$(np $SCA 66006)|$(scn)|$(lu)"; [ "$r66" = 'ok|break|null' ] || fail "0066: half-time kept the line-ups scene: $r66"
 q "delete from app.match_lineup where match_id = '$OM1'; update app.live_state set scene_override = null, scene_stamp = null where tournament_id = '$TO'" >/dev/null
+
+# --- 0087: designs, formations and goals on the stream (TO's On-air Match OM1, Teams LH v LV as above).
+q "update app.squad_entry set positions = case player_id when '$LP1' then '{FW}'::text[] when '$LP2' then '{DF,MF}'::text[] else '{GK}'::text[] end where player_id in ('$LP1', '$LP2', '$LP3');
+  insert into app.match_lineup (tournament_id, season_id, match_id, team_id, side, starters, bench, kit_colour, formation) values ('$TO', '$SO', '$OM1', '$LH', 'home', '{$LP1,$LP2,$LP3}', '{}', '#112233', '1-1'),
+    ('$TO', '$SO', '$OM1', '$LV', 'away', '{$LP4}', '{}', '#445566', null)" >/dev/null
+[ "$(ssc $A 87010 lineups)|$(q "select (select string_agg(x->>'name', ',' order by n) from jsonb_array_elements(state#>'{lineups,home,starters}') with ordinality t(x, n)) || '|' || (state#>>'{lineups,home,formation}') || '|' || (state#>'{lineups,away,formation}')::text from app.overlay_state where tournament_id='$TO'")" \
+  = 'ok|No Number,Amy First,Zed Late|1-1|null' ] || fail "0087: formation order: $(lu)"
+q "delete from app.match_lineup where match_id = '$OM1'; update app.live_state set scene_override = null, scene_stamp = null where tournament_id = '$TO';
+  delete from app.match_event where match_id = '$OM1' and kind = 'goal';
+  insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, player_id, own_goal, created_at) values
+    ('a0870000-0000-4000-8000-000000000001', '$TO', '$SO', '$OM1', 'goal', 1, 7, now(), '$LH', '$LP1', false, now()),
+    ('a0870000-0000-4000-8000-000000000002', '$TO', '$SO', '$OM1', 'goal', 1, 3, now() - interval '9 minutes', '$LV', null, true, now())" >/dev/null
+g87() { q "select string_agg(concat_ws(':', x->>'side', x->>'name', x->>'number', x->>'minute', x->>'own_goal', (x->>'at' is not null)::text), ' ' order by n) from jsonb_array_elements((select state#>'{match,goals}' from app.overlay_state where tournament_id='$TO')) with ordinality t(x, n)"; }
+[ "$(g87)" = 'away:3:true:false home:Zed Late:10:7:false:true' ] || fail "0087: goals: $(g87)"
+q "update app.match_event set deleted_at = now() where id = 'a0870000-0000-4000-8000-000000000001'" >/dev/null
+[ "$(g87)" = 'away:3:true:false' ] || fail "0087: a deleted goal stayed: $(g87)"
+[ "$(q "select (state::text ~* '(photo|dob|date_of_birth|eligib|contact)')::text from app.overlay_state where tournament_id='$TO'")" = false ] || fail "0087: private data in the state"
+q "delete from app.match_event where id in ('a0870000-0000-4000-8000-000000000001', 'a0870000-0000-4000-8000-000000000002')" >/dev/null
 
 # --- 0067 (OV-1): an Organiser makes a new Overlay link. A is an Organiser of TO; SCA is a Scorer phone of SO; B is not a member.
 rok() { tc "$1" "rotate_overlay_key('$(cmd "$2")', '$TO')"; }

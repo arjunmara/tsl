@@ -1,5 +1,5 @@
 import { t } from '../../lang'
-import { lineupReason, type Console, type ConsoleTeam } from '../../domain/console'
+import { FORMATIONS, lineupReason, type Console, type ConsoleTeam } from '../../domain/console'
 import { KitDot } from '../../ui/KitDot'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { contrast, textColours, token } from '../../ui/brand'
@@ -11,7 +11,7 @@ export const KIT_CLASH = 1.5
 const SWATCHES = [['white', '--kit-white'], ['black', '--kit-black'], ['red', '--kit-red'], ['yellow', '--kit-yellow'], ['green', '--kit-green'], ['orange', '--kit-orange'], ['sky blue', '--kit-sky']] as const
 
 export type Picks = Record<string, 'start' | 'bench'>
-export type TeamDraft = { picks: Picks; kit: string }
+export type TeamDraft = { picks: Picks; kit: string; formation?: string | null }
 export type Drafts = Record<string, TeamDraft>
 
 /** A Team's starting draft: the saved line-up, else nobody picked and the registered kit colour (the white of the tokens when it has none). */
@@ -22,6 +22,7 @@ export const startDraft = (tm: ConsoleTeam): TeamDraft => {
   return {
   picks: tm.lineup ? { ...Object.fromEntries(keep(tm.lineup.starters).map((p) => [p, 'start' as const])), ...Object.fromEntries(keep(tm.lineup.bench).map((p) => [p, 'bench' as const])) } : {},
   kit: tm.lineup?.kitColour ?? tm.registeredKit ?? textColours().white,
+  formation: tm.lineup?.formation ?? null,
   }
 }
 
@@ -111,6 +112,13 @@ export function PreMatch({ c, teams, drafts, setDrafts, readOnly, confirmed, bus
                 </li>
               ))}
             </ul>
+            {FORMATIONS[c.rules.starters - 1] && <label className="prematch-kit body" htmlFor={`formation-${tm.teamId}`}>
+              <span>{t('Formation for {code} (optional)', { code: tm.code })}</span>
+              <select id={`formation-${tm.teamId}`} className="ui-input" value={d.formation ?? ''} disabled={readOnly} onChange={(e) => set(tm, (x) => ({ ...x, formation: e.target.value || null }))}>
+                <option value="">{t('No formation')}</option>
+                {FORMATIONS[c.rules.starters - 1]!.map((f) => <option key={f} value={f}>{f}</option>)}
+              </select>
+            </label>}
             <label className="prematch-kit body" htmlFor={`kit-${tm.teamId}`}>
               <span>{t('Kit colour for {code}', { code: tm.code })}</span>
               <input id={`kit-${tm.teamId}`} type="color" value={d.kit} disabled={readOnly} onChange={(e) => set(tm, (x) => ({ ...x, kit: e.target.value.toLowerCase() }))} />

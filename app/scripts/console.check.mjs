@@ -216,12 +216,14 @@ try {
   assert.match(await op.locator('.prematch-head').first().innerText(), /RE8/)
 
   // Confirm: both lineups go in one command, home first.
+  await op.getByLabel('Formation for RE8 (optional)').selectOption('1-2-1')
   await button(op, 'Confirm line-ups').click()
   await text(op, 'Line-ups confirmed · RE8 6 · RTM 13').waitFor()
   assert.equal(await op.getByLabel(/^Start /).count(), 0, 'line-up lists stay open after Confirm')
   const sent = calls('confirm_lineups')
   assert.equal(sent.length, 1)
   assert.equal(sent[0].home.team_id, tid(2))
+  assert.deepEqual([sent[0].home.formation, sent[0].away.formation], ['1-2-1', null])
   assert.equal(sent[0].away.team_id, tid(1))
   assert.deepEqual([sent[0].home.starters.length, sent[0].home.bench.length, sent[0].away.starters.length, sent[0].away.bench.length], [5, 1, 5, 8])
   assert.deepEqual([sent[0].home.kit_colour, sent[0].away.kit_colour], ['#0000ff', '#ffffff'])

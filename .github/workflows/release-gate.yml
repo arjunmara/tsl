@@ -66,7 +66,7 @@ jobs:
           - part: 3
             checks: outbox sponsors home clock eligibility chart console match-settings arrange verify layout public
           - part: 4
-            checks: teams squad console-a11y auth organisers scorer team-import fixtures confirm erase dates progress
+            checks: overlay-designs teams squad console-a11y auth organisers scorer team-import fixtures confirm erase dates progress
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -7,10 +7,10 @@ import { supabase } from './supabase'
 // The scoring console's pre-match (Story 4.2, FR-22): who holds scoring, the line-ups and the kit colours of the day.
 
 export type SquadPlayer = { playerId: string; name: string; shirt: number | null }
-export type Lineup = { starters: string[]; bench: string[]; kitColour: string; version: number }
+export type Lineup = { starters: string[]; bench: string[]; kitColour: string; formation?: string | null; version: number }
 export type ConsoleTeam = { teamId: string; name: string; code: string; registeredKit: string | null; side: 'home' | 'away'; squad: SquadPlayer[]; lineup: Lineup | null
   /** The Team's latest confirmed line-up in another Match (or its returning Team's), for "Use last line-up". */
-  lastLineup: { starters: string[]; bench: string[]; kitColour: string; matchLabel: string | null } | null }
+  lastLineup: { starters: string[]; bench: string[]; kitColour: string; formation?: string | null; matchLabel: string | null } | null }
 /** The Match clock (Story 4.3): elapsedMs plus, while running, the time since anchorAt. period 0: not started; interval: between periods. */
 export type ClockState = { running: boolean; anchorAt: string | null; elapsedMs: number; period: number; interval: boolean
   /** This period's time limit in ms and whether added time was asked for (0060); no limit on a clock started before it. */
@@ -56,8 +56,8 @@ type Row = {
     card?: 'yellow' | 'red' | null; player_on_id?: string | null; clock_ms?: number | null }[]
   holder: boolean; held: boolean; on_air: boolean
   teams: { team_id: string; name: string; code: string; registered_kit: string | null; side: 'home' | 'away'; squad: { player_id: string; name: string; shirt: number | null }[]
-    lineup: { starters: string[]; bench: string[]; kit_colour: string; version: number } | null
-    last_lineup?: { starters: string[]; bench: string[]; kit_colour: string; match_label: string | null } | null }[]
+    lineup: { starters: string[]; bench: string[]; kit_colour: string; formation?: string | null; version: number } | null
+    last_lineup?: { starters: string[]; bench: string[]; kit_colour: string; formation?: string | null; match_label: string | null } | null }[]
 }
 
 /** The console of one Match for an Organiser or an approved Scorer phone: 'none' for anyone else or an unknown Match. */
@@ -88,8 +88,8 @@ export async function readConsole(matchId: string): Promise<Console | 'none' | {
       holder: r.holder, held: r.held, onAir: r.on_air,
       teams: r.teams.map((t) => ({ teamId: t.team_id, name: t.name, code: t.code, registeredKit: t.registered_kit, side: t.side,
         squad: t.squad.map((p) => ({ playerId: p.player_id, name: p.name, shirt: p.shirt })),
-        lineup: t.lineup && { starters: t.lineup.starters, bench: t.lineup.bench, kitColour: t.lineup.kit_colour, version: t.lineup.version },
-        lastLineup: t.last_lineup ? { starters: t.last_lineup.starters, bench: t.last_lineup.bench, kitColour: t.last_lineup.kit_colour, matchLabel: t.last_lineup.match_label } : null })),
+        lineup: t.lineup && { starters: t.lineup.starters, bench: t.lineup.bench, kitColour: t.lineup.kit_colour, formation: t.lineup.formation ?? null, version: t.lineup.version },
+        lastLineup: t.last_lineup ? { starters: t.last_lineup.starters, bench: t.last_lineup.bench, kitColour: t.last_lineup.kit_colour, formation: t.last_lineup.formation ?? null, matchLabel: t.last_lineup.match_label } : null })),
     }
   } catch {
     return { code: 'offline' }
@@ -305,8 +305,8 @@ export function applyQueued(c: Console, queued: { name: string; args: Record<str
       : { playerId: a.player_id as string | null, minute: (a.minute as number | undefined) ?? e.minute })
     else if (name === 'delete_event') x = { ...x, events: x.events.filter((e) => e.id !== a.event_id) }
     else if (name === 'confirm_lineups') {
-      const sides = [a.home, a.away] as { team_id: string; kit_colour: string; starters: string[]; bench: string[] }[]
-      x = { ...x, teams: x.teams.map((t) => { const s = sides.find((y) => y.team_id === t.teamId); return s ? { ...t, lineup: { starters: s.starters, bench: s.bench, kitColour: s.kit_colour, version: (t.lineup?.version ?? 0) + 1 } } : t }) }
+      const sides = [a.home, a.away] as { team_id: string; kit_colour: string; formation?: string | null; starters: string[]; bench: string[] }[]
+      x = { ...x, teams: x.teams.map((t) => { const s = sides.find((y) => y.team_id === t.teamId); return s ? { ...t, lineup: { starters: s.starters, bench: s.bench, kitColour: s.kit_colour, formation: s.formation ?? null, version: (t.lineup?.version ?? 0) + 1 } } : t }) }
     }
   }
   return x
@@ -341,6 +341,12 @@ export function goalMinute(c: ClockState, rules: Console['rules'], at: Date): nu
 /** Who scored, in words: the Player's name, "Own goal" or "Unknown scorer". */
 export const scorerName = (e: MatchEvent, team: ConsoleTeam | undefined): string =>
   e.ownGoal ? t('Own goal') : e.playerId ? team?.squad.find((p) => p.playerId === e.playerId)?.name ?? t('Unknown scorer') : t('Unknown scorer')
+
+/** Usual formations by the number of outfield starters; a Season with another number offers none. */
+export const FORMATIONS: Record<number, string[]> = {
+  4: ['1-2-1', '2-2', '3-1'], 5: ['2-2-1', '2-1-2', '3-1-1'], 6: ['2-3-1', '3-2-1', '2-2-2'], 7: ['3-3-1', '2-3-2', '3-2-2'], 8: ['3-3-2', '3-2-3', '2-4-2'],
+  10: ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2', '3-4-3', '4-1-4-1', '4-5-1', '5-3-2', '5-4-1'],
+}
 
 /** A Team's starters from the line-up picks (before any substitution). */
 export const starters = (t: ConsoleTeam, picks: Record<string, 'start' | 'bench'>): SquadPlayer[] => t.squad.filter((p) => picks[p.playerId] === 'start')

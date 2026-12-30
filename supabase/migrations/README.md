@@ -1030,3 +1030,9 @@ Check, on a throwaway tournament: add a Team with enough Players and no document
 ## Apply 0086_document_number_only.sql (scans optional)
 
 Apply after 0085 on **tsl-test**, as `postgres` in the SQL Editor, **before** the app change goes out: until then a Team manager can add a document number without a scan but sending the Team is refused (`documents_missing`). Safe to run again, and run it again if 0085 or an earlier file is ever run again. For now a Team manager may send a Team once every Player has a document type and number; the scan is optional for every type, and the Organiser checks the numbers by hand and marks them verified. To ask for scans again: run 0085 again and revert the app change.
+
+## Apply 0087_overlay_designs.sql (Overlay designs, formations, goals on the stream)
+
+Apply after 0086 on **tsl-test**, as `postgres` in the SQL Editor, **before** the app change goes out: until then choosing a design is refused (`layout_invalid`) and a formation is dropped without a word. Safe to run again, and run it again if 0081 or an earlier file is ever run again. Older apps keep working, and every stream keeps its present look until an Organiser chooses a design.
+
+Check: Settings → Overlay → "Edit design and layout", choose a design and save; open the Overlay link in a browser. Confirm line-ups with a formation, show the "Line-ups" scene, then record a goal.

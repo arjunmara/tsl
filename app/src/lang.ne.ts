@@ -315,6 +315,8 @@ export const ne: Record<string, string> = {
   Start: 'सुरुमा',
   'Put {name} on the bench': '{name} लाई बेन्चमा राख्नुहोस्',
   'Kit colour for {code}': '{code} को जर्सीको रङ',
+  'Formation for {code} (optional)': '{code} को फर्मेसन (ऐच्छिक)',
+  'No formation': 'फर्मेसन छैन',
   '{home} and {away} kits look alike.': '{home} र {away} को जर्सी उस्तै देखिन्छ।',
   'Pick another colour for the away Team.': 'अवे टिमका लागि अर्को रङ छान्नुहोस्।',
   'Pick a kit colour for {code}': '{code} को जर्सीको रङ छान्नुहोस्',
