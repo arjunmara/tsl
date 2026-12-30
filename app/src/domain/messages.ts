@@ -185,6 +185,8 @@ export const messages = {
   template_invalid: "That template doesn't exist. Reload the page.",
   award_invalid: "That award doesn't exist. Reload the page.",
   graphic_failed: "Couldn't make this Graphic. Try again.",
+  cutout_unclear: "Couldn't find a clear person, so the whole photo is used. Zoom in until one person fills the frame.",
+  cutout_unavailable: "Couldn't remove the background, so the whole photo is used. It needs a signal the first time.",
   image_saved: 'Image saved. Caption copied.',
   image_saved_no_copy: 'Image saved. Copy the caption below.',
   images_saved: 'Images saved. Caption copied.',

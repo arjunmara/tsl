@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands'
 import { formatDay, formatDate, inZone, toBs } from '../../domain/format'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { clashesWith, matchMeta, matchSeason, overlayMatches, seasonMatches, type Match } from '../../domain/matches'
 import type { MatchSettings } from '../../domain/tournaments'
 import { messageFor, messages } from '../../domain/messages'
@@ -89,6 +89,9 @@ function Load({ tournamentId, matchId }: { tournamentId: string; matchId: string
         )}
         {typeof match === 'object' && match && seasonId && season.started && <Result seasonId={seasonId} match={match} gone={Array.isArray(teams) ? teams.filter((t) => t.status === 'withdrawn').map((t) => t.id) : []} onChanged={() => setAttempt((n) => n + 1)} />}
         {typeof match === 'object' && match && match.status === 'finished' && <PackLink tournamentId={tournamentId} matchId={match.id} qs={qs} />}
+        {typeof match === 'object' && match && match.homeTeamId && match.awayTeamId && (season.started || season.finished) && (
+          <p className="body"><Link to={`/t/${tournamentId}/m/${match.id}/photo${qs}`}>Make a Graphic with your photo</Link></p>
+        )}
         {typeof match === 'object' && match && season.finished && <p className="meta">{messages.season_finished}</p>}
         {typeof match === 'object' && match && season.editable && seasonId && (
           <KickOffForm key={match.version} notice={notice} setNotice={setNotice} tournamentId={tournamentId} seasonId={seasonId} match={match} starts={season.starts} ends={season.ends}
