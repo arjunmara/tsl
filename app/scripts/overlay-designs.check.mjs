@@ -22,6 +22,8 @@ const list = (from, n) => people.slice(from, from + n).map((name, i) => ({ numbe
 const home = { code: 'SRSS', name: 'Shree Resunga Secondary School, Tamghas', kit: '#1f66d6', logo_path: null }
 const away = { code: 'MKSS', name: 'Mahendra Kalika Model School', kit: '#ffffff', logo_path: null }
 const goal = (side, name, number, minute, x = {}) => ({ side, name, number, minute, own_goal: false, at: null, ...x })
+const moment = (kind, side, number, minute, x = {}) => ({ kind, side, number, name: people[number - 1], minute, card: null, on_name: null, on_number: null, at: new Date().toISOString(), ...x })
+const sub = (off, on, x) => moment('sub', 'home', off, 57, { on_name: people[on - 1], on_number: on, ...x })
 const seven = [3, 9, 17, 24, 31, 40, 52].map((m, i) => goal('home', people[8 + (i % 3)], 9 + (i % 3), m))
 const clock = { running: false, anchor_at: null, elapsed_ms: 1_044_000, period: 1, interval: false, limit_ms: 1_800_000 }
 const state = (design, x = {}) => ({
@@ -88,6 +90,13 @@ const scenes = {
   bug: (d) => state(d),
   goal: (d) => state(d, { match: { goals: [goal('home', 'Sandesh Bhandari', 9, 17, { at: now() })] } }),
   'goal-own': (d) => state(d, { match: { score: { home: 0, away: 1 }, goals: [goal('away', null, null, 38, { own_goal: true, at: now() })] } }),
+  'card-yellow': (d) => state(d, { match: { goals: [], moments: [moment('card', 'away', 8, 44, { card: 'yellow' })] } }),
+  'card-second': (d) => state(d, { match: { goals: [], moments: [moment('card', 'home', 10, 71, { card: 'yellow' }), moment('card', 'home', 10, 71, { card: 'second_yellow', at: new Date(Date.now() + 200).toISOString() })] } }),
+  'sub-one': (d) => state(d, { match: { goals: [], moments: [sub(7, 14)] } }),
+  'sub-four': (d) => state(d, { match: { goals: [], moments: [sub(8, 12), sub(2, 13), sub(10, 14), sub(11, 16)] } }),
+  // A goal wins over a card of the same moment; an old card is no news.
+  'goal-over-card': (d) => state(d, { match: { goals: [goal('home', 'Sandesh Bhandari', 9, 17, { at: now() })], moments: [moment('card', 'away', 8, 17, { card: 'red' })] } }),
+  'bug-old-card': (d) => state(d, { match: { moments: [moment('card', 'away', 8, 17, { card: 'red', at: new Date(Date.now() - 60000).toISOString() })] } }),
   lineups: (d) => state(d, { scene: 'lineups', lineups: lineups('4-3-3', '4-4-2') }),
   'lineups-4231': (d) => state(d, { scene: 'lineups', lineups: lineups('4-2-3-1', null) }),
   'lineups-532': (d) => state(d, { scene: 'lineups', lineups: lineups('5-3-2', '4-1-4-1') }),
@@ -106,10 +115,15 @@ try {
     for (const [name, make] of Object.entries(scenes)) {
       const { p, context, errors } = await open(make(d))
       await p.locator(`[data-design="${d}"]`).first().waitFor({ timeout: 10000 })
+      await p.evaluate(() => document.fonts.ready)
       await p.waitForTimeout(700)
       problems.push(...[...(await faults(p)), ...errors].map((x) => `${d} ${name}: ${x}`))
       const goals = await p.locator('[data-goal]').count()
       if (goals !== (name.startsWith('goal') ? 1 : 0)) problems.push(`${d} ${name}: ${goals} goals shown`)
+      const other = [await p.locator('[data-card]').count(), await p.locator('[data-sub] [data-sub]').count()]
+      const want = [name.startsWith('card') ? 1 : 0, name === 'sub-one' ? 1 : name === 'sub-four' ? 4 : 0]
+      if (String(other) !== String(want)) problems.push(`${d} ${name}: cards and substitutions ${other}, not ${want}`)
+      if (name === 'card-second' && (await p.locator('[data-card-icon="second_yellow"]').count()) !== 1) problems.push(`${d}: the second yellow is not shown`)
       if (name === 'lineups' && (await p.locator('[data-spot]').count()) !== (d === 'light' ? 22 : 11)) problems.push(`${d}: Players missing from the pitch`)
       if (save) await p.screenshot({ path: `${save}/${d}-${name}.png` })
       await context.close()

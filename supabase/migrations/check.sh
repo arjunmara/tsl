@@ -3834,7 +3834,7 @@ q "insert into app.entitlement (season_id, kind, source) select s.id, 'paid_seas
 [ "$(q "select tournament_id from app.entitlement where season_id = '$SO'")" = $TO ] || fail "overlay: entitlement tournament not set from the Season"
 [ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state from app.overlay_state where tournament_id='$TO')) k")" = 'ads,branding,layout,lineups,match,next_fixture,power_play,scene,sponsor,sponsors' ] \
   || fail "overlay: state keys: $(ovs)"
-[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state->'match' from app.overlay_state where tournament_id='$TO')) k")" = 'away,clock,fouls,goals,home,id,label,pens,period,periods,rules,score,status,timeouts' ] \
+[ "$(q "select string_agg(k, ',' order by k) from jsonb_object_keys((select state->'match' from app.overlay_state where tournament_id='$TO')) k")" = 'away,clock,fouls,goals,home,id,label,moments,pens,period,periods,rules,score,status,timeouts' ] \
   || fail "overlay: match keys"
 [ "$(q "select concat_ws('|', state#>>'{match,home,code}', state#>>'{match,home,kit}', state#>>'{match,away,code}', state#>>'{match,score,home}', state#>>'{match,score,away}',
    state#>>'{match,period}', state#>>'{match,clock,running}', state#>>'{match,clock,elapsed_ms}', state#>>'{match,clock,anchor_at}', state#>>'{next_fixture,home}', state#>>'{next_fixture,away}',
@@ -4703,6 +4703,15 @@ g87() { q "select string_agg(concat_ws(':', x->>'side', x->>'name', x->>'number'
 q "update app.match_event set deleted_at = now() where id = 'a0870000-0000-4000-8000-000000000001'" >/dev/null
 [ "$(g87)" = 'away:3:true:false' ] || fail "0087: a deleted goal stayed: $(g87)"
 [ "$(q "select (state::text ~* '(photo|dob|date_of_birth|eligib|contact)')::text from app.overlay_state where tournament_id='$TO'")" = false ] || fail "0087: private data in the state"
+# 0088: cards and substitutions; a red after two yellows is a second yellow; one sent late is left out, a deleted one goes.
+ev88() { printf "('a0880000-0000-4000-8000-00000000000%s', '$TO', '$SO', '$OM1', '%s', 1, %s, now() - interval '%s minutes', '$LH', '%s', %s, %s, now() + interval '%s seconds')" "$1" "$2" "$1" "$3" "$4" "$5" "$6" "$1"; }
+q "insert into app.match_event (id, tournament_id, season_id, match_id, kind, period, minute, entered_at, team_id, player_id, card, player_on_id, created_at) values
+  $(ev88 1 card 0 $LP1 "'yellow'" null), $(ev88 2 card 9 $LP2 "'yellow'" null), $(ev88 3 sub 0 $LP2 null "'$LP3'"), $(ev88 4 card 0 $LP1 "'yellow'" null), $(ev88 5 card 0 $LP1 "'red'" null)" >/dev/null
+m88() { q "select string_agg(concat_ws(':', x->>'kind', x->>'side', x->>'name', x->>'number', x->>'card', x->>'on_name', x->>'minute'), ' ' order by n) from jsonb_array_elements((select state#>'{match,moments}' from app.overlay_state where tournament_id='$TO')) with ordinality t(x, n)"; }
+[ "$(m88)" = 'card:home:Zed Late:10:yellow:1 sub:home:Amy First:8:No Number:3 card:home:Zed Late:10:yellow:4 card:home:Zed Late:10:second_yellow:5' ] || fail "0088: moments: $(m88)"
+q "update app.match_event set deleted_at = now() where id = 'a0880000-0000-4000-8000-000000000004'" >/dev/null
+[ "$(m88)" = 'card:home:Zed Late:10:yellow:1 sub:home:Amy First:8:No Number:3 card:home:Zed Late:10:red:5' ] || fail "0088: a deleted card stayed, or a plain red reads as a second yellow: $(m88)"
+q "delete from app.match_event where id::text like 'a0880000-%'" >/dev/null
 q "delete from app.match_event where id in ('a0870000-0000-4000-8000-000000000001', 'a0870000-0000-4000-8000-000000000002')" >/dev/null
 
 # --- 0067 (OV-1): an Organiser makes a new Overlay link. A is an Organiser of TO; SCA is a Scorer phone of SO; B is not a member.

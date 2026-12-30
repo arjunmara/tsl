@@ -11,6 +11,10 @@ export type OverlayTeam = { code: string; kit: string | null; name?: string; log
 /** A goal (0087), counted for `side`; name null: an own goal or an unknown scorer. at: when the server heard of it, null when it was sent late and is not announced. */
 export type OverlayGoal = { side: 'home' | 'away'; name: string | null; number: number | null; minute: number; own_goal: boolean; at: string | null }
 
+/** A card or substitution (0088). In a substitution name goes off and on_name comes on. */
+export type OverlayMoment = { kind: 'card' | 'sub'; side: 'home' | 'away'; name: string | null; number: number | null; minute: number; card: 'yellow' | 'red' | 'second_yellow' | null
+  on_name: string | null; on_number: number | null; at: string }
+
 /** What the stream may see (supabase/migrations/0046): no photo, date of birth or Eligibility data; Player fields only in `lineups` (0066). Empty while the Season is not Paid. */
 export type OverlayState = {
   match?: {
@@ -24,6 +28,8 @@ export type OverlayState = {
     pens?: { home: number; away: number } | null
     label?: string | null
     goals?: OverlayGoal[]
+    /** The latest cards and substitutions, oldest first (0088). */
+    moments?: OverlayMoment[]
     clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number; interval?: boolean; limit_ms?: number | null; added?: boolean }
     period: number
     fouls: { home: number; away: number }

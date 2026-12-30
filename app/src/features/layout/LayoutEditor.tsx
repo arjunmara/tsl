@@ -10,7 +10,7 @@ import {
 import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { ConfirmSheet } from '../../ui/ConfirmSheet'
 import { Problem } from '../auth/Screen'
-import { Designed, goalNow } from '../overlay/designs'
+import { Designed, newsNow } from '../overlay/designs'
 import { LayerBox, layerNode, sceneLayers } from '../overlay/Overlay'
 import { Unavailable, UUID } from '../setup/Setup'
 import './layout.css'
@@ -21,6 +21,8 @@ const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase())
 const versionKey = (tournamentId: string) => `layout:${tournamentId}`
 const CORNERS: Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
+type Extra = 'lineups' | 'goal' | 'card' | 'sub'
+const EXTRAS = { goal: 'a goal', card: 'a card', sub: 'a substitution' } as const
 const sampleSide = (code: string, name: string, kit: string | null): LineupSide => ({ code, name, kit, formation: '4-3-3',
   starters: Array.from({ length: 11 }, (_, i) => ({ number: i + 1, name: `Player ${i + 1}` })), bench: Array.from({ length: 5 }, (_, i) => ({ number: i + 12, name: `Player ${i + 12}` })) })
 /** What the canvas shows where the Tournament has no On-air Match, Sponsors or branding yet. */
@@ -35,10 +37,11 @@ const SAMPLE: OverlayState = {
   ads: [],
   scene: 'score_bug',
 }
-/** The canvas state with the made-up line-ups of its two Teams, or a goal scored at `goalAt`. */
-const withExtra = (s: OverlayState, extra: 'lineups' | 'goal' | null, goalAt: string): OverlayState => {
+/** The canvas state with the made-up line-ups of its two Teams, or a goal, card or substitution of the moment `at`. */
+const withExtra = (s: OverlayState, extra: Extra | null, at: string): OverlayState => {
   const m = s.match!
-  if (extra === 'goal') return { ...s, match: { ...m, goals: [{ side: 'home', name: 'Player 9', number: 9, minute: 12, own_goal: false, at: goalAt }] } }
+  if (extra === 'goal') return { ...s, match: { ...m, goals: [{ side: 'home', name: 'Player 9', number: 9, minute: 12, own_goal: false, at }] } }
+  if (extra === 'card' || extra === 'sub') return { ...s, match: { ...m, goals: [], moments: [{ kind: extra, side: 'home', name: 'Player 7', number: 7, minute: 12, card: extra === 'card' ? 'yellow' : null, on_name: 'Player 14', on_number: 14, at }] } }
   return extra ? { ...s, lineups: { home: sampleSide(m.home.code, m.home.name ?? m.home.code, m.home.kit), away: sampleSide(m.away.code, m.away.name ?? m.away.code, m.away.kit) } } : s
 }
 /** The real state's Match, Teams, branding and Sponsors, with the sample where it has none. */
@@ -67,9 +70,9 @@ function Editor({ tournamentId }: { tournamentId: string }) {
   const [draft, setDraft] = useState<Layout>(fullLayout(null))
   const [sel, setSel] = useState<LayerKey>('score_bug')
   const [scene, setScene] = useState<Scene>('score_bug')
-  // The line-ups or a goal, shown on the canvas with made-up Players; a goal goes after its 10 seconds, as on the stream.
-  const [extra, setExtra] = useState<'lineups' | 'goal' | null>(null)
-  const [goalAt, setGoalAt] = useState('')
+  // The line-ups or some news, shown on the canvas with made-up Players; the news goes after its 10 seconds, as on the stream.
+  const [extra, setExtra] = useState<Extra | null>(null)
+  const [newsAt, setNewsAt] = useState('')
   const [notice, setNotice] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [leaving, setLeaving] = useState(false)
@@ -149,12 +152,12 @@ function Editor({ tournamentId }: { tournamentId: string }) {
     setScene(k as Scene)
     setNotice(`Showing the ${LAYER_NAMES[k]} on the canvas only. The stream is not changed.`)
   }
-  function previewExtra(x: 'lineups' | 'goal') {
+  function previewExtra(x: Extra) {
     setExtra(x)
     setSel('score_bug')
     setScene('score_bug')
-    setGoalAt(serverNow().toISOString())
-    setNotice(x === 'goal' ? 'Showing a made-up goal on the canvas for 10 seconds. The stream is not changed.' : 'Showing made-up line-ups on the canvas only. The stream is not changed.')
+    setNewsAt(serverNow().toISOString())
+    setNotice(x !== 'lineups' ? `Showing ${EXTRAS[x]}, made up, on the canvas for 10 seconds. The stream is not changed.` : 'Showing made-up line-ups on the canvas only. The stream is not changed.')
   }
   function pickDesign(value: string) {
     setDraft((d) => ({ layers: d.layers, ...(value ? { design: value as Design } : {}) }))
@@ -240,8 +243,8 @@ function Editor({ tournamentId }: { tournamentId: string }) {
 
   if (paid === 'missing') return <Unavailable />
   const unreadable = offline && saved === null
-  const state = withExtra(canvasState(real), extra, goalAt)
-  const goal = draft.design ? goalNow({ ...state, layout: draft }) : null
+  const state = withExtra(canvasState(real), extra, newsAt)
+  const news = draft.design ? newsNow({ ...state, layout: draft }) : null
   const all = sceneLayers(scene)
   const status = `${cap(name)}: ${!p.visible ? 'hidden' : fixed ? 'fills the frame' : `${Math.round(p.x)}% across, ${Math.round(p.y)}% down, ${Math.round(p.w)}% wide`}.`
   const sameAsDefault = saved && sameLayout(saved, DEFAULT_LAYOUT) && !dirty
@@ -265,7 +268,8 @@ function Editor({ tournamentId }: { tournamentId: string }) {
               </select>
             </label>
             <SecondaryButton label="Preview line-ups" aria-pressed={extra === 'lineups'} onClick={() => previewExtra('lineups')} />
-            {draft.design ? <SecondaryButton label="Preview a goal" onClick={() => previewExtra('goal')} /> : <p className="meta">The simple design does not announce goals.</p>}
+            {draft.design ? (['goal', 'card', 'sub'] as const).map((x) => <SecondaryButton key={x} label={`Preview ${EXTRAS[x]}`} onClick={() => previewExtra(x)} />)
+              : <p className="meta">The simple design does not announce goals, cards or substitutions.</p>}
           </section>
           <p className="body">Drag a Layer to move it and its corners to resize it, or use the arrow keys and the buttons below. Layers stay inside the gold safe area.</p>
           <div className="layout-stage" ref={stage} data-testid="stage">
@@ -287,7 +291,7 @@ function Editor({ tournamentId }: { tournamentId: string }) {
                 </LayerBox>
               )
             })}
-            {goal && <Designed part="goal" state={{ ...state, layout: draft }} goal={goal} />}
+            {news && <Designed part="news" state={{ ...state, layout: draft }} news={news} />}
           </div>
           <p role="status" aria-live="polite" className="body-strong">{status}</p>
           <p role="status" aria-live="polite" className="body">{notice}</p>

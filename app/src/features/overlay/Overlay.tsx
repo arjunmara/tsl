@@ -4,7 +4,7 @@ import { clockText, reachedLimit, serverNow, syncClock } from '../../domain/cloc
 import { formatDate, inZone } from '../../domain/format'
 import { DEFAULT_LAYOUT, fullScreen, layerHeight, logoUrl, placeOf, watchOverlay, type LayerKey, type Layout, type LineupSide, type OverlayState } from '../../domain/overlay'
 import { inkFor, textColours, token } from '../../ui/brand'
-import { Designed, goalNow } from './designs'
+import { Designed, newsNow } from './designs'
 import { Ads, bugLines, elapsedMs, FONT, look, periodLabel, PX, SIZE, type Match } from './parts'
 
 /** A render error on stream shows nothing, not the app's crash screen. */
@@ -49,8 +49,8 @@ export function Overlay() {
   // The scene is derived in the database; a state with no scene (before 0048) is the score bug.
   const shown = shownLayers(state, state.scene ?? 'score_bug')
   if (!shown.length) return null
-  const goal = state.layout?.design && shown.includes('score_bug') ? goalNow(state) : null
-  return <Stage>{shown.map((k) => <LayerBox key={k} layer={boxOf(k)} layout={state.layout}>{layerNode(k, state, state.layout)}</LayerBox>)}{goal && <Designed part="goal" state={state} goal={goal} />}</Stage>
+  const news = state.layout?.design && shown.includes('score_bug') ? newsNow(state) : null
+  return <Stage>{shown.map((k) => <LayerBox key={k} layer={boxOf(k)} layout={state.layout}>{layerNode(k, state, state.layout)}</LayerBox>)}{news && <Designed part="news" state={state} news={news} />}</Stage>
 }
 
 /** The full-frame box the Layers are placed in (the Overlay page; the editor has its own 16:9 stage). */
