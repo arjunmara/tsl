@@ -64,6 +64,7 @@ const SetupStep = lazyNamed(() => import('./features/setup/Setup'), 'SetupStep')
 const Home = lazyNamed(() => import('./features/home/Home'), 'Home')
 const MatchDetail = lazyNamed(() => import('./features/home/MatchDetail'), 'MatchDetail')
 const PackPage = lazyNamed(() => import('./features/graphics/Pack'), 'PackPage')
+const PhotoGraphicPage = lazyNamed(() => import('./features/graphics/PhotoGraphicPage'), 'PhotoGraphicPage')
 const ScorerPackPage = lazyNamed(() => import('./features/graphics/Pack'), 'ScorerPackPage')
 const Settings = lazyNamed(() => import('./features/home/Settings'), 'Settings')
 const Activity = lazyNamed(() => import('./features/home/Activity'), 'Activity')
@@ -173,6 +174,7 @@ export function App() {
               <Route element={<TournamentShell />}>
                 <Route path="/t/:tournamentId/m/:matchId" element={<MatchDetail />} />
                 <Route path="/t/:tournamentId/m/:matchId/pack" element={<PackPage />} />
+                <Route path="/t/:tournamentId/m/:matchId/photo" element={<PhotoGraphicPage />} />
                 <Route path="/t/:tournamentId/score/:matchId" element={<Console />} />
                 <Route path="/t/:tournamentId" element={<Home />} />
                 <Route path="/t/:tournamentId/teams/:teamId" element={<Home />} />
