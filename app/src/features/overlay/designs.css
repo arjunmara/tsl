@@ -6,7 +6,7 @@
 .ovd-mid { display: flex; align-items: center; justify-content: center; font-weight: 800; }
 .ovd-caps { display: block; text-transform: uppercase; font-weight: 800; line-height: 1.08; }
 .ovd-small { font-size: calc(26 * var(--p)); letter-spacing: 0.1em; text-transform: uppercase; }
-.ovd-grass { fill: #1f7a42; }
+.ovd-grass { fill: var(--overlay-grass); }
 .ovd-bugrow { height: calc(76 * var(--p)); overflow: hidden; white-space: nowrap; font-size: calc(42 * var(--p)); font-weight: 800; }
 .ovd-cell { height: 100%; display: flex; align-items: center; padding: 0 calc(20 * var(--p)); font-variant-numeric: tabular-nums; }
 .ovd-cell > span { display: block; }
