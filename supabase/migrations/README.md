@@ -1042,3 +1042,17 @@ Check: Settings → Overlay → "Edit design and layout", choose a design and sa
 Apply after 0087 on **tsl-test**, as `postgres` in the SQL Editor; safe to run again, and run it again if 0087 or an earlier file is ever run again. Without it the app works as before and announces no cards or substitutions. They show in the four designs, not in Simple.
 
 Check: with a design chosen and a Match on the stream, record a yellow card, then a substitution; each shows for 10 seconds. Delete one while it shows: it goes at once.
+
+## Apply 0090_overlay_maidan_kuna.sql (Overlay designs maidan and kuna, photos in the line-ups)
+
+Apply after 0089 on **tsl-test**, as `postgres` in the SQL Editor, **before** the app change goes out: until then choosing Maidan or Kuna is refused (`layout_invalid`). Safe to run again, and run it again if 0088 or an earlier file is ever run again. No stream changes until an Organiser chooses one of the two.
+
+Their line-ups show the starters' photos. `player-photos` stays private: the new policy `player_photos_on_air` opens a photo to the Overlay page, which has no sign-in, only while that Player starts in a line-up that is on air in one of these designs and their Photo consent is recorded. Anyone could fetch it in that time, as anyone can see it on the stream. Withdrawing consent or changing the scene closes it at once (with 0091, which must follow: 0090 alone also lets anyone sign a link that lasts longer).
+
+Check: choose Maidan, confirm line-ups with a formation and show the "Line-ups" scene. A Player with consent and a cut-out shows their photo, the others a numbered shirt.
+
+## Apply 0091_photo_download_only.sql (Overlay photos: download only)
+
+Apply after 0090 on **tsl-test**, as `postgres` in the SQL Editor, **before** the app change goes out. Safe to run again, and run it again whenever 0090 is run again. It narrows `player_photos_on_air` to the download the Overlay page makes: listing the photos and signing a link to one are refused.
+
+Check: the 0090 check above still shows the photo. If every Player shows a shirt instead, Storage names the download differently (`storage.operation`).

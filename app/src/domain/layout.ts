@@ -6,8 +6,8 @@ export type LayerKey = (typeof LAYERS)[number]
 /** Where a Layer sits, in % of the 16:9 stage: x, y its top-left corner (0 to 100), w its width (5 to 100); its height follows its aspect ratio. */
 export type Place = { x: number; y: number; w: number; visible: boolean }
 export type Layout = { layers: Record<LayerKey, Place>; design?: Design }
-/** The Overlay's designs (0087). None saved is the simple look. */
-export const DESIGNS = { broadcast: 'Broadcast', light: 'Light', teams: 'Team colours', glass: 'Glass' } as const
+/** The Overlay's designs (0087; Maidan and Kuna 0090). None saved is the simple look. */
+export const DESIGNS = { broadcast: 'Broadcast', light: 'Light', teams: 'Team colours', glass: 'Glass', maidan: 'Maidan', kuna: 'Kuna' } as const
 export type Design = keyof typeof DESIGNS
 /** A design draws these screens over the whole frame, so they are not moved or resized. */
 export const fullScreen = (layout: Layout | null | undefined, k: LayerKey) => !!layout?.design && (k === 'break' || k === 'starting_soon')
