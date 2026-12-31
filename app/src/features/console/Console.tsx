@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { serverNow } from '../../domain/clock'
 import { dropQueuedClock, dropQueuedRelease, dropQueuedGoal, forgetRefused, keepConsole, keptConsole, myQueued, noteVersion, send, useOutbox } from '../../domain/commands'
-import { applyQueued, askTakeOver, benchFor, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventMinute, eventText, minuteSaid, goalMinute, handOverScoring, playerNames, goalsOf, readStreamSponsors, type StreamSponsor, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, sceneLabels, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
+import { applyQueued, askTakeOver, benchFor, carded, clockCommand, dropPeriodEnd, periodName, readScene, elapsedAt, eventMinute, eventText, minuteSaid, goalMinute, handOverScoring, playerNames, goalsOf, readStreamSponsors, type StreamSponsor, periodButtons, pitchOf, readConsole, readScoringState, scorerName, stepClock, subsReason, takeOverScoring, takeScoring, timeoutReason, sceneLabels, type ClockOp, type Console as ConsoleData, type ConsoleTeam, type EventKind, type MatchEvent, type Scene, type ScoringState } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
 import { overlayLink } from '../../domain/overlay'
 import { t } from '../../lang'
@@ -65,7 +65,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
   // The last scoring state seen: whether this phone held scoring, and the Match's version and event stamp.
   const seen = useRef({ holder: false, version: 0, stamp: null as string | null })
   // The open picker: a goal's scorer, a goal's assist, or the steps of an event (card colour, Player off, ...).
-  const [picker, setPicker] = useState<{ team: string } | { assist: string } | { ev: EventKind; card?: 'yellow' | 'red'; off?: string } | null>(null)
+  const [picker, setPicker] = useState<{ team: string } | { assist: string } | { ev: EventKind; card?: 'yellow' | 'red'; off?: string; again?: string } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   // "Start half-time" can be taken back for 8 seconds (Story 7.3); resume: the clock was running before it.
   const [half, setHalf] = useState<{ resume: boolean; text: string } | null>(null)
@@ -438,7 +438,8 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       teamId: tm.teamId, playerId: player, playerOnId: on, card, clockMs: Math.floor(elapsedAt(c.clock, at)), version: 1 }
     setProblem(null)
     setNotice('')
-    setC({ ...c, events: [e, ...c.events] })
+    // From the newest state: a sending-off records two cards in one tap.
+    setC((x) => (x && typeof x === 'object' ? { ...x, events: [e, ...x.events] } : x))
     setToast(id)
     setHalf(null)
     void noteVersion(id, 1)
@@ -446,7 +447,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       clock_ms: e.clockMs, at: e.enteredAt }, { scope: matchId, commandId: id }).then(settle)
   }
   // The picker's steps for an event: card colour, then Player; Team; Player off, then Player coming on; Player.
-  function stepOf(f: { ev: EventKind; card?: 'yellow' | 'red'; off?: string }): { title: string; groups?: PickGroup[]; extras?: { label: string; value: string; reason?: string }[]; pick: (who: string) => boolean } | null {
+  function stepOf(f: { ev: EventKind; card?: 'yellow' | 'red'; off?: string; again?: string }): { title: string; groups?: PickGroup[]; extras?: { label: string; value: string; reason?: string }[]; pick: (who: string) => boolean } | null {
     if (!c || typeof c === 'string' || !home || !away) return null
     const pair = [home, away]
     const everyone = (tm: ConsoleTeam): PickGroup => {
@@ -457,7 +458,24 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     const teams = (verb: string, reason?: (tm: ConsoleTeam) => string | null) => pair.map((tm) => ({ label: t('{verb} for {team}', { verb, team: tm.name }), value: tm.teamId, reason: reason?.(tm) ?? undefined }))
     const byTeam = (id: string) => c.teams.find((tm) => tm.teamId === id)
     if (f.ev === 'card' && !f.card) return { title: t('Which card?'), extras: [{ label: t('Give yellow card'), value: 'yellow' }, { label: t('Give red card'), value: 'red' }], pick: (v) => (setPicker({ ev: 'card', card: v as 'yellow' | 'red' }), true) }
-    if (f.ev === 'card') return { title: f.card === 'red' ? t('Who got the red card?') : t('Who got the yellow card?'), groups: pair.map(everyone), pick: (id) => (owner(id) && record('card', owner(id)!, id, null, f.card!), false) }
+    if (f.again) {
+      const tm = owner(f.again)
+      const name = tm?.squad.find((p) => p.playerId === f.again)?.name ?? ''
+      // A second yellow is stored as a yellow and a red, which the Overlay announces as a second yellow.
+      return { title: t('Second yellow for {name}. Send them off?', { name }), extras: [{ label: t('Send off {name}', { name }), value: 'off' }, { label: t('Give only the yellow card'), value: 'stay' }],
+        pick: (v) => {
+          if (!tm) return false
+          record('card', tm, f.again!, null, 'yellow')
+          if (v === 'off') record('card', tm, f.again!, null, 'red')
+          return false
+        } }
+    }
+    if (f.ev === 'card' && f.card === 'yellow') return { title: t('Who got the yellow card?'), groups: pair.map(everyone), pick: (id) => {
+      if (carded(c.events, id, 'yellow')) return setPicker({ ev: 'card', card: 'yellow', again: id }), true
+      if (owner(id)) record('card', owner(id)!, id, null, 'yellow')
+      return false
+    } }
+    if (f.ev === 'card') return { title: t('Who got the red card?'), groups: pair.map(everyone), pick: (id) => (owner(id) && record('card', owner(id)!, id, null, f.card!), false) }
     if (f.ev === 'foul') return { title: t('Which Team fouled?'), extras: teams(t('Record foul')), pick: (id) => (byTeam(id) && record('foul', byTeam(id)!, null, null, null), false) }
     if (f.ev === 'timeout') return { title: t('Which Team takes the timeout?'), extras: teams(t('Record timeout'), (tm) => timeoutReason(c, tm)), pick: (id) => (byTeam(id) && record('timeout', byTeam(id)!, null, null, null), false) }
     if (f.ev === 'missed_penalty') return { title: t('Who missed the penalty?'), groups: pair.map(everyone), pick: (id) => (owner(id) && record('missed_penalty', owner(id)!, id, null, null), false) }
