@@ -3,8 +3,8 @@ import { supabase } from './supabase'
 
 export * from './layout'
 
-/** One Team's line-up on the stream: nothing of a Player but shirt number (null when none) and name. */
-export type LineupSide = { code: string; name: string; kit: string | null; logo_path?: string | null; formation?: string | null; starters: { number: number | null; name: string }[]; bench: { number: number | null; name: string }[] }
+/** One Team's line-up on the stream: nothing of a Player but shirt number (null when none) and name, and in Maidan and Kuna a starter's cut-out (0090): its path, null without Photo consent. */
+export type LineupSide = { code: string; name: string; kit: string | null; logo_path?: string | null; formation?: string | null; starters: { number: number | null; name: string; photo?: string | null }[]; bench: { number: number | null; name: string }[] }
 
 /** A Team on the stream; name and logo since 0087. */
 export type OverlayTeam = { code: string; kit: string | null; name?: string; logo_path?: string | null }
@@ -15,7 +15,7 @@ export type OverlayGoal = { side: 'home' | 'away'; name: string | null; number: 
 export type OverlayMoment = { kind: 'card' | 'sub'; side: 'home' | 'away'; name: string | null; number: number | null; minute: number; card: 'yellow' | 'red' | 'second_yellow' | null
   on_name: string | null; on_number: number | null; at: string }
 
-/** What the stream may see (supabase/migrations/0046): no photo, date of birth or Eligibility data; Player fields only in `lineups` (0066). Empty while the Season is not Paid. */
+/** What the stream may see (supabase/migrations/0046): no date of birth or Eligibility data; Player fields only in `lineups` (0066), and a photo's path only there and with consent (0090). Empty while the Season is not Paid. */
 export type OverlayState = {
   match?: {
     id: string
@@ -44,7 +44,8 @@ export type OverlayState = {
   ads?: string[]
   next_fixture?: { home: string; away: string; home_name?: string; away_name?: string; kickoff_at: string | null
     home_kit?: string | null; away_kit?: string | null; home_logo?: string | null; away_logo?: string | null; label?: string | null; venue?: string | null } | null
-  branding?: { primary: string; secondary: string; logo_path: string | null; template: string }
+  /** name: the Tournament's, since 0090. */
+  branding?: { name?: string; primary: string; secondary: string; logo_path: string | null; template: string }
   /** The Season's Sponsors in order (0049): the ticker. Empty or missing: no ticker. */
   sponsors?: { caption: string; logo_path: string }[]
   /** The ad pop-up while set (0049); the Overlay hides it once server time passes `until`. */
@@ -69,6 +70,16 @@ export const logoUrl = (path: string) => supabase.storage.from('tournament-asset
 
 /** The public URL of a Team's logo, or null (the same bucket and URL as domain/teamLogo, which the Overlay may not import). */
 export const teamLogoUrl = (path: string | null | undefined) => (path ? supabase.storage.from('team-logos').getPublicUrl(path).data.publicUrl : null)
+
+/** A starter's cut-out as a local image URL, or null. The bucket is private: the database lets this page read a photo only while its Player's line-up is on air (0090). Tried three times, as the stream's connection may drop for a moment. */
+export async function starterPhoto(path: string): Promise<string | null> {
+  for (const wait of [0, 1000, 3000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait))
+    const { data } = await supabase.storage.from('player-photos').download(path).catch(() => ({ data: null }))
+    if (data) return URL.createObjectURL(data)
+  }
+  return null
+}
 
 /** An Organiser's Overlay link for the Tournament's latest Season: the key and whether the Season is Paid. */
 export async function overlayLink(tournamentId: string): Promise<{ key: string; paid: boolean } | 'missing' | 'offline'> {

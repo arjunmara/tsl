@@ -126,7 +126,7 @@ done
 
 # --- Command skeleton (Story 1.6): every app function is security definer with search_path='';
 # every function not on the helper allowlist calls app.authorize, then app.claim_command.
-helpers="{can_upload_logo,logos_to_delete,team_returns,wipe_teams,signatures_to_delete,match_rules,int_within,is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live,apply_link,apply_info}"
+helpers="{photo_on_air,can_upload_logo,logos_to_delete,team_returns,wipe_teams,signatures_to_delete,match_rules,int_within,is_member,season_allows,authorize,claim_command,finish_command,log_change,season_status_guard,activity_log_immutable,server_now,report_client_error,is_asset_member,lineup_violations,sponsor_invalid,organisers,lock_membership,invite_preview,granted_team,registration_form,conflict,registration_rules,registration_terms,can_upload_scan,can_upload_signature,registration_eligibility,eligibility_invalid,can_use_photo,can_read_scan,scans_to_delete,scans_deleted,grace_window,link_closes_at,file_queued,photos_to_delete,files_deleted,draw_slots,standings_calc,standings,match_resolve,match_sides,match_going_live,match_freeze_check,start_check,finish_check,actor_name,scorer_allows,scorer_status,console_reads,console_match,scorer_matches,match_score,clock_step,match_goal_score,goal_step,on_pitch,event_step,sub_chain_ok,result_check,holds_scoring,period_limit_ms,holder_label,move_scoring,scoring_state,takeover_requests,season_top_scorers,player_root,same_person_candidates,player_history,entitlement_tournament,overlay_refresh,overlay_after,overlay_new_tournament,overlay_by_key,overlay_link,scene_key,scene_holder,scene_denied,live_scene,stream_sponsors,layout_valid,season_paid,payment_confirmed,payment_failed,payment_set_ref,payment_reversed,deliver_custom_template,entitlement_locked,entitlement_truncate_locked,live_state_scene_reset,is_platform_admin,template_layout_valid,template_designs,template_design_for,am_platform_admin,template_requests,match_scorer_record,scorer_pack,scored_matches,walkover_step,match_walkover_clear,public_name,public_page,public_page_link,photo_consent_name_guard,public_live_state,public_live_refresh,public_live_after,public_live,apply_link,apply_info}"
 skeleton="select coalesce(string_agg(proname, ', ' order by proname), '') from pg_proc
   where pronamespace = 'app'::regnamespace and (not prosecdef
     or not coalesce(proconfig, '{}') @> array['search_path=\"\"']
@@ -4067,11 +4067,11 @@ bad 5021 "'${L/\"visible\":true/\"visible\":\"yes\"}'::jsonb" 'visible as text'
 bad 5022 "'${L/\"y\":20,/}'::jsonb" 'a missing key'
 bad 5023 "'{\"layers\":{}}'::jsonb" 'no Layers'
 bad 5024 "'{\"layers\":\"x\"}'::jsonb" 'Layers as text'
-# 0087: the optional design is one of the four names.
+# 0087: the optional design is one of the six names (0090).
 bad 87002 "'${L%\}},\"design\":\"neon\"}'::jsonb" 'an unknown design'
 bad 87003 "'${L%\}},\"design\":7}'::jsonb" 'a design as a number'
 bad 87004 "'${L%\}},\"design\":null}'::jsonb" 'a null design'
-[ "$(q "select bool_and(app.layout_valid(jsonb_set('$L'::jsonb, '{design}', to_jsonb(d)))) from unnest(array['broadcast', 'light', 'teams', 'glass']) d")" = t ] || fail "0087: a design is refused"
+[ "$(q "select bool_and(app.layout_valid(jsonb_set('$L'::jsonb, '{design}', to_jsonb(d)))) from unnest(array['broadcast', 'light', 'teams', 'glass', 'maidan', 'kuna']) d")" = t ] || fail "0087, 0090: a design is refused"
 bad 5032 "'${L/\"x\":5,\"y\":5,\"w\":30/\"x\":80,\"y\":5,\"w\":30}'::jsonb" 'x + w over 100'
 [ "$(lyv)|$(q "select layout#>>'{layers,score_bug,x}' from app.overlay_layout where tournament_id='$TO'")" = '2|12' ] || fail "layout: a refusal changed the Layout"
 # Edge values are valid: w 5 and 100, x and y 0 and 100.
@@ -4714,6 +4714,40 @@ q "update app.match_event set deleted_at = now() where id = 'a0880000-0000-4000-
 [ "$(m88)" = 'card:home:Zed Late:10:yellow:1 sub:home:Amy First:8:No Number:3 card:home:Zed Late:10:red:5' ] || fail "0088: a deleted card stayed, or a plain red reads as a second yellow: $(m88)"
 q "delete from app.match_event where id::text like 'a0880000-%'" >/dev/null
 q "delete from app.match_event where id in ('a0870000-0000-4000-8000-000000000001', 'a0870000-0000-4000-8000-000000000002')" >/dev/null
+
+# --- 0090: photos of the starters, only in maidan and kuna, only on air and only with consent; anon reads such a photo and no other. LP1 has consent, LP2 has none.
+F90="$TO/$LH/$LP1/a0900000-0000-4000-8000-000000000001.webp" N90="$TO/$LH/$LP2/a0900000-0000-4000-8000-000000000002.webp"
+L90=$(q "select coalesce((select layout from app.overlay_layout where tournament_id='$TO')::text, 'none')")
+q "update app.player set photo_path = case id when '$LP1' then '$F90' else '$N90' end, is_cutout = true where id in ('$LP1', '$LP2');
+  insert into storage.objects (bucket_id, name) values ('player-photos', '$F90'), ('player-photos', '$N90');
+  insert into app.photo_consent (tournament_id, player_id, season_id, consent_given, given_by) values ('$TO', '$LP1', '$SO', true, 'Mina Late');
+  insert into app.overlay_layout (tournament_id, layout) values ('$TO', jsonb_set('$L'::jsonb, '{design}', '\"glass\"')) on conflict (tournament_id) do update set layout = excluded.layout;
+  insert into app.match_lineup (tournament_id, season_id, match_id, team_id, side, starters, bench, kit_colour) values ('$TO', '$SO', '$OM1', '$LH', 'home', '{$LP1,$LP2}', '{$LP3}', '#112233'), ('$TO', '$SO', '$OM1', '$LV', 'away', '{$LP4}', '{}', '#445566')" >/dev/null
+f90() { q "select coalesce(string_agg(coalesce(x->>'photo', 'null'), ',' order by n), 'none') from jsonb_array_elements((select state#>'{lineups,home,starters}' from app.overlay_state where tournament_id='$TO')) with ordinality t(x, n) where x ? 'photo'"; }
+a90() { as anon "set local storage.operation to 'storage.object.get_authenticated'; select coalesce(string_agg(name, ','), 'none') from storage.objects where bucket_id = 'player-photos'"; }
+[ "$(ssc $A 90001 lineups)|$(f90)|$(a90)" = 'ok|none|none' ] || fail "0090: a photo in another design: $(f90) $(a90)"
+for d in maidan kuna; do
+  q "update app.overlay_layout set layout = jsonb_set(layout, '{design}', '\"$d\"') where tournament_id = '$TO'" >/dev/null
+  [ "$(f90)|$(a90)" = "null,$F90|$F90" ] || fail "0090: $d: photos $(f90), anon reads $(a90)"
+done
+# 0091: only the download; a signed link would outlive the scene and the consent.
+for o in storage.object.sign storage.object.sign_many storage.object.list storage.object.list_v2 storage.s3.object.get ''; do
+  [ "$(as anon "set local storage.operation to '$o'; select count(*) from storage.objects where bucket_id = 'player-photos'")" = 0 ] || fail "0091: anon may do '$o' with a photo on air"
+done
+[ "$(q "select (state#>'{lineups,home,bench}')::text || (state#>>'{branding,name}') from app.overlay_state where tournament_id='$TO'")" = "[{\"name\": \"No Number\", \"number\": null}]$(q "select name from app.tournament where id = '$TO'")" ] || fail "0090: bench or Tournament name"
+[ "$(as anon "with d as (delete from storage.objects where bucket_id = 'player-photos' returning 1) select count(*) from d")" = 0 ] || fail "0090: anon deleted a photo"
+# Consent withdrawn while on air: gone from the state and closed at once; given again it is back.
+q "update app.photo_consent set consent_given = false, given_by = null where player_id = '$LP1' and season_id = '$SO'" >/dev/null
+[ "$(f90)|$(a90)" = 'null,null|none' ] || fail "0090: a photo stayed after consent was withdrawn: $(f90) $(a90)"
+q "update app.photo_consent set consent_given = true, given_by = 'Mina Late' where player_id = '$LP1' and season_id = '$SO'" >/dev/null
+[ "$(f90)|$(a90)" = "null,$F90|$F90" ] || fail "0090: a photo did not come back"
+q "update app.player set is_cutout = false where id = '$LP1'" >/dev/null
+[ "$(f90)|$(a90)" = 'null,null|none' ] || fail "0090: a photo with its background is shown"
+q "update app.player set is_cutout = true where id = '$LP1'" >/dev/null
+[ "$(ssc $A 90002 auto)|$(f90)|$(a90)" = 'ok|none|none' ] || fail "0090: a photo is open off air: $(a90)"
+q "delete from app.match_lineup where match_id = '$OM1'; delete from app.photo_consent where player_id = '$LP1'; delete from storage.objects where name in ('$F90', '$N90');
+  update app.player set photo_path = null, is_cutout = null where id = '$LP2'; update app.live_state set scene_override = null, scene_stamp = null where tournament_id = '$TO'" >/dev/null
+if [ "$L90" = none ]; then q "delete from app.overlay_layout where tournament_id = '$TO'" >/dev/null; else q "update app.overlay_layout set layout = '$L90'::jsonb where tournament_id = '$TO'" >/dev/null; fi
 
 # --- 0067 (OV-1): an Organiser makes a new Overlay link. A is an Organiser of TO; SCA is a Scorer phone of SO; B is not a member.
 rok() { tc "$1" "rotate_overlay_key('$(cmd "$2")', '$TO')"; }
