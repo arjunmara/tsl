@@ -82,7 +82,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const READS = new Set(['template_design_for', 'console_match', 'server_now', 'standings', 'match_sides', 'season_top_scorers', 'takeover_requests', 'scoring_state', 'finish_check', 'season_paid', 'public_page_link'])
 
 /** variant 'full': logo, brand colours, two Sponsors and a venue; 'plain': none of them. A Season in the started state. brand: { primary, secondary, kits } overrides the colours. */
-async function open({ variant = 'full', init = '', long = false, brand = null, list = null, template = 'classic', three = false, paid = false, delivered = null, design = null, failBg = false } = {}) {
+async function open({ variant = 'full', init = '', long = false, brand = null, list = null, template = 'classic', three = false, paid = false, delivered = null, design = null, failBg = false, name = 'Gulmi Cup' } = {}) {
   const mock = { writes: [], commands: [], signed: [], views: [] }
   let tplNow = template, tplVersion = 1
   const season = { id: S, number: 1, status: 'started', setup_step: 7, version: 3, description: '', rules: '', photo_consent: 'Photos may be posted.',
@@ -120,7 +120,7 @@ async function open({ variant = 'full', init = '', long = false, brand = null, l
     if (path === '/rest/v1/tournament') {
       // The full variant has a later Season with another venue: the Graphic reads the venue of the Match's own Season (S).
       const later = { ...season, id: '22222222-0000-4000-8000-000000000010', number: 2, venue: 'Latest Venue' }
-      return json(route, [{ id: T, name: long ? LONG : 'Gulmi Cup', brand_primary: brand?.primary ?? (variant === 'full' ? '#f6c453' : '#0a1a3f'), brand_secondary: brand?.secondary ?? '#f58220', logo_path: variant === 'full' ? `${T}/logo.webp` : null, version: tplVersion, template: tplNow, season: variant === 'full' ? [season, later] : [season] }])
+      return json(route, [{ id: T, name: long ? LONG : name, brand_primary: brand?.primary ?? (variant === 'full' ? '#f6c453' : '#0a1a3f'), brand_secondary: brand?.secondary ?? '#f58220', logo_path: variant === 'full' ? `${T}/logo.webp` : null, version: tplVersion, template: tplNow, season: variant === 'full' ? [season, later] : [season] }])
     }
     if (path === '/rest/v1/rpc/template_design_for') { mock.designReads = (mock.designReads ?? 0) + 1; return json(route, design) }
     if (path === '/rest/v1/custom_template') return json(route, delivered ? [{ status: 'delivered', template_key: delivered }] : [])
@@ -1138,6 +1138,15 @@ try {
       assert.deepEqual(mock.writes, [], 'a Storage upload or an app write')
       await p.context().close()
     }
+    // The Gulmi pack is offered to a Gulmi Tournament only (by name or venue); one already using a design from it keeps that one. "Bridin" holds the letters of Ridi.
+    for (const [name, template, extra] of [['Bridin Cup', 'classic', []], ['Pokhara Cup', 'salai', ['salai']]]) {
+      const { page: p } = await open({ name, template })
+      await p.goto(`${base}/t/${T}/settings/graphics`)
+      await p.locator('.picker-slide .graphic-classic').first().waitFor()
+      assert.deepEqual(await p.locator('.picker-slide').evaluateAll((els) => els.map((e) => e.dataset.template)), [...ALL.slice(0, 11), ...extra], `${name}: the Templates offered`)
+      await p.context().close()
+    }
+
     // Before the Draw, with no Match at all: sample Teams in every preview.
     {
       const { page: p } = await open({ list: { teams: [], slots: [], matches: [], rows: [], published: false, squad: [], awards: [] } })
