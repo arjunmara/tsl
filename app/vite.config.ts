@@ -34,6 +34,12 @@ export default defineConfig(({ mode }) => {
           globIgnores: ['**/node_modules/**/*', 'mediapipe/**'],
           runtimeCaching: [
             {
+              // The pictures of the Graphic looks: too heavy to precache, kept once seen so a Graphic can be made offline.
+              urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/.*\.(svg|webp)$/.test(url.pathname),
+              handler: 'CacheFirst',
+              options: { cacheName: 'graphic-pictures', cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 40 } },
+            },
+            {
               urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/mediapipe/'),
               handler: 'CacheFirst',
               options: { cacheName: 'mediapipe', cacheableResponse: { statuses: [200] } },
@@ -49,7 +55,7 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: 'google-fonts-files',
                 cacheableResponse: { statuses: [0, 200] },
-                expiration: { maxEntries: 20, maxAgeSeconds: 31536000 },
+                expiration: { maxEntries: 60, maxAgeSeconds: 31536000 },
               },
             },
           ],

@@ -49,7 +49,16 @@ export const NEW_STRUCTURE: Structure = {
 
 /** One Tournament as the setup wizard needs it; brand colours are null when the server sent none. */
 /** The Tournament's Graphic Template (Story 5.7). */
-export const TEMPLATES = ['classic', 'split', 'minimal', 'gradient', 'spotlight'] as const
+export const TEMPLATES = ['classic', 'split', 'minimal', 'gradient', 'spotlight', 'floodlight', 'blocks', 'retro', 'frontpage', 'scoreboard', 'dhaka', 'gulmi', 'resunga', 'sunrise', 'ridi', 'postcard', 'salai', 'mandir', 'chhaya'] as const
+const GULMI: readonly string[] = ['gulmi', 'resunga', 'sunrise', 'ridi', 'postcard', 'salai', 'mandir', 'chhaya']
+/**
+ * The standard Templates a Tournament is offered: the Gulmi pack only when its name or venue says it is in Gulmi, or when it already uses that Template.
+ * ponytail: matches place names, as a Tournament stores no district; use the district if one is ever asked for. Only the picker asks: the server accepts every Template.
+ */
+export function templatesFor(name: string, venue: string, inUse: Template): Template[] {
+  const local = /gulmi|tamghas|resunga|chidichaur|\bridi\b|गुल्मी|तम्घास|रेसुङ्गा|रेसुंगा|चिदीचौर|रिडी/i.test(`${name} ${venue}`)
+  return TEMPLATES.filter((x) => local || x === inUse || !GULMI.includes(x))
+}
 /** A delivered custom Template is `custom:<key>` (the server stores 'custom'; the key is in app.custom_template). */
 export type Template = (typeof TEMPLATES)[number] | `custom:${string}`
 

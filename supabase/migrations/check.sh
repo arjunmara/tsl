@@ -3562,6 +3562,7 @@ v=$((v + 1))
 # Story 5.8: Gradient and Spotlight are saved; a value outside the five is still refused by the command and by the check.
 [ "$(tpl $A 4108 $T15 $((v + 2)) gradient)|$(tpl $A 4109 $T15 $((v + 3)) spotlight)|$(q "select template from app.tournament where id='$T15'")" = "ok|ok|spotlight" ] || fail "template: gradient or spotlight not saved"
 [ "$(tpl $A 4110 $T15 $((v + 4)) neon)" = template_invalid ] || fail "template: neon accepted"
+i=4; for t in floodlight blocks retro frontpage scoreboard dhaka gulmi resunga sunrise ridi postcard salai mandir chhaya; do [ "$(tpl $A $((4110 + i)) $T15 $((v + i)) $t)|$(q "select template from app.tournament where id='$T15'")" = "ok|$t" ] || fail "template: $t not saved (0089)"; i=$((i + 1)); done
 for t in gradient spotlight; do q "update app.tournament set template = '$t' where id='$T15'" >/dev/null || fail "template: check refuses $t"; done
 ! q "update app.tournament set template = 'neon' where id='$T15'" >/dev/null 2>&1 || fail "template: check accepts neon"
 out=$(as anon "select app.set_template('$(cmd 4107)', '$T15', 'split', 1)" 2>&1 || true)

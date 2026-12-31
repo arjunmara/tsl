@@ -4,7 +4,7 @@ import { send, useOutbox } from '../../domain/commands'
 import { packData, type Pack, type PlayerData, type ResultData } from '../../domain/graphics'
 import { dayData, seasonBrand, tableData, type Brand, type ListData } from '../../domain/listGraphics'
 import { messages } from '../../domain/messages'
-import { logoUrl, tournamentSetup, TEMPLATES, type Template, type TournamentSetup } from '../../domain/tournaments'
+import { logoUrl, templatesFor, tournamentSetup, type Template, type TournamentSetup } from '../../domain/tournaments'
 import { backIcon, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Problem } from '../auth/Screen'
 import { useMatches } from '../home/Fixtures'
@@ -20,7 +20,8 @@ import { customComponent, customValue } from './custom'
 import { Result } from './templates'
 import './graphics.css'
 
-const NAMES: Record<string, string> = { classic: 'Classic', split: 'Split', minimal: 'Minimal', gradient: 'Gradient', spotlight: 'Spotlight' }
+const NAMES: Record<string, string> = { classic: 'Classic', split: 'Split', minimal: 'Minimal', gradient: 'Gradient', spotlight: 'Spotlight',
+  floodlight: 'Floodlight', blocks: 'Blocks', retro: 'Retro', frontpage: 'Front page', scoreboard: 'Scoreboard', dhaka: 'Dhaka', gulmi: 'Gulmi special edition', resunga: 'Resunga hill', sunrise: 'Resunga sunrise', ridi: 'Ridi by night', postcard: 'Gulmi postcard', salai: 'Yagyashala matchbox', mandir: 'Yagyashala prayer flags', chhaya: 'Resunga tower fair' }
 const KINDS = [['result', 'Result'], ['goal', 'Goal'], ['fixtures', 'Fixtures'], ['table', 'Table']] as const
 type Kind = (typeof KINDS)[number][0]
 const W = 1080
@@ -139,7 +140,7 @@ function Picker({ tournamentId, t, chosen, onChoose }: { tournamentId: string; t
     }
   }, [tournamentId, season.id, finished])
 
-  const all: Template[] = [...TEMPLATES, ...(t.delivered && customComponent(customValue(t.delivered), brand?.design) ? [customValue(t.delivered)] : [])]
+  const all: Template[] = [...templatesFor(t.name, season.answers.venue, t.template), ...(t.delivered && customComponent(customValue(t.delivered), brand?.design) ? [customValue(t.delivered)] : [])]
   const queuedWire = entries.filter((e) => e.name === 'set_template' && e.args.tournament_id === tournamentId).at(-1)?.args.template as string | undefined
   const queued = queuedWire === 'custom' && t.delivered ? customValue(t.delivered) : (queuedWire as Template | undefined)
   const inUse: Template = queued ?? chosen ?? t.template

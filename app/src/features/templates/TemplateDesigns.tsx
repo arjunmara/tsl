@@ -86,7 +86,7 @@ function Requests({ designs }: { designs: StoredDesign[] }) {
         )}
       <ConfirmSheet open={asking !== null} title={asking ? `Deliver ${asking.d.name} to ${asking.r.tournamentName}` : ''}
         before={asking ? (asking.r.templateKey ? `Delivered ${asking.r.templateKey}` : 'Waiting for a design') : ''} after={asking ? asking.d.name : ''}
-        note={asking ? `${asking.r.tournamentName} will see ${asking.d.name} as its sixth Template. This is logged.` : undefined}
+        note={asking ? `${asking.r.tournamentName} will see ${asking.d.name} as its own Template. This is logged.` : undefined}
         actionLabel={asking ? `Deliver ${asking.d.name}` : ''} onConfirm={() => { if (asking && !busy) { const a = asking; setAsking(null); void deliver(a.r, a.d) } }} onClose={() => setAsking(null)} />
     </section>
   )
