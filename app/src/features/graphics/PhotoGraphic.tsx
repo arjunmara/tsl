@@ -1,26 +1,9 @@
-import { forwardRef, useLayoutEffect, useRef, useState } from 'react'
+import { forwardRef } from 'react'
 import { bigWord, SCORERS, type PhotoData } from '../../domain/photoGraphics'
 import { brandDefaults, darken, inkFor, readable, textColours } from '../../ui/brand'
-import { GoalList, MadeWith } from './shared'
+import { Fit, GoalList, MadeWith } from './shared'
 import './graphics.css'
 import './photo.css'
-
-/** Text that shrinks to its box's width, so a long school or family name is never cut. */
-function Fit({ text, max, className }: { text: string; max: number; className: string }) {
-  const el = useRef<HTMLSpanElement>(null)
-  const [px, setPx] = useState(max)
-  useLayoutEffect(() => {
-    const fit = () => {
-      const n = el.current
-      if (!n?.parentElement) return
-      const now = parseFloat(getComputedStyle(n).fontSize)
-      setPx(Math.min(max, Math.floor((now * n.parentElement.clientWidth) / Math.max(n.offsetWidth, 1))))
-    }
-    fit()
-    void document.fonts.ready.then(fit)
-  }, [text, max])
-  return <p className={className}><span ref={el} style={{ fontSize: px }}>{text}</span></p>
-}
 
 /** A Graphic around a match-day photo, 1080x1350, back to front: the photo, a shade, (for a Player) the big name, the cut-out Player over it, then the facts on solid panels. */
 export const PhotoGraphic = forwardRef<HTMLDivElement, { data: PhotoData }>(function PhotoGraphic({ data }, ref) {

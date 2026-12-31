@@ -9,13 +9,41 @@ export function useGoalFit(most: number, deps: unknown[]) {
   const area = useRef<HTMLDivElement>(null)
   const [limit, setLimit] = useState(Infinity)
   useLayoutEffect(() => {
-    const row = area.current?.querySelector('li')
-    if (!area.current || !row) return
-    const rows = Math.floor(area.current.clientHeight / row.offsetHeight)
-    setLimit(most <= rows ? Infinity : Math.max(rows - 1, 0))
+    const el = area.current
+    if (!el) return
+    const fit = () => {
+      const row = el.querySelector('li')
+      if (!row) return
+      const rows = Math.floor(el.clientHeight / row.offsetHeight)
+      setLimit(most <= rows ? Infinity : Math.max(rows - 1, 0))
+    }
+    fit()
+    // The space changes when the fonts arrive and names shrink to fit.
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the caller names what changes the space
   }, [most, ...deps])
   return { area, limit }
+}
+
+/** Text that shrinks to its box's width, so a long school or family name is never cut. tall: to this many times the box's height too, for a box whose height the layout sets (above 1 when the font's capitals are well short of its size). */
+export function Fit({ text, max, className, tall }: { text: string; max: number; className: string; tall?: number }) {
+  const el = useRef<HTMLSpanElement>(null)
+  const [px, setPx] = useState(max)
+  useLayoutEffect(() => {
+    const fit = () => {
+      const n = el.current
+      if (!n?.parentElement) return
+      const now = parseFloat(getComputedStyle(n).fontSize)
+      const box = getComputedStyle(n.parentElement)
+      const width = n.parentElement.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight)
+      setPx(Math.min(max, Math.floor((now * width) / Math.max(n.offsetWidth, 1)), tall ? Math.floor(n.parentElement.clientHeight * tall) : max))
+    }
+    fit()
+    void document.fonts.ready.then(fit)
+  }, [text, max, tall])
+  return <p className={className}><span ref={el} style={{ fontSize: px }}>{text}</span></p>
 }
 
 export function GoalList({ side, limit, style }: { side: Side; limit: number; style?: React.CSSProperties }) {

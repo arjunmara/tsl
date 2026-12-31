@@ -11,11 +11,18 @@ const SUPA = 'https://fake.supabase.co'
 const ORG = '00000000-0000-4000-8000-000000000001'
 const T = '22222222-0000-4000-8000-000000000001'
 const S = '22222222-0000-4000-8000-000000000009'
-const outDir = 'node_modules/.graphic-dist'
+// Every standard Template. GRAPHIC_ONLY=retro,dhaka runs the per-Template parts for those only, on its own port and build, so parts can run side by side.
+const FIRST = ['classic', 'split', 'minimal', 'gradient', 'spotlight']
+const LOOKS = ['floodlight', 'blocks', 'retro', 'frontpage', 'scoreboard', 'dhaka', 'gulmi', 'resunga', 'sunrise', 'ridi', 'postcard', 'salai', 'mandir', 'chhaya']
+const ALL = [...FIRST, ...LOOKS]
+const only = process.env.GRAPHIC_ONLY?.split(',')
+const some = (list) => list.filter((t) => !only || only.includes(t))
+const port = 4201 + (only ? 100 + ALL.indexOf(only[0]) : 0)
+const outDir = `node_modules/.graphic-dist${only ? `-${only[0]}` : ''}`
 Object.assign(process.env, { VITE_SUPABASE_URL: SUPA, VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fake', VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA', VITE_PLATFORM_NAME: 'Test Platform' })
 delete process.env.VITE_APP_URL
 await build({ logLevel: 'silent', build: { outDir, emptyOutDir: true } })
-const server = await preview({ logLevel: 'silent', build: { outDir }, preview: { port: 4201 } })
+const server = await preview({ logLevel: 'silent', build: { outDir }, preview: { port } })
 const base = server.resolvedUrls.local[0].replace(/\/$/, '')
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
@@ -866,7 +873,7 @@ try {
         ...Array.from({ length: 4 }, (_, i) => km(330 + i, 'QF', `QF${i + 1}`, null, null, `Winner R16-${2 * i + 1}`, `Winner R16-${2 * i + 2}`, 'scheduled')),
         km(340, 'SF', 'SF1', null, null, 'Winner QF1', 'Winner QF2', 'scheduled'), km(341, 'SF', 'SF2', null, null, 'Winner QF3', 'Winner QF4', 'scheduled'), km(350, 'Final', 'Final', null, null, 'Winner SF1', 'Winner SF2', 'scheduled')]
       const one = [{ id: mid(360), stage: 'league', round: 'League', label: null, ord: 360, home_team_id: tid(1), away_team_id: tid(2), home_src: null, away_src: null, kick_off: null, status: 'scheduled', version: 1, hg: null, ag: null, home_pens: null, away_pens: null }]
-      for (const tpl of ['classic', 'split', 'minimal', 'gradient', 'spotlight']) {
+      for (const tpl of some(ALL)) {
         const heads = (p) => p.locator('.graphics-grid .graphic-card:has(.graphic-thumb) h2').allTextContents().then((h) => h.filter((x) => !/^Available/.test(x)))
         const big = await open({ template: tpl, list: { groups: 8, perGroup: 4, teams: BIG.slice(0, 32), slots: Array.from({ length: 32 }, (_, i) => ({ id: `99999999-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, grp: 1 + Math.floor(i / 4), pos: 1 + (i % 4), team_id: tid(i + 1) })),
           matches: r32, rows: Array.from({ length: 14 }, (_, i) => stn(i + 1)), published: true, scorers: [], squad: [], awards: [], sides: r32.filter((m) => m.home_team_id).map((m) => sd(Number(m.id.slice(-3)), m.home_team_id, m.away_team_id)) } })
@@ -907,19 +914,19 @@ try {
       }
     }
 
-    // OPT-2: Draws of other shapes on Split (the least room): every part fits at 30px or more.
-    for (const [groups, perGroup] of [[8, 3], [6, 5], [4, 6], [12, 4], [2, 10], [4, 8]]) {
+    // OPT-2: Draws of other shapes on Split, Front page and Dhaka (the least room): every part fits at 30px or more.
+    for (const tpl of some(['split', 'frontpage', 'dhaka'])) for (const [groups, perGroup] of [[8, 3], [6, 5], [4, 6], [12, 4], [2, 10], [4, 8]]) {
       const n = groups * perGroup
       const teams = Array.from({ length: n }, (_, i) => ({ id: tid(i + 1), name: `Team ${i + 1}`, code: `T${String(i + 1).padStart(2, '0')}`, kit: '#ff0000' }))
       const slots = Array.from({ length: n }, (_, i) => ({ id: `99999999-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, grp: 1 + Math.floor(i / perGroup), pos: 1 + (i % perGroup), team_id: tid(i + 1) }))
-      const d = await open({ template: 'split', list: { groups, perGroup, teams, slots, matches: [], rows: [], published: false, scorers: [], squad: [], awards: [], sides: [] } })
+      const d = await open({ template: tpl, list: { groups, perGroup, teams, slots, matches: [], rows: [], published: false, scorers: [], squad: [], awards: [], sides: [] } })
       await d.page.goto(`${base}/t/${T}`)
       await d.page.getByRole('tab', { name: 'Graphics' }).click()
       await d.page.waitForFunction(() => [...document.querySelectorAll('.graphics-grid .graphic-card h2')].some((h) => /^Official Draw/.test(h.textContent ?? '')) && document.querySelectorAll('.graphics-grid .graphic-placeholder').length === 0, null, { timeout: 120000 })
       const ls = await lists(d.page)
       const shown = await d.page.locator('.graphic-list').evaluateAll((els) => els.reduce((a, e) => a + e.querySelectorAll('.graphic-groups .graphic-line').length, 0))
-      assert.equal(shown, n, `${groups}x${perGroup}: every Team on a Draw part`)
-      for (const x of ls) assert.ok(x.fits && x.facts.every((f) => f >= 30), `${groups}x${perGroup} draw part: ${x.fits} ${x.facts}`)
+      assert.equal(shown, n, `${tpl} ${groups}x${perGroup}: every Team on a Draw part`)
+      for (const x of ls) assert.ok(x.fits && x.facts.every((f) => f >= 30), `${tpl} ${groups}x${perGroup} draw part: ${x.fits} ${x.facts}`)
       await d.page.context().close()
     }
 
@@ -945,6 +952,8 @@ try {
         px: parseFloat(getComputedStyle(el.querySelector('.graphic-made')).fontSize), op: getComputedStyle(el.querySelector('.graphic-made')).opacity })))
       assert.equal(roots.length, n, `${label}: ${roots.length} Graphics`)
       for (const r of roots) assert.deepEqual([r.t, r.w, r.h, r.fits, r.made, r.px >= 24, r.op], [tpl, 1080, 1350, true, MADE, true, '1'], `${label}: ${JSON.stringify(r)}`)
+      // The PNG export embeds an element's images but never a pseudo-element's: a picture there shows on the screen and is missing from the file.
+      assert.deepEqual(await p.locator('.look, .look *').evaluateAll((els) => els.flatMap((el) => ['::before', '::after'].filter((x) => { const c = getComputedStyle(el, x); return c.content !== 'none' && /url\(/.test(c.backgroundImage + c.maskImage) }).map((x) => el.className + x))), [], `${label}: a picture the PNG would lose`)
       const bad = [...await audit(p, '.graphic-classic'), ...await audit(p, '.graphic-player')].filter((l) => l.see || l.ratio < l.need)
       assert.deepEqual(bad, [], `${label}: unreadable text`)
     }
@@ -963,7 +972,7 @@ try {
     const everyKind = () => ({ teams: T4, slots, matches: lm, rows, published: true, scorers, squad: sq, sides: [sd(40, tid(1), tid(2)), sd(41, tid(3), tid(4))],
       awards: [{ id: 'a1000000-0000-4000-8000-000000000000', award: 'player_of_tournament', player_id: pid(1, 1), version: 1 }] })
 
-    for (const tpl of ['split', 'minimal', 'gradient', 'spotlight']) {
+    for (const tpl of some(ALL.slice(1))) {
       // The pack of a Match with goals, an own goal, a Man of the Match and a Fair Player: the Result and every Player Graphic.
       const { page: p, mock } = await open({ template: tpl })
       await p.goto(`${base}/t/${T}/m/${mid(4)}/pack`)
@@ -990,7 +999,7 @@ try {
 
     // Split with hard colours (a yellow home kit against a navy away kit, and the sweep), Minimal once: ink per half passes everywhere.
     for (const [tpl, brand] of [['split', { primary: '#f6c453', secondary: '#ffffff', kits: ['#ffff00', '#0a1a3f'] }], ...COLOURS.map((c) => ['split', c]), ['minimal', COLOURS[0]],
-      ...['gradient', 'spotlight'].flatMap((t) => [{ primary: '#f6c453', secondary: '#f58220', kits: ['#ffff00', '#0a1a3f'] }, { primary: '#0a1a3f', secondary: '#f6c453', kits: ['#ffffff', '#f6c453'] }, ...COLOURS].map((c) => [t, c]))]) {
+      ...['gradient', 'spotlight'].flatMap((t) => [{ primary: '#f6c453', secondary: '#f58220', kits: ['#ffff00', '#0a1a3f'] }, { primary: '#0a1a3f', secondary: '#f6c453', kits: ['#ffffff', '#f6c453'] }, ...COLOURS].map((c) => [t, c])), ...LOOKS.flatMap((t) => [{ primary: '#f6c453', secondary: '#f58220', kits: ['#ffff00', '#0a1a3f'] }, ...COLOURS].map((c) => [t, c]))].filter(([t]) => some([t]).length)) {
       const { page: p } = await open({ template: tpl, brand })
       await ready(p, 2)
       await verify(p, tpl, 5, `${tpl} ${brand.kits}`)
@@ -1007,7 +1016,7 @@ try {
     }
 
     // Long names (a 2-line Tournament name, long Team names, a venue and 3 Sponsors): the Result stays 1080x1350 with no overflow and "Made with" inside the canvas.
-    for (const tpl of ['split', 'minimal', 'gradient', 'spotlight']) {
+    for (const tpl of some(ALL.slice(1))) {
       const { page: p } = await open({ template: tpl, long: true, three: true })
       await ready(p, 1)
       const f = await p.locator('.graphic-classic').evaluate((el) => {
@@ -1076,32 +1085,32 @@ try {
       await p.context().close()
     }
 
-    // The picker: five previews of the Tournament's own Match (or sample Teams before there is one), a kind switch, Use this template at once, offline, keyboard, reduced motion.
+    // The picker: a preview per Template of the Tournament's own Match (or sample Teams before there is one), a kind switch, Use this template at once, offline, keyboard, reduced motion.
     {
       const { page: p, mock } = await open({ init: () => { window.__shared = [] } })
       await p.goto(`${base}/t/${T}/settings`)
       await button(p, 'Choose a graphics template').click()
       await p.waitForURL(`**/t/${T}/settings/graphics`)
       const slides = p.locator('.picker-slide')
-      await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-classic').length === 5 && document.querySelector('.picker-slide .graphic-code, .picker-slide .graphic-disc'))
-      assert.deepEqual(await slides.locator('h2').allTextContents(), ['Classic', 'Split', 'Minimal', 'Gradient', 'Spotlight'])
-      assert.deepEqual(await slides.evaluateAll((els) => els.map((e) => e.querySelector('.graphic-classic').dataset.template)), ['classic', 'split', 'minimal', 'gradient', 'spotlight'])
+      await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-classic').length === 19 && document.querySelector('.picker-slide .graphic-code, .picker-slide .graphic-disc'))
+      assert.deepEqual(await slides.locator('h2').allTextContents(), ['Classic', 'Split', 'Minimal', 'Gradient', 'Spotlight', 'Floodlight', 'Blocks', 'Retro', 'Front page', 'Scoreboard', 'Dhaka', 'Gulmi special edition', 'Resunga hill', 'Resunga sunrise', 'Ridi by night', 'Gulmi postcard', 'Yagyashala matchbox', 'Yagyashala prayer flags', 'Resunga tower fair'])
+      assert.deepEqual(await slides.evaluateAll((els) => els.map((e) => e.querySelector('.graphic-classic').dataset.template)), ALL)
       assert.ok((await p.locator('.picker-slide .graphic-classic').first().textContent()).includes('Red Tigers'), 'not from the Tournament\'s Match')
-      assert.deepEqual(await p.locator('.picker-slide .graphic-made').allTextContents(), [MADE, MADE, MADE, MADE, MADE])
+      assert.deepEqual(await p.locator('.picker-slide .graphic-made').allTextContents(), ALL.map(() => MADE))
       assert.equal(await p.locator('.picker-inuse').count(), 1)
       assert.equal(await slides.first().locator('.picker-inuse').textContent(), '✓ In use')
-      assert.equal(await p.getByRole('button', { name: 'Use this template', exact: true }).count(), 4)
+      assert.equal(await p.getByRole('button', { name: 'Use this template', exact: true }).count(), ALL.length - 1)
       // The kind switch re-renders every preview.
       for (const [name, sel] of [['Goal', '.graphic-player'], ['Fixtures', '.graphic-list'], ['Table', '.graphic-list'], ['Result', '.graphic-classic']]) {
         await p.getByRole('button', { name, exact: true }).click()
-        await p.waitForFunction((s) => document.querySelectorAll(`.picker-slide ${s}`).length === 5, sel)
+        await p.waitForFunction((s) => document.querySelectorAll(`.picker-slide ${s}`).length === 19, sel)
       }
       // Keyboard: arrows move between previews, the name list jumps, and the row snaps.
       const at = () => p.evaluate(() => document.activeElement?.getAttribute('aria-label'))
       await slides.first().focus()
       await p.keyboard.press('ArrowRight')
       assert.equal(await at(), 'Split template')
-      for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowRight')
+      for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowRight')
       assert.equal(await at(), 'Spotlight template')
       await p.keyboard.press('ArrowLeft')
       assert.equal(await at(), 'Gradient template')
@@ -1133,18 +1142,18 @@ try {
     {
       const { page: p } = await open({ list: { teams: [], slots: [], matches: [], rows: [], published: false, squad: [], awards: [] } })
       await p.goto(`${base}/t/${T}/settings/graphics`)
-      await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-classic').length === 5)
+      await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-classic').length === 19)
       for (const t of await p.locator('.picker-slide .graphic-classic').allTextContents()) assert.match(t, /Red Tigers.*RTM|RTM.*Red Tigers/s)
       assert.match(await p.locator('.picker-slide .graphic-classic').first().textContent(), /Blue Eagles/)
       await p.getByRole('button', { name: 'Goal', exact: true }).click()
-      await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-player').length === 5)
+      await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-player').length === 19)
       await p.context().close()
     }
   }
 
   // Story 8.2, the tier decides the mark: Free keeps it in every standard Template (full-size, thumbnails and picker previews); Paid prints none, old packs included; captions never carry it.
   {
-    for (const template of ['classic', 'split', 'minimal', 'gradient', 'spotlight']) {
+    for (const template of some(ALL)) {
       const free = await open({ template })
       await ready(free.page, 5)
       assert.ok(await free.page.locator('.graphic-made').count() > 0, `${template}: Free has no mark`)
@@ -1161,7 +1170,7 @@ try {
     for (const paid of [false, true]) {
       const { page: p } = await open({ paid })
       await p.goto(`${base}/t/${T}/settings/graphics`)
-      await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-classic').length === 5)
+      await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-classic').length === 19)
       assert.equal((await p.locator('.picker-slide .graphic-made').count()) > 0, !paid, `picker previews, paid=${paid}`)
       await p.context().close()
     }
@@ -1172,20 +1181,20 @@ try {
   {
     const { page: p, mock } = await open({ delivered: 'sample' })
     await p.goto(`${base}/t/${T}/settings/graphics`)
-    await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-classic').length === 6)
+    await p.waitForFunction(() => document.querySelectorAll('.picker-slide .graphic-classic').length === 20)
     const slides = p.locator('.picker-slide')
-    assert.deepEqual(await slides.locator('h2').allTextContents(), ['Classic', 'Split', 'Minimal', 'Gradient', 'Spotlight', 'Custom'])
-    assert.equal(await slides.nth(5).locator('.graphic-classic').getAttribute('data-template'), 'custom')
-    assert.equal(await slides.nth(5).locator('.graphic-made').count(), 0, 'a mark on the custom preview')
-    assert.equal(await p.locator('.picker-slide .graphic-made').count(), 5)
-    assert.match(await slides.nth(5).textContent(), /Red Tigers/)
+    assert.deepEqual(await slides.locator('h2').allTextContents(), ['Classic', 'Split', 'Minimal', 'Gradient', 'Spotlight', 'Floodlight', 'Blocks', 'Retro', 'Front page', 'Scoreboard', 'Dhaka', 'Gulmi special edition', 'Resunga hill', 'Resunga sunrise', 'Ridi by night', 'Gulmi postcard', 'Yagyashala matchbox', 'Yagyashala prayer flags', 'Resunga tower fair', 'Custom'])
+    assert.equal(await slides.nth(ALL.length).locator('.graphic-classic').getAttribute('data-template'), 'custom')
+    assert.equal(await slides.nth(ALL.length).locator('.graphic-made').count(), 0, 'a mark on the custom preview')
+    assert.equal(await p.locator('.picker-slide .graphic-made').count(), ALL.length)
+    assert.match(await slides.nth(ALL.length).textContent(), /Red Tigers/)
     for (const [name, sel] of [['Goal', '.graphic-player'], ['Fixtures', '.graphic-list'], ['Table', '.graphic-list']]) {
       await p.getByRole('button', { name, exact: true }).click()
-      await p.waitForFunction((x) => document.querySelectorAll(`.picker-slide ${x}`).length === 6, sel)
-      assert.equal(await slides.nth(5).locator('.graphic-made').count(), 0, `a mark on the custom ${name} preview`)
+      await p.waitForFunction((x) => document.querySelectorAll(`.picker-slide ${x}`).length === 20, sel)
+      assert.equal(await slides.nth(ALL.length).locator('.graphic-made').count(), 0, `a mark on the custom ${name} preview`)
     }
-    await slides.nth(5).getByRole('button', { name: 'Use this template' }).click()
-    await p.waitForFunction(() => document.querySelectorAll('.picker-slide')[5].querySelector('.picker-inuse'))
+    await slides.nth(ALL.length).getByRole('button', { name: 'Use this template' }).click()
+    await p.waitForFunction(() => document.querySelectorAll('.picker-slide')[19].querySelector('.picker-inuse'))
     assert.equal(await p.getByRole('dialog').count(), 0, 'a Confirm sheet')
     for (let i = 0; i < 40 && !mock.commands.some((c) => c.cmd === 'set_template'); i++) await new Promise((r) => setTimeout(r, 100))
     assert.deepEqual(mock.commands.filter((c) => c.cmd === 'set_template').map((c) => c.template), ['custom'])
@@ -1276,8 +1285,8 @@ try {
     {
       const { page: p } = await open({ delivered: 'tsl-bold', design: { layout: layout('navy', false, 0), background_path: null } })
       await p.goto(`${base}/t/${T}/settings/graphics`)
-      await p.waitForFunction(() => document.querySelectorAll('.picker-slide').length === 6)
-      const slide = p.locator('.picker-slide').nth(5)
+      await p.waitForFunction(() => document.querySelectorAll('.picker-slide').length === 20)
+      const slide = p.locator('.picker-slide').nth(ALL.length)
       await slide.locator('.graphic-block-home').waitFor()
       assert.equal(await slide.locator('.graphic-made').count(), 0, 'a mark on the designed preview')
       await p.context().close()

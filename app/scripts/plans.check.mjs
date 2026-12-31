@@ -282,7 +282,7 @@ try {
     await st.waitFor()
     assert.equal(await st.getAttribute('role'), 'status')
     assert.equal(await page.getByRole('button', { name: 'Get a custom template' }).count(), 0)
-    assert.equal(await page.locator('section[data-template]').count(), 5)
+    assert.equal(await page.locator('section[data-template]').count(), 19)
     await context.close()
   }
   // --- A failed status read is unknown, not "none": no Get button, a way to check again.

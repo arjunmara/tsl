@@ -424,7 +424,7 @@ try {
     assert.equal(await button(page, 'Deliver a design to Gulmi Cup').isDisabled(), true)
     await page.getByLabel('Design for Gulmi Cup').selectOption('tsl-bold')
     await button(page, 'Deliver TSL Bold to Gulmi Cup').click()
-    await page.getByText('Gulmi Cup will see TSL Bold as its sixth Template. This is logged.').waitFor()
+    await page.getByText('Gulmi Cup will see TSL Bold as its own Template. This is logged.').waitFor()
     assert.equal(calls(mock, 'deliver_template_design').length, 0, 'nothing sent before the confirmation')
     await button(page, 'Cancel').click()
     assert.equal(calls(mock, 'deliver_template_design').length, 0)

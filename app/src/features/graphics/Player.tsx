@@ -2,6 +2,7 @@ import { forwardRef, useLayoutEffect, useRef, useState, type CSSProperties } fro
 import type { PlayerData } from '../../domain/graphics'
 import { brandDefaults, darken, inkFor, lighten, mix, readable, textColours, token, type TextColours } from '../../ui/brand'
 import { gradientOf } from './Gradient'
+import { isLook, LookPlayer } from './Looks'
 import { MadeWith } from './shared'
 import './graphics.css'
 
@@ -20,7 +21,7 @@ function panelOf(base: string, own: string, t: TextColours) {
  * The Classic Player Template (Story 5.3), back to front: field, glow, the big word, the cut-out (only when given one), the info panel, the frame.
  * Same fixed 1080x1350 canvas and rules as the Result Graphic; the cut-out is the consent gate's output and nothing else.
  */
-export const Player = forwardRef<HTMLDivElement, { data: PlayerData }>(function Player({ data }, ref) {
+const Standard = forwardRef<HTMLDivElement, { data: PlayerData }>(function Standard({ data }, ref) {
   const word = useRef<HTMLParagraphElement>(null)
   const [px, setPx] = useState(400)
   // The word is 400px unless it would not fit the canvas (its width scales with the size).
@@ -97,4 +98,9 @@ export const Player = forwardRef<HTMLDivElement, { data: PlayerData }>(function 
       {!split && !min && !grad && !spot && <div className="graphic-frame" style={{ borderColor: accent }} />}
     </div>
   )
+})
+
+/** A Player Graphic in the Tournament's Template: a look has its own markup, the first five share the one above. */
+export const Player = forwardRef<HTMLDivElement, { data: PlayerData }>(function Player({ data }, ref) {
+  return isLook(data.base.template) ? <LookPlayer ref={ref} data={data} /> : <Standard ref={ref} data={data} />
 })

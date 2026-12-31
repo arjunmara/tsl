@@ -1,0 +1,328 @@
+/* The looks (Looks.tsx): one markup, a layout, fonts and artwork each. Colours are the custom properties paint() sets on the root; sizes are canvas px on 1080x1350. */
+.look { display: flex; flex-direction: column; align-items: stretch; padding: 0; background: var(--bg); color: var(--fg); text-align: left; isolation: isolate; --display: 'Anton', 'Khand', 'Arial Narrow', sans-serif; --gap: 64px; }
+.look-art { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.look p { min-width: 0; }
+.look-head { display: grid; grid-template-columns: auto 1fr; column-gap: 24px; align-items: center; padding: 52px var(--gap) 0; }
+.look-head .graphic-logo { grid-row: 1 / 3; width: 104px; height: 104px; }
+.look:not(.look-list) .look-head .graphic-logo { width: 128px; height: 128px; margin: -12px 0; }
+.look-event, .look-title { grid-column: 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.look-head > :first-child:not(img), .look-head > :first-child:not(img) + p { grid-column: 1 / 3; }
+.look-event { font: 700 32px / 1.1 'Barlow Condensed', 'Khand', sans-serif; letter-spacing: 3px; text-transform: uppercase; }
+.look-title { font: 400 60px / 1.15 var(--display); text-transform: uppercase; }
+.look-foot { flex: none; margin-top: auto; padding: 20px var(--gap) 44px; }
+.look-foot > * { margin-top: 0; }
+.look-foot > * + * { margin-top: 18px; }
+.look-foot .graphic-made { font-size: 24px; }
+.look-team, .look-num, .look-word, .look-name, .look-minute { white-space: nowrap; width: 100%; font-family: var(--display); }
+.look-team span { white-space: pre; }
+.look-team span, .look-num span, .look-word span, .look-name span, .look-minute span { display: inline-block; line-height: 1; }
+.look-team, .look-word, .look-name { text-transform: uppercase; }
+.look-tag { flex: none; width: max-content; max-width: 100%; padding: 8px 22px; background: var(--tag); color: var(--on-tag); font: 700 36px / 1.15 'Barlow Condensed', 'Khand', sans-serif; letter-spacing: 3px; text-transform: uppercase; }
+.look-sides { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; position: relative; }
+.look-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.look-goals { flex: 1; min-height: 0; overflow: hidden; }
+.look-goals ul { list-style: none; padding: 0; }
+.look-goals li { font: 600 36px / 1.3 'Barlow', 'Noto Sans Devanagari', sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-crest { display: none; }
+
+.look-stage { flex: 1; min-height: 0; position: relative; padding: 0 var(--gap); }
+.look-word { position: absolute; left: var(--gap); right: var(--gap); top: 10px; width: auto; text-align: center; color: var(--act); }
+.look-player .graphic-cutout { height: 104%; }
+.look-alone .look-stage { display: grid; grid-template-rows: minmax(0, 1fr); padding-top: 16px; padding-bottom: 16px; }
+.look-alone .look-stage:has(.look-minute) { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+.look-alone .look-word, .look-minute { position: static; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.look-info { flex: none; position: relative; padding: 0 var(--gap); }
+.look-name { margin-top: 14px; }
+.look-facts { font: 600 36px / 1.3 'Barlow', 'Noto Sans Devanagari', sans-serif; margin-top: 8px; }
+
+.look-list .graphic-sub { padding: 0 var(--gap); margin-top: 12px; }
+.look-list .graphic-listbody { padding: 0 var(--gap); margin-top: 20px; }
+.look-list .graphic-gtitle { font: 400 52px / 1.15 var(--display); }
+.look-list.graphic-dense .graphic-gtitle { font-size: 40px; line-height: 1.1; }
+.look-list .graphic-line b, .look-list .graphic-cname { font-family: var(--row-font, 'Barlow Condensed', 'Khand', sans-serif); }
+.look-list:not(.graphic-dense) .graphic-match, .look-list:not(.graphic-dense) .graphic-srow, .look-list:not(.graphic-dense) .graphic-trow:not(.graphic-thead) { padding: 9px 20px; background: var(--row); }
+/* A short list spreads over the canvas instead of leaving it empty. */
+.look-list:not(.graphic-dense) .graphic-match, .look-list:not(.graphic-dense) .graphic-srow, .look-list:not(.graphic-dense) .graphic-trow:not(.graphic-thead) { flex: 1 1 auto; max-height: 96px; }
+.look-list:not(.graphic-dense) .graphic-thead { padding: 0 20px; }
+.look-list .graphic-tie { padding: 4px 12px; background: var(--row); }
+.look-list .graphic-champdisc { width: 340px; height: 340px; font-family: var(--display); font-size: 120px; font-weight: 400; white-space: nowrap; }
+.look-list.graphic-dense .graphic-trow { flex: 1 1 auto; max-height: 50px; }
+.look-list .graphic-cname { max-width: 100%; font-family: var(--display); font-size: 84px; font-weight: 400; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+
+/* Floodlight: two beams over a night pitch, a condensed score, kit-colour name straps. */
+/* The beams are one clipped shape: conic gradients made the PNG take four times as long. */
+.look-floodlight .look-art { background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--ink-dark) 55%, transparent), transparent 16%), radial-gradient(circle at 100% 0, color-mix(in srgb, var(--ink-dark) 55%, transparent), transparent 16%); }
+.look-floodlight .look-art::before { content: ''; position: absolute; inset: 0 0 40%; background: linear-gradient(color-mix(in srgb, var(--p2) 42%, transparent), transparent);
+  clip-path: polygon(0 0, 62% 100%, 100% 100%, 100% 84%, 0 0, 100% 0, 0 84%, 0 100%, 38% 100%, 100% 0); }
+.look-floodlight .look-art::after { content: ''; position: absolute; inset: 60% 0 0; background: linear-gradient(var(--bg), transparent), radial-gradient(circle, color-mix(in srgb, var(--p2) 30%, var(--bg)) 3px, transparent 4px) 0 0 / 20px 20px; }
+.look-floodlight:not(.look-player) .look-head { display: flex; flex-direction: column; text-align: center; gap: 8px; padding-top: 44px; }
+.look-floodlight .look-sides { gap: 0 32px; padding: 92px var(--gap) 0; }
+.look-floodlight .look-side { text-align: center; }
+.look-floodlight .look-num { order: -1; height: 376px; display: flex; align-items: center; justify-content: center; }
+.look-floodlight .look-team { padding: 14px 24px; transform: skewX(-8deg); }
+.look-floodlight .look-home .look-team { background: var(--h); color: var(--on-h); }
+.look-floodlight .look-away .look-team { background: var(--a); color: var(--on-a); }
+.look-floodlight .look-goals { margin-top: 20px; }
+.look-floodlight.look-result .look-tag { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); }
+.look-floodlight .look-foot { text-align: center; }
+.look-floodlight.look-player .look-info { text-align: center; }
+.look-floodlight.look-player .look-tag { margin: 0 auto; }
+.look-floodlight.look-list .graphic-sub { text-align: center; }
+
+/* Blocks: each half is a Team's kit colour, the score cropped off the edge, wide heavy type. */
+.look-blocks { --display: 'Archivo', 'Khand', 'Arial Black', sans-serif; --row-font: 'Archivo', 'Khand', sans-serif; }
+.look-blocks .look-title, .look-blocks .graphic-gtitle { font-weight: 900; font-stretch: 125%; }
+.look-blocks .look-title { font-size: 48px; }
+.look-blocks .look-team, .look-blocks .look-num, .look-blocks .look-word, .look-blocks .look-name, .look-blocks .look-minute, .look-blocks .graphic-cname, .look-blocks .graphic-champdisc { font-weight: 900; font-stretch: 125%; letter-spacing: -0.03em; }
+.look-blocks .look-head { padding-bottom: 28px; }
+.look-blocks .graphic-bracket .graphic-gtitle { font-size: 34px; line-height: 52px; }
+.look-blocks .graphic-champdisc { font-size: 96px; }
+.look-blocks .graphic-cname { font-size: 60px; }
+.look-retro .graphic-cname { font-size: 70px; }
+.look-blocks:not(.look-list) .look-head { border-bottom: 12px solid var(--ac); }
+.look-blocks .look-sides { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+.look-blocks .look-side { position: relative; overflow: hidden; padding: 44px var(--gap) 20px; }
+.look-blocks .look-home { background: var(--h); color: var(--on-h); }
+.look-blocks .look-away { background: var(--a); color: var(--on-a); padding-top: 60px; }
+.look-blocks .look-side .look-team, .look-blocks .look-side .look-goals { width: 560px; }
+.look-blocks .look-goals { margin-top: 20px; }
+.look-blocks .look-num { position: absolute; right: -24px; top: 50%; width: 440px; transform: translateY(-50%); text-align: right; }
+.look-blocks.look-result .look-tag { position: absolute; left: var(--gap); top: 50%; transform: translateY(-50%); z-index: 1; box-shadow: 0 0 0 6px var(--bg); }
+.look-blocks.look-player .look-info { background: var(--fg); color: var(--bg); padding-top: 32px; padding-bottom: 28px; }
+.look-blocks.look-player .look-foot { background: var(--bg); position: relative; }
+.look-blocks.look-list .look-art { background: linear-gradient(var(--ac), var(--ac)) 0 0 / 24px 100% no-repeat; }
+
+/* Retro: cream card, seventies arcs in the corner, fat script numerals. */
+.look-retro { --display: 'Shrikhand', 'Khand', Georgia, serif; }
+.look-retro .look-art { background: radial-gradient(circle at 100% 0, var(--bg) 150px, var(--s2) 151px 215px, var(--ac) 216px 280px, var(--p2) 281px 345px, var(--p) 346px 410px, transparent 411px); }
+.look-retro .look-head { display: block; min-height: 400px; padding-right: 440px; }
+.look-retro .look-event { margin-top: 20px; }
+.look-retro .look-title { margin-top: 8px; font-size: 62px; line-height: 1.05; text-transform: none; -webkit-line-clamp: 3; line-clamp: 3; }
+.look-retro .look-team, .look-retro .look-name, .look-retro .look-word, .look-retro .graphic-gtitle, .look-retro .graphic-cname { text-transform: none; }
+.look-retro .look-sides { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; padding: 0 var(--gap); }
+.look-retro .look-side { display: grid; grid-template-columns: 1fr 300px; grid-template-rows: auto 1fr; column-gap: 32px; padding-top: 24px; border-top: 6px solid var(--fg); }
+.look-retro .look-num { grid-column: 2; grid-row: 1 / 3; text-align: right; align-self: center; }
+.look-retro .look-num span { line-height: 0.8; padding-right: 0.06em; }
+.look-retro .look-home .look-num { color: var(--h-ink); }
+.look-retro .look-away .look-num { color: var(--a-ink); }
+.look-retro.look-result .look-tag { position: absolute; right: var(--gap); top: 0; transform: translateY(-50%); border-radius: 40px; }
+.look-retro .look-tag { border-radius: 40px; }
+.look-retro:is(.look-list, .look-player) .look-head { min-height: 0; }
+.look-retro:is(.look-list, .look-player) .look-art { background: radial-gradient(circle at 100% 0, var(--bg) 60px, var(--s2) 61px 95px, var(--ac) 96px 130px, var(--p2) 131px 165px, var(--p) 166px 200px, transparent 201px); }
+.look-retro:is(.look-list, .look-player) .look-head { padding-right: 230px; }
+.look-retro:is(.look-list, .look-player) .look-event { margin-top: 0; }
+
+/* Front page: the Tournament as the masthead, the result as the headline. */
+.look-frontpage { --display: 'Playfair Display', 'Noto Serif Devanagari', Georgia, serif; }
+.look-frontpage .look-head { display: flex; flex-direction: column; text-align: center; padding-top: 40px; }
+.look-frontpage .look-head .graphic-logo { width: 92px; height: 92px; margin: -8px 0; }
+.look-frontpage .look-event { font: 900 68px / 1.05 var(--display); letter-spacing: 0; text-transform: none; }
+.look-frontpage .look-title { width: 100%; margin-top: 16px; padding: 10px 0; border-top: 6px solid var(--fg); border-bottom: 2px solid var(--fg); font: 700 34px / 1.2 'Barlow Condensed', 'Khand', sans-serif; letter-spacing: 3px; }
+.look-frontpage .look-team, .look-frontpage .look-num, .look-frontpage .look-word, .look-frontpage .look-name, .look-frontpage .look-minute, .look-frontpage .graphic-gtitle, .look-frontpage .graphic-cname { font-weight: 900; font-variant-numeric: lining-nums; }
+.look-frontpage .look-team, .look-frontpage .look-name, .look-frontpage .graphic-gtitle, .look-frontpage .graphic-cname { text-transform: none; }
+.look-news { flex: none; margin: 22px var(--gap) 44px; font-family: var(--display); font-weight: 900; line-height: 0.98; letter-spacing: -0.02em; text-align: center; overflow-wrap: anywhere; }
+.look-frontpage .look-sides { margin: 0 var(--gap); }
+.look-frontpage .look-side { text-align: center; }
+.look-frontpage .look-num { order: -1; background: var(--pn); color: var(--on-pn); }
+.look-frontpage .look-num span { line-height: 0.86; padding-bottom: 0.1em; }
+.look-frontpage .look-team { margin-top: 14px; padding: 0 16px; }
+.look-frontpage .look-goals { margin-top: 10px; padding: 0 16px; }
+.look-frontpage .look-goals li { font-family: 'Playfair Display', 'Noto Serif Devanagari', Georgia, serif; font-weight: 700; font-variant-numeric: lining-nums; }
+.look-frontpage .look-away .look-goals { border-left: 2px solid var(--fg); }
+.look-frontpage.look-result .look-tag { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); }
+.look-frontpage .look-foot { text-align: center; }
+.look-frontpage.look-player .look-info { text-align: center; background: var(--bg); padding-top: 24px; border-top: 6px solid var(--fg); }
+.look-frontpage .look-facts { margin-top: 16px; }
+.look-frontpage.look-player .look-tag { margin: 0 auto; }
+.look-frontpage.look-player .look-foot { background: var(--bg); position: relative; }
+.look-frontpage.look-list .graphic-sub { text-align: center; }
+
+/* Scoreboard: the hall's LED board. */
+.look-scoreboard { --display: 'Barlow Condensed', 'Khand', sans-serif; --led: 'Doto', 'Khand', monospace; }
+.look-scoreboard .look-title, .look-scoreboard .graphic-gtitle, .look-scoreboard .look-team, .look-scoreboard .look-name, .look-scoreboard .graphic-cname, .look-scoreboard .graphic-champdisc { font-weight: 800; }
+.look-scoreboard .look-sides, .look-scoreboard .look-stage { margin: 40px 40px 0; border: 10px solid var(--line); border-radius: 28px; background: radial-gradient(circle, var(--row) 3px, transparent 4px) 0 0 / 16px 16px var(--pn); color: var(--on-pn); }
+.look-scoreboard .look-side { text-align: center; padding: 32px 28px 12px; }
+.look-scoreboard .look-num, .look-scoreboard .look-word, .look-scoreboard .look-minute { font-family: var(--led); font-weight: 900; color: var(--pn-ac); }
+.look-scoreboard .look-num { order: -1; height: 400px; display: flex; align-items: center; justify-content: center; }
+.look-scoreboard .look-team { padding-bottom: 14px; border-bottom: 10px solid var(--h); }
+.look-scoreboard .look-away .look-team { border-color: var(--a); }
+.look-scoreboard.look-result .look-tag { position: absolute; bottom: auto; top: 0; left: 50%; transform: translate(-50%, -50%); }
+.look-scoreboard.look-player .look-info { margin-top: 24px; }
+.look-scoreboard .look-foot { text-align: center; }
+.look-scoreboard.look-player .look-info { text-align: center; }
+.look-scoreboard.look-player .look-tag { margin: 0 auto; }
+.look-scoreboard.look-list .graphic-listbody { width: auto; margin: 20px 40px 0; padding: 20px 24px; border: 10px solid var(--line); border-radius: 28px; background: var(--pn); }
+
+/* Dhaka: woven bands from the topi, Teko numerals; the Latin and Devanagari letters come from the same family. */
+.look-dhaka { --display: 'Khand', sans-serif; --row-font: 'Khand', sans-serif; }
+.look-dhaka .look-art { background: var(--weave) 0 0 / 180px 90px repeat-x, var(--weave) 0 100% / 180px 90px repeat-x; }
+.look-dhaka:not(.look-player) .look-head { display: flex; flex-direction: column; text-align: center; padding-top: 120px; }
+.look-dhaka.look-player .look-head { padding-top: 116px; }
+.look-dhaka .look-title, .look-dhaka .graphic-gtitle, .look-dhaka .look-team, .look-dhaka .look-name, .look-dhaka .look-word, .look-dhaka .graphic-cname, .look-dhaka .graphic-champdisc { font-weight: 700; }
+.look-dhaka .look-num, .look-dhaka .look-minute { font-family: 'Teko', 'Khand', sans-serif; font-weight: 600; }
+.look-dhaka .look-sides { padding: 88px var(--gap) 0; gap: 0 40px; }
+.look-dhaka .graphic-line b { position: relative; top: 0.08em; }
+.look-dhaka .look-side { text-align: center; }
+.look-dhaka .look-num { order: -1; height: 270px; display: flex; align-items: center; justify-content: center; }
+.look-dhaka .look-team { padding: 10px 16px 4px; }
+.look-dhaka .look-home .look-team { background: var(--h); color: var(--on-h); }
+.look-dhaka .look-away .look-team { background: var(--a); color: var(--on-a); }
+.look-dhaka .look-goals { margin-top: 16px; }
+.look-dhaka.look-result .look-tag { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); }
+.look-dhaka .look-foot { padding-bottom: 116px; text-align: center; }
+.look-dhaka.look-player .look-info { text-align: center; }
+.look-dhaka.look-player .look-tag { margin: 0 auto; }
+.look-dhaka.look-list .graphic-sub { text-align: center; }
+.look-dhaka .graphic-champdisc { width: 264px; height: 264px; font-size: 104px; }
+
+/* The drawn Gulmi scenes. gulmi: Durbar Kot, the Resunga Yagyashala and view tower, and Ridi's Rishikesh temple under the snows; the others are in looks/. The scene (on --ground) stands on whatever block is below it, so it follows the text. */
+.look-scene { --display: 'Yatra One', 'Khand', serif; --ground: var(--look-hill); }
+.look-scene .look-art { background: linear-gradient(transparent 50%, color-mix(in srgb, var(--ac) 65%, transparent) 78%); }
+.look-scene :is(.look-foot, .look-info) { position: relative; background: var(--ground); text-align: center; }
+.look-scenery { position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: 360px; z-index: -1; background: url('./gulmi.svg') 0 100% / 1080px 360px no-repeat; }
+.look-scene .look-event { color: var(--act); }
+.look-scene .look-sides { gap: 0 40px; padding: 54px var(--gap) 0; margin-bottom: 300px; }
+.look-scene .look-side { text-align: center; }
+.look-scene .look-num { order: -1; height: 226px; display: flex; align-items: center; justify-content: center; }
+.look-scene .look-team { padding: 10px 16px; border-radius: 12px; }
+.look-scene .look-home .look-team { background: var(--h); color: var(--on-h); }
+.look-scene .look-away .look-team { background: var(--a); color: var(--on-a); }
+.look-scene .look-goals { margin-top: 12px; }
+.look-scene.look-result .look-tag { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); }
+.look-scene.look-alone .look-stage { padding-bottom: 316px; }
+.look-scene .look-foot { padding-top: 6px; padding-bottom: 36px; }
+.look-scene .look-tag { border-radius: 12px; }
+.look-scene.look-player .look-tag { margin: 0 auto; }
+/* A list keeps the scene while it has the room; a long one gets the sky alone. */
+.look-scene.look-list:not(.graphic-dense) .graphic-listbody { margin-bottom: 306px; }
+.look-scene.look-list.graphic-dense .look-scenery { display: none; }
+
+.look-resunga { --ground: var(--look-wood); }
+.look-resunga .look-scenery { background-image: url('./looks/resunga.svg'); }
+.look-sunrise { --ground: var(--look-night); }
+.look-sunrise .look-scenery { height: 640px; background: url('./looks/sunrise.svg') 0 100% / 1080px 360px no-repeat, radial-gradient(circle at 588px 470px, var(--ac) 0 128px, transparent 129px), radial-gradient(circle at 588px 470px, color-mix(in srgb, var(--ac) 45%, transparent), transparent 440px); }
+.look-ridi { --ground: var(--look-river); }
+.look-ridi .look-scenery { background-image: url('./looks/ridi.svg'); }
+.look-postcard { --ground: transparent; }
+.look-postcard .look-scenery { background-image: url('./looks/postcard.svg'); }
+/* The scene is a real element, not ::before: the PNG export leaves a pseudo-element's images out. */
+.look-scene:is(.look-sunrise, .look-ridi) .look-art { background: none; }
+.look-postcard .look-art { background: none; border: 14px solid var(--p); outline: 3px solid var(--s2); outline-offset: -26px; }
+.look-postcard .look-foot { padding-bottom: 48px; }
+.look-postcard.look-alone .look-stage { padding-bottom: 350px; }
+.look-postcard.look-list:not(.graphic-dense) .graphic-listbody { margin-bottom: 348px; }
+
+:is(.look-scene, .look-photo) .graphic-champs { gap: 14px; }
+:is(.look-scene, .look-photo) .graphic-champdisc { width: 180px; height: 180px; font-size: 64px; }
+:is(.look-scene, .look-photo) .graphic-cname { font-size: 52px; }
+
+/* The photo looks (LookArt.tsx): the picture stays put and the solid panel under it grows with what it has to say. */
+.look-photo { --body: 'Poppins', 'Khand', sans-serif; }
+.look-photo .look-art { overflow: hidden; }
+.look-canvas { position: absolute; left: 0; top: 0; width: 1080px; height: 1350px; }
+.look-canvas svg { position: absolute; left: 0; top: 0; width: 1080px; height: 1350px; overflow: visible; }
+.look-print, .look-print i { position: absolute; }
+.look-print i { inset: 0; -webkit-mask: var(--plate) 0 0 / 100% 100% no-repeat; mask: var(--plate) 0 0 / 100% 100% no-repeat; }
+.look-sil { background: var(--fg); }
+.look-ink { background: var(--bg); }
+.art-ray { fill: var(--ray); } .art-ac { fill: var(--ac); } .art-fg { fill: var(--fg); } .art-card { fill: var(--look-card); } .art-red { fill: var(--look-red); }
+.art-r1 { fill: var(--r1); } .art-r2 { fill: var(--r2); } .art-r3 { fill: var(--r3); } .art-s1 { fill: var(--sky1); } .art-s2 { fill: var(--sky2); } .art-s3 { fill: var(--sky3); }
+.art-f0 { fill: var(--look-flag-blue); } .art-f1 { fill: var(--ink-dark); } .art-f2 { fill: var(--look-flag-red); } .art-f3 { fill: var(--look-flag-green); } .art-f4 { fill: var(--look-flag-yellow); }
+.look-photo :is(.look-event, .look-title, .look-team, .look-name, .graphic-gtitle, .graphic-cname) { text-transform: none; letter-spacing: 0; }
+.look-photo .look-event { font: 400 44px / 1.1 var(--display); }
+.look-photo .look-title { font: 700 34px / 1.2 var(--body); }
+.look-photo.look-list .look-title { font-size: 44px; }
+.look-photo .look-tag { font: 700 32px / 1.15 var(--body); letter-spacing: 0; text-transform: none; border-radius: 6px; }
+.look-photo :is(.graphic-when, .look-facts, .look-goals li) { font: 600 32px / 1.25 var(--body); }
+.look-photo.look-list .graphic-sub { font-size: 36px; }
+.look-photo:not(.look-list) .look-head { position: relative; z-index: 1; }
+.look-photo .look-foot { position: relative; margin-top: 0; padding-top: 14px; background: var(--bg); }
+.look-photo.look-list .look-foot { margin-top: auto; }
+.look-marks { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.look-marks p { margin: 0; font: 600 24px / 1.2 var(--body); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.look-photo .graphic-made { font: 600 24px / 1.2 var(--body); letter-spacing: 0; text-transform: none; }
+.look-kit { display: flex; align-items: center; gap: 14px; height: 34px; }
+.look-kit i { width: 104px; height: 20px; border-radius: 10px; border: 3px solid var(--fg); }
+.look-home .look-kit i { background: var(--h); } .look-away .look-kit i { background: var(--a); }
+.look-kit svg { width: 34px; height: 34px; fill: var(--ac); }
+.look-photo .look-team span, .look-photo .look-name span { line-height: 1.05; white-space: pre; }
+/* Result: names outside, scores inside, scorers underneath. */
+.look-photo .look-sides { flex: none; margin-top: auto; height: 312px; grid-template-columns: minmax(0, 1fr) var(--w) var(--w) minmax(0, 1fr); grid-template-rows: 34px 112px minmax(0, 1fr); column-gap: 20px; padding: 20px var(--gap) 0; background: var(--bg); position: static; }
+.look-photo .look-side { display: contents; }
+.look-photo .look-kit { grid-row: 1; } .look-photo .look-team { grid-row: 2; margin-top: 8px; } .look-photo .look-num { grid-row: 1 / 3; } .look-photo .look-goals { grid-row: 3; margin-top: 10px; }
+.look-photo .look-home :is(.look-kit, .look-team) { grid-column: 1; } .look-photo .look-home .look-num { grid-column: 2; } .look-photo .look-home .look-goals { grid-column: 1 / 3; }
+.look-photo .look-away :is(.look-kit, .look-team) { grid-column: 4; } .look-photo .look-away .look-num { grid-column: 3; } .look-photo .look-away .look-goals { grid-column: 3 / 5; }
+.look-photo .look-away { text-align: right; } .look-photo .look-away :is(.look-team, .look-goals) { text-align: right; } .look-photo .look-away .look-kit { flex-direction: row-reverse; }
+.look-photo .look-num { height: 150px; display: flex; align-items: center; justify-content: center; align-self: center; }
+.look-photo.look-result .look-tag { position: absolute; right: var(--gap); top: 84px; z-index: 1; max-width: 200px; text-align: center; }
+.look-photo.look-result:not(.look-salai) .look-head { padding-right: 284px; }
+/* Player: the word and the minute on one line at the top of the panel; a cut-out stands in front of the landmark. */
+.look-photo.look-player .graphic-cutout { height: 700px; bottom: 400px; max-width: 800px; }
+.look-photo.look-player .look-stage { flex: none; margin-top: auto; height: 200px; padding: 20px var(--gap) 0; background: var(--bg); position: relative; }
+.look-photo.look-player .look-stage:has(.look-minute) { grid-template: minmax(0, 1fr) / minmax(0, 1.7fr) minmax(0, 1fr); gap: 32px; }
+.look-photo.look-player .look-word { justify-content: flex-start; }
+.look-photo.look-player .look-minute { justify-content: flex-end; }
+.look-photo.look-player .look-info { background: var(--bg); }
+.look-photo.look-player .look-tag { display: none; }
+.look-photo.look-player .look-stage:not(:has(.look-minute)) + .look-info .look-tag { display: block; }
+/* List: a strip of the picture stands on the foot; a dense list has none. */
+.look-photo.look-list .look-art { inset: auto 0 calc(100% - 1px); height: 300px; }
+.look-photo.look-list .look-canvas { transform-origin: 0 0; }
+.look-photo.look-list:not(.graphic-dense) .graphic-listbody { margin-bottom: 316px; }
+.look-photo.look-list .look-flags { display: none; }
+
+/* Salai: an old matchbox label, the Yagyashala against sun rays. */
+.look-salai { --display: 'Shrikhand', 'Khand', serif; --body: 'Baloo 2', 'Khand', sans-serif; --w: 160px; --gap: 36px; padding: 40px; }
+.look-salai::before, .look-salai::after { content: ''; position: absolute; inset: 22px; border: 6px solid var(--fg); border-radius: 40px; pointer-events: none; }
+.look-salai::after { inset: 34px; border-radius: 30px; }
+.look-salai:not(.look-list) .look-art { inset: 40px 40px 120px; border-radius: 24px 24px 0 0; }
+.look-salai:not(.look-list) .look-canvas { left: -40px; top: -40px; }
+.look-salai .look-print { left: 84px; top: 226px; width: 920px; height: 611px; }
+.look-salai .look-sil { --plate: url('./looks/yagyashala-sil.webp'); } .look-salai .look-ink { --plate: url('./looks/yagyashala-ink.webp'); }
+.look-salai:not(.look-list) .look-head { align-self: center; max-width: 860px; margin-top: -4px; padding: 30px 40px 20px; background: var(--fg); color: var(--bg); border: 6px solid var(--bg); border-top: 0; border-radius: 0 0 60px 60px; }
+.look-salai.look-list .look-head { padding-top: 32px; }
+.look-salai .look-event { font-size: 54px; }
+.look-salai.look-result .look-tag { display: none; }
+.look-salai .look-num { width: 160px; height: 160px; padding: 0 16px 0 8px; border-radius: 50%; background: var(--fg); color: var(--bg); }
+.look-salai :is(.look-side):has(.look-kit svg) .look-num { background: var(--ac); }
+.look-salai .look-team, .look-salai .look-name { font-family: var(--body); font-weight: 800; }
+.look-salai :is(.look-sides, .look-stage) { position: relative !important; }
+.look-salai :is(.look-sides, .look-stage)::before, .look-salai :is(.look-sides, .look-stage)::after { content: ''; position: absolute; left: 0; right: 0; top: -54px; height: 64px; background: var(--look-red); clip-path: path('M0 28Q250 -22 500 20T1000 6V64H0Z'); }
+.look-salai :is(.look-sides, .look-stage)::after { top: -30px; height: 40px; clip-path: path('M0 28Q250 -22 500 20T1000 6V40H0Z'); background: var(--bg); }
+.look-salai .look-foot { padding-bottom: 28px; border-radius: 0 0 24px 24px; }
+.look-salai.look-list .look-canvas { transform: translate(210px, -120px) scale(0.52); }
+
+/* Mandir: the Yagyashala, its stepped roof repeated upward, under prayer flags. */
+.look-mandir { --display: 'Rozha One', 'Khand', serif; --w: 176px; }
+.look-mandir .look-print { left: 30px; top: 414px; width: 1020px; height: 602px; }
+.look-mandir .look-sil { --plate: url('./looks/temple-sil.webp'); } .look-mandir .look-ink { --plate: url('./looks/temple-ink.webp'); }
+.look-mandir:not(.look-list) :is(.look-sides, .look-stage) { border-top: 10px solid var(--ac); }
+.look-mandir.look-list .look-foot { border-top: 10px solid var(--ac); }
+.look-mandir.look-list .look-art { bottom: calc(100% + 9px); }
+.look-mandir .look-sides { column-gap: 28px; }
+.look-mandir .look-side:has(.look-kit svg) .look-num { color: var(--ac); }
+.look-mandir .look-home .look-num { position: relative; }
+.look-mandir .look-home .look-num::after { content: ''; position: absolute; right: -30px; top: 50%; width: 32px; height: 12px; border-radius: 6px; background: var(--fg); }
+.look-mandir.look-list .look-canvas { transform: translate(248px, -180px) scale(0.54); }
+
+/* Chhaya: the fair at the Resunga tower as one silhouette against an evening sun; the words stand in the sun. */
+.look-chhaya { --display: 'Syne', 'Khand', sans-serif; --body: 'Plus Jakarta Sans', 'Khand', sans-serif; }
+.look-chhaya .look-print { left: -360px; top: 236px; width: 1260px; height: 914px; }
+.look-chhaya .look-sil { --plate: url('./looks/fair-sil.webp'); background: color-mix(in srgb, var(--fg) 50%, var(--bg)); } .look-chhaya .look-ink { --plate: url('./looks/fair-ink.webp'); background: var(--fg); }
+.look-chhaya :is(.look-event, .look-team, .look-num, .look-word, .look-minute, .look-name, .graphic-gtitle, .graphic-cname, .graphic-champdisc) { font-weight: 800; }
+.look-chhaya .look-foot { margin-top: auto; background: var(--fg); color: var(--look-card); padding-bottom: 48px; }
+.look-chhaya .look-sides { position: absolute; left: 520px; right: var(--gap); top: 236px; width: auto; height: 664px; margin: 0; padding: 0; display: grid; grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr); row-gap: 20px; background: none; }
+.look-chhaya .look-side { display: grid; grid-template: 108px auto minmax(0, 1fr) / 170px minmax(0, 1fr); column-gap: 18px; text-align: left; min-height: 0; }
+.look-chhaya .look-side .look-num { grid-area: 1 / 1; height: 108px; justify-content: flex-start; }
+.look-chhaya .look-side .look-kit { grid-area: 1 / 2; align-self: center; flex-direction: row; }
+.look-chhaya .look-side .look-team { grid-area: 2 / 1 / 3 / 3; margin-top: 0; text-align: left; }
+.look-chhaya .look-side .look-goals { grid-area: 3 / 1 / 4 / 3; margin-top: 6px; text-align: left; }
+.look-chhaya.look-result .look-tag { left: auto; top: -152px; right: 0; }
+.look-chhaya.look-player .graphic-cutout { left: 250px; bottom: 200px; height: 800px; max-width: 560px; }
+.look-chhaya.look-player .look-stage { position: absolute; left: 520px; right: var(--gap); top: 250px; height: 250px; margin: 0; padding: 0; background: none; }
+.look-chhaya.look-player .look-stage:has(.look-minute) { grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr); gap: 0; }
+.look-chhaya.look-player .look-minute { justify-content: flex-start; }
+.look-chhaya.look-player .look-info { position: absolute; left: 520px; right: var(--gap); top: 510px; padding: 0; background: none; }
+.look-chhaya.look-list .look-canvas { transform: translate(329px, -66px) scale(0.33); }
+.look-chhaya.look-list .look-canvas svg:last-child { display: none; }
+.look-chhaya .graphic-champdisc { font-size: 48px; }

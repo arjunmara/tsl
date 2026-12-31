@@ -20,7 +20,8 @@ import { customComponent, customValue } from './custom'
 import { Result } from './templates'
 import './graphics.css'
 
-const NAMES: Record<string, string> = { classic: 'Classic', split: 'Split', minimal: 'Minimal', gradient: 'Gradient', spotlight: 'Spotlight' }
+const NAMES: Record<string, string> = { classic: 'Classic', split: 'Split', minimal: 'Minimal', gradient: 'Gradient', spotlight: 'Spotlight',
+  floodlight: 'Floodlight', blocks: 'Blocks', retro: 'Retro', frontpage: 'Front page', scoreboard: 'Scoreboard', dhaka: 'Dhaka', gulmi: 'Gulmi special edition', resunga: 'Resunga hill', sunrise: 'Resunga sunrise', ridi: 'Ridi by night', postcard: 'Gulmi postcard', salai: 'Yagyashala matchbox', mandir: 'Yagyashala prayer flags', chhaya: 'Resunga tower fair' }
 const KINDS = [['result', 'Result'], ['goal', 'Goal'], ['fixtures', 'Fixtures'], ['table', 'Table']] as const
 type Kind = (typeof KINDS)[number][0]
 const W = 1080

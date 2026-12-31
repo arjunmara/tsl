@@ -49,7 +49,7 @@ export const NEW_STRUCTURE: Structure = {
 
 /** One Tournament as the setup wizard needs it; brand colours are null when the server sent none. */
 /** The Tournament's Graphic Template (Story 5.7). */
-export const TEMPLATES = ['classic', 'split', 'minimal', 'gradient', 'spotlight'] as const
+export const TEMPLATES = ['classic', 'split', 'minimal', 'gradient', 'spotlight', 'floodlight', 'blocks', 'retro', 'frontpage', 'scoreboard', 'dhaka', 'gulmi', 'resunga', 'sunrise', 'ridi', 'postcard', 'salai', 'mandir', 'chhaya'] as const
 /** A delivered custom Template is `custom:<key>` (the server stores 'custom'; the key is in app.custom_template). */
 export type Template = (typeof TEMPLATES)[number] | `custom:${string}`
 
