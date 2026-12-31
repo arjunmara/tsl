@@ -1,5 +1,5 @@
 import type { Console, ConsoleTeam, MatchEvent } from '../../domain/console'
-import { eventMinute, eventText, goalsOf, scorerName, subChangeReason } from '../../domain/console'
+import { carded, eventMinute, eventText, goalsOf, scorerName, subChangeReason } from '../../domain/console'
 import { t } from '../../lang'
 import { EditEvent, EditGoal } from './EventLog'
 
@@ -21,7 +21,7 @@ export function EventEditors({ c, home, away, editing, onClose, onAssist, picksO
   return (
     <>
       {editOther && (
-        <EditEvent key={editOther.id} event={editOther} team={teamOf(editOther.teamId)} players={teamOf(editOther.teamId)?.squad ?? []} onClose={onClose}
+        <EditEvent key={editOther.id} event={editOther} team={teamOf(editOther.teamId)} players={(teamOf(editOther.teamId)?.squad ?? []).filter((p) => editOther.kind !== 'card' || p.playerId === editOther.playerId || !carded(c.events, p.playerId, 'red', editOther.id))} onClose={onClose}
           onSave={(who, minute) => {
             const tm = teamOf(editOther.teamId)
             const player = who ?? editOther.playerId ?? null

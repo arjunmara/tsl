@@ -321,6 +321,43 @@ try {
   await dialog(op).getByRole('button', { name: 'Cancel', exact: true }).click()
   await closed(op)
 
+  // A second yellow asks: "only the yellow" keeps the Player on; "Send off" records a yellow and a red, and a sent-off Player can get no more cards.
+  const before = calls('record_event').length
+  const yellow = async () => {
+    await button(op, 'Record card').click()
+    await dialog(op).getByRole('button', { name: 'Give yellow card', exact: true }).click()
+    await dialog(op).getByRole('button', { name: 'RE8 Player 3', exact: false }).click()
+  }
+  await yellow()
+  await sent('record_event', before + 1)
+  await yellow()
+  await text(op, 'Second yellow for RE8 Player 3. Send them off?').waitFor()
+  assert.equal(calls('record_event').length, before + 1, 'the second yellow was sent before the answer')
+  await dialog(op).getByRole('button', { name: 'Give only the yellow card', exact: true }).click()
+  await sent('record_event', before + 2)
+  await yellow()
+  await dialog(op).getByRole('button', { name: 'Send off RE8 Player 3', exact: true }).click()
+  await sent('record_event', before + 4)
+  assert.deepEqual(calls('record_event').slice(before).map((x) => [x.card, x.player_id]), ['yellow', 'yellow', 'yellow', 'red'].map((x) => [x, pid(2, 3)]))
+  assert.equal((await rows(op)).filter((x) => x.includes('RE8 Player 3')).length, 4, 'both cards of the sending-off are in the log')
+  for (const colour of ['yellow', 'red']) {
+    await button(op, 'Record card').click()
+    await dialog(op).getByRole('button', { name: `Give ${colour} card`, exact: true }).click()
+    await text(op, `Who got the ${colour} card?`).waitFor()
+    const list = await tiles(op)
+    assert.ok(list.includes('RE8 Player 1 1') && !list.some((x) => x.startsWith('RE8 Player 3')), `a sent-off Player can get a ${colour} card`)
+    if (colour === 'yellow') await dialog(op).getByRole('button', { name: 'RE8 Player 1', exact: false }).click()
+    else await dialog(op).getByRole('button', { name: 'Cancel', exact: true }).click()
+    await closed(op)
+  }
+  await sent('record_event', before + 5)
+  // Nor can another Player's card be moved to them.
+  await op.locator(`[data-event="${calls('record_event').at(-1).command_id}"]`).getByRole('button').click()
+  const movable = await tiles(op)
+  assert.ok(movable.includes('RE8 Player 1 1') && !movable.some((x) => x.startsWith('RE8 Player 3')), movable.join('|'))
+  await dialog(op).getByRole('button', { name: 'Cancel', exact: true }).click()
+  await closed(op)
+
   // Fouls reset at each regular period: 5 at the end of the 1st half, 0 once the 2nd half starts.
   await open(op, 3, 'Group A · RTM v RE8')
   assert.equal((await teamsText(op))[0], 'RTM Red Tigers Fouls 5 · Limit')

@@ -356,6 +356,10 @@ export const starters = (t: ConsoleTeam, picks: Record<string, 'start' | 'bench'
 /** Oldest first by time; events at the same time keep the order they were recorded in (the list is newest first), as the server's created_at does. */
 const chronological = (events: MatchEvent[]) => [...events].reverse().sort((a, b) => Date.parse(a.enteredAt) - Date.parse(b.enteredAt))
 
+/** True when a Player holds a card of this colour in the Match; `but` leaves one event out (the card being edited). */
+export const carded = (events: MatchEvent[], playerId: string, card: 'yellow' | 'red', but?: string): boolean =>
+  events.some((e) => e.kind === 'card' && e.card === card && e.playerId === playerId && e.id !== but)
+
 /** On the pitch now (the starters with each sub applied in order, as the server does) and the rest of the line-up, in Squad order. */
 export function pitchOf(t: ConsoleTeam, picks: Record<string, 'start' | 'bench'>, events: MatchEvent[]): { on: SquadPlayer[]; bench: SquadPlayer[] } {
   const on = new Set(starters(t, picks).map((p) => p.playerId))
