@@ -406,6 +406,7 @@ try {
     await button(page, 'Share link for Friends Sporting Wing').click()
     await page.waitForURL((u) => u.pathname === `/t/${T}/teams/${FSW}`)
     await page.getByRole('heading', { name: 'Friends Sporting Wing', level: 2 }).waitFor()
+    await button(page, "Show this Team's link").click()
     await page.getByText(/^This phone doesn't have this Team's link\./).waitFor()
     await button(page, 'Make a new link').click()
     const sheet = page.getByRole('dialog', { name: 'Make a new link for Friends Sporting Wing?' })
@@ -423,6 +424,10 @@ try {
     await page.getByRole('dialog', { name: 'Make a new link for Friends Sporting Wing?' }).getByRole('button', { name: 'Make a new link', exact: true }).click()
     await text(page, 'New link made. The old link no longer works.').waitFor()
     const k2 = await kept(page, calls(mock, 'reissue_registration_link')[1].link_id)
+    // The button at the top copies the bare link, to forward by hand.
+    await button(page, "Copy this Team's link").click()
+    await text(page, 'Link for Friends Sporting Wing copied. Paste it in a message.').waitFor()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${base}/register#${k2.token}`)
     assert.notEqual(k2.token, k1.token)
     await until(page, async () => (await link.inputValue()) === `${base}/register#${k2.token}`, 'new link not shown')
     // Another tenant's (or a removed Organiser's) reissue is refused in words; the link here stays as it was.
