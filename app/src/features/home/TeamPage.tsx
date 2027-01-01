@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands'
 import { serverNow } from '../../domain/clock'
@@ -83,6 +83,17 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
   }
 
   const token = team ? linkToken(team.linkId) : null
+  const linkCard = useRef<HTMLElement>(null)
+  /** The bare link, to forward by hand. A phone without it goes to the card that says why and makes a new one. */
+  async function copyLink(t: Team) {
+    if (!token) return linkCard.current?.scrollIntoView({ block: 'center' })
+    try {
+      await navigator.clipboard.writeText(registrationUrl(token))
+      setNotice(`Link for ${t.name} copied. Paste it in a message.`)
+    } catch {
+      setNotice(`The link couldn't be copied. Select it in the Registration link card and copy it.`)
+    }
+  }
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
     <div className="team-pane">
@@ -107,9 +118,10 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
               <span className="body">Team code {team.code}</span>
               <StatusPill state={team.status === 'approved' ? 'done' : 'pending'} label={teamStatusLabel[team.status]} />
             </p>
+            {h.season.status !== 'finished' && <SecondaryButton label={token ? "Copy this Team's link" : "Show this Team's link"} onClick={() => void copyLink(team)} />}
             {/* On a laptop the Squad's progress and Players render here, above the link and review cards (FT-11, design 4). */}
             <div ref={setSlot} className="squad-top" />
-            <section className="card">
+            <section ref={linkCard} className="card">
               <h2 className="body-strong">Registration link</h2>
               {token ? (
                 <>
