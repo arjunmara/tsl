@@ -93,9 +93,10 @@ const clockSecs = async (page) => { const [m, s] = (await page.getByTestId('cloc
 // The leave warning is armed when a cancelable beforeunload is cancelled by the page.
 const armed = (page) => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented })
 const queue = (page) => page.evaluate(() => new Promise((res) => { const r = indexedDB.open('tsl-outbox'); r.onsuccess = () => { const q = r.result.transaction('entries').objectStore('entries').getAll(); q.onsuccess = () => res(q.result) } }))
-const pickScorer = async (page, goalButton, who) => {
+const pickScorer = async (page, goalButton, who, skip = who !== 'Own goal') => {
   await button(page, goalButton).click()
   await dialog(page).getByRole('button', { name: who, exact: false }).first().click()
+  if (skip) await button(page, 'Skip goal details').click()
 }
 
 try {
@@ -176,8 +177,7 @@ try {
 
   // A goal refused for the lock stays in the score; its assist is chained to it. Try sending again gives the goal a new id and the assist follows it.
   const was = await scoreText(page)
-  await pickScorer(page, 'GOAL RTM', 'RTM Player 1')
-  await button(page, 'Add assist').click()
+  await pickScorer(page, 'GOAL RTM', 'RTM Player 1', false)
   await dialog(page).getByRole('button', { name: 'RTM Player 2', exact: false }).click()
   for (let i = 0; i < 40 && !mock.raw.some((c) => c.cmd === 'add_assist'); i++) await page.waitForTimeout(100)
   await page.waitForTimeout(300)

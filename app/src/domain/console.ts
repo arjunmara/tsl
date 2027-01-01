@@ -20,9 +20,13 @@ export type MatchEvent = {
   id: string; kind: 'period_start' | 'period_end' | 'match_end' | 'clock_set' | 'goal' | EventKind; period: number; minute: number; enteredAt: string; home: number | null; away: number | null
   /** Goals (Story 4.4): the Team it counts for, the scorer (none: own goal or unknown scorer), the assist, and the goal's version for edits. */
   teamId?: string | null; playerId?: string | null; assistId?: string | null; ownGoal?: boolean; version?: number
+  /** How the goal was scored (0092); null: open play, or not recorded. */
+  goalType?: GoalType | null
   /** Cards, subs and the rest (Story 4.5): the card, the Player coming on (a sub: playerId goes off) and the clock's milliseconds in the period. */
   card?: 'yellow' | 'red' | null; playerOnId?: string | null; clockMs?: number | null
 }
+export type GoalType = 'penalty' | 'free_kick' | 'corner'
+export const goalTypes: Record<GoalType, string> = { penalty: 'Penalty', free_kick: 'Free kick', corner: 'Direct from corner' }
 export type EventKind = 'card' | 'foul' | 'sub' | 'timeout' | 'missed_penalty'
 export type Console = {
   match: { id: string; seasonId: string; tournamentId: string; stage: string; round: string; label: string | null; kickOff: string | null; status: string; seasonStatus: string; version: number
@@ -52,7 +56,7 @@ type Row = {
   clock: { running: boolean; anchor_at: string | null; elapsed_ms: number; period: number; interval: boolean; limit_ms?: number | null; added?: boolean }
   score: { home: number; away: number }
   events: { id: string; kind: MatchEvent['kind']; period: number; minute: number; entered_at: string; home: number | null; away: number | null
-    team_id?: string | null; player_id?: string | null; assist_id?: string | null; own_goal?: boolean; version?: number
+    team_id?: string | null; player_id?: string | null; assist_id?: string | null; goal_type?: GoalType | null; own_goal?: boolean; version?: number
     card?: 'yellow' | 'red' | null; player_on_id?: string | null; clock_ms?: number | null }[]
   holder: boolean; held: boolean; on_air: boolean
   teams: { team_id: string; name: string; code: string; registered_kit: string | null; side: 'home' | 'away'; squad: { player_id: string; name: string; shirt: number | null }[]
@@ -83,7 +87,7 @@ export async function readConsole(matchId: string): Promise<Console | 'none' | {
         limitMs, added: !!r.clock.added },
       score: r.score,
       events: r.events.map((e) => ({ id: e.id, kind: e.kind, period: e.period, minute: e.minute, enteredAt: e.entered_at, home: e.home, away: e.away,
-        teamId: e.team_id, playerId: e.player_id, assistId: e.assist_id, ownGoal: e.own_goal, version: e.version,
+        teamId: e.team_id, playerId: e.player_id, assistId: e.assist_id, goalType: e.goal_type, ownGoal: e.own_goal, version: e.version,
         card: e.card, playerOnId: e.player_on_id, clockMs: e.clock_ms })),
       holder: r.holder, held: r.held, onAir: r.on_air,
       teams: r.teams.map((t) => ({ teamId: t.team_id, name: t.name, code: t.code, registeredKit: t.registered_kit, side: t.side,
@@ -300,6 +304,7 @@ export function applyQueued(c: Console, queued: { name: string; args: Record<str
         teamId: a.team_id as string, playerId: (a.player_id as string | null) ?? null,
         ...(goal ? { assistId: null, ownGoal: !!a.own_goal, clockMs: (a.clock_ms as number | undefined) ?? null } : { playerOnId: (a.player_on_id as string | null) ?? null, card: (a.card as 'yellow' | 'red' | null) ?? null, clockMs: a.clock_ms as number }) }, ...x.events] }
     } else if (name === 'add_assist') patch(a.event_id, () => ({ assistId: a.assist_id as string | null }))
+    else if (name === 'set_goal_type') patch(a.event_id, () => ({ goalType: a.goal_type as GoalType | null }))
     else if (name === 'edit_event') patch(a.event_id, (e) => e.kind === 'goal'
       ? { playerId: a.player_id as string | null, ownGoal: !!a.own_goal, minute: (a.minute as number | undefined) ?? e.minute, assistId: a.own_goal || a.player_id === e.assistId ? null : e.assistId }
       : { playerId: a.player_id as string | null, minute: (a.minute as number | undefined) ?? e.minute })

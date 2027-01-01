@@ -255,6 +255,7 @@ async function open(page, width, height, scheme, opts = {}) {
 async function goal(page) {
   await button(page, 'GOAL RTM').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Bahadur', exact: false }).first().click()
+  await page.getByRole('button', { name: 'Skip goal details', exact: true }).click()
   await page.getByRole('group', { name: 'Goal recorded' }).waitFor()
   for (let i = 0; i < 50 && !calls('record_goal').length; i++) await page.waitForTimeout(100)
 }

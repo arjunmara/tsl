@@ -2903,6 +2903,14 @@ M0=$(mver $W1)
 [ "$(as $D11 "select (r->'conflict'->>'current_version')||':'||(r->'conflict'->'current'->>'minute') from app.add_assist('$(cmd 3131)', '$S21', '$(cmd 3120)', 9, '$(pl 7 2)') r")" = '1:3' ] || fail "add_assist: conflict payload"
 [ "$(gx $D11 add_assist 3132 3120 "'$(pl 7 1)'")|$(gx $D11 add_assist 3133 3121 "'$(pl 8 1)'")|$(gx $D11 add_assist 3134 3120 "'$(pl 8 2)'")" = 'player_invalid|player_invalid|player_invalid' ] || fail "add_assist: invalid assist"
 [ "$(gx $D11 add_assist 3135 3120 "'$(pl 7 2)'")|$(gver 3120)|$(q "select assist_id from app.match_event where id='$(cmd 3120)'")" = "ok|2|$(pl 7 2)" ] || fail "add_assist"
+# How it was scored (0092): set, refused when unknown or on an own goal, a stale version, then cleared; the assist stays and each change raises the version once.
+gt() { q "select coalesce(goal_type, 'none')||':'||version||':'||coalesce(assist_id::text, 'none') from app.match_event where id='$(cmd 3120)'"; }
+gt0=$(gver 3120)
+[ "$(gx $D11 set_goal_type 9201 3120 "'penalty'")|$(gt)" = "ok|penalty:$((gt0 + 1)):$(pl 7 2)" ] || fail "set_goal_type: $(gt)"
+[ "$(gx $D11 set_goal_type 9202 3120 "'header'")|$(gx $D11 set_goal_type 9203 3121 "'corner'")|$(tc $D11 "set_goal_type('$(cmd 9204)', '$S21', '$(cmd 3120)', 1, 'corner')")" = 'goal_invalid|goal_invalid|version_conflict' ] || fail "set_goal_type: refusals"
+[ "$(as $D11 "select e->>'goal_type' from jsonb_array_elements(app.console_match('$W1')->'events') e where e->>'id' = '$(cmd 3120)'")" = penalty ] || fail "console_match: goal_type"
+[ "$(gx $D11 set_goal_type 9205 3120 null)|$(gt)" = "ok|none:$((gt0 + 2)):$(pl 7 2)" ] || fail "set_goal_type: clear"
+q "update app.match_event set version = $gt0 where id='$(cmd 3120)'" >/dev/null
 # Edit: the scorer and the minute; the version goes up; an assist equal to the new scorer is cleared.
 [ "$(gx $D11 edit_event 3136 3120 "'$(pl 7 3)', false, 26")|$(gver 3120)|$(q "select minute||':'||player_id from app.match_event where id='$(cmd 3120)'")|$(q "select assist_id from app.match_event where id='$(cmd 3120)'")" = "ok|3|26:$(pl 7 3)|$(pl 7 2)" ] || fail "edit_event"
 [ "$(gx $D11 edit_event 3137 3120 "'$(pl 7 2)', false")|$(q "select coalesce(assist_id::text, 'none')||':'||minute from app.match_event where id='$(cmd 3120)'")|$(gx $D11 edit_event 3138 3120 "'$(pl 8 1)', false")" = 'ok|none:26|player_invalid' ] || fail "edit_event: assist or Squad"

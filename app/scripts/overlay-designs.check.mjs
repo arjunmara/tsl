@@ -132,8 +132,8 @@ const scenes = {
   'lineups-none': (d) => state(d, { scene: 'lineups', lineups: lineups(null, null) }),
   'lineups-futsal': (d) => state(d, { scene: 'lineups', lineups: { home: five('1-2-1'), away: { ...five('2-2'), ...away, code: 'MKSS' } } }),
   half: (d) => state(d, { scene: 'break', ads: ['ad.png'], match: { clock: { ...clock, interval: true } } }),
-  full: (d) => state(d, { scene: 'break', match: { status: 'finished', score: { home: 2, away: 1 }, goals: [goal('home', 'Sandesh Bhandari', 9, 17), goal('home', 'Ramesh Budhathoki', 10, 52), goal('away', null, null, 38, { own_goal: true })] } }),
-  'full-pens': (d) => state(d, { scene: 'break', ads: ['ad.png'], match: { status: 'finished', score: { home: 7, away: 7 }, pens: { home: 4, away: 3 }, goals: [...seven, ...seven.map((g) => ({ ...g, side: 'away' }))] } }),
+  full: (d) => state(d, { scene: 'break', match: { status: 'finished', clock: { ...clock, running: false, anchor_at: now() }, score: { home: 2, away: 1 }, goals: [goal('home', 'Sandesh Bhandari', 9, 17), goal('home', 'Ramesh Budhathoki', 10, 52), goal('away', null, null, 38, { own_goal: true })] } }),
+  'full-pens': (d) => state(d, { scene: 'break', ads: ['ad.png'], match: { status: 'finished', clock: { ...clock, running: false, anchor_at: now() }, score: { home: 7, away: 7 }, pens: { home: 4, away: 3 }, goals: [...seven, ...seven.map((g) => ({ ...g, side: 'away' }))] } }),
   soon: (d) => state(d, { scene: 'starting_soon' }),
   'soon-light-brand': (d) => state(d, { scene: 'starting_soon', primary: '#ffd21f', secondary: '#d4202a' }),
 }

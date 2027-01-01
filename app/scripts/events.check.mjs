@@ -178,7 +178,7 @@ try {
   assert.ok(Math.abs(Date.parse(c1.at) - Date.now()) < 5000, 'at is the time of the tap')
   await text(op, 'Red card · RTM Player 2 26′').waitFor()
   assert.equal(await op.getByRole('group', { name: 'Event recorded' }).count(), 1)
-  assert.equal(await op.getByRole('button', { name: 'Add assist' }).count(), 0, 'Add assist on a card')
+  assert.equal(await op.getByRole('button', { name: 'Add details' }).count(), 0, 'Add assist on a card')
   assert.deepEqual(await rows(op), ['🟨 26′ Red card · RTM Player 2 Edit event'])
   assert.equal(await scoreText(op), '0 – 0')
 
@@ -200,6 +200,7 @@ try {
   await op.getByTestId('power-play').waitFor()
   await button(op, 'GOAL RE8').click()
   await dialog(op).getByRole('button', { name: 'RE8 Player 1', exact: false }).first().click()
+  await op.getByRole('button', { name: 'Skip goal details', exact: true }).click()
   await op.getByTestId('power-play').waitFor({ state: 'detached' })
   await button(op, 'Undo').click()
   await op.getByTestId('power-play').waitFor()
