@@ -76,6 +76,7 @@ function goalCommand(cmd, a) {
       changed_by: 'Organiser', changed_at: new Date().toISOString() } }
   }
   if (cmd === 'add_assist') e.assist_id = a.assist_id
+  else if (cmd === 'set_goal_type') e.goal_type = a.goal_type
   else if (cmd === 'edit_event') Object.assign(e, { player_id: a.player_id, own_goal: a.own_goal, minute: a.minute ?? e.minute })
   else list.splice(list.indexOf(e), 1)
   e.version += 1
@@ -97,7 +98,7 @@ async function ctx() {
     const a = JSON.parse(req.postData())
     const cmd = path.replace('/rest/v1/rpc/', '')
     if (cmd === 'console_match') return json(route, consoleFor(a.p_match_id))
-    if (/^(record_goal|add_assist|edit_event|delete_event)$/.test(cmd)) {
+    if (/^(record_goal|add_assist|set_goal_type|edit_event|delete_event)$/.test(cmd)) {
       const r = goalCommand(cmd, a)
       mock.calls.push({ ...a, cmd, seen: Date.now(), ok: r.ok })
       return json(route, r)
@@ -118,9 +119,10 @@ const scoreText = (page) => page.locator('.scoreboard-score').innerText()
 const live = (page) => page.locator('.ui-visually-hidden[role="status"]').innerText()
 const rows = (page) => page.locator('.event-goal').allInnerTexts().then((l) => l.map((t) => t.replace(/\s+/g, ' ').trim()))
 const dialog = (page) => page.getByRole('dialog')
-const pickScorer = async (page, goalButton, who) => {
+const pickScorer = async (page, goalButton, who, skip = who !== 'Own goal') => {
   await button(page, goalButton).click()
   await dialog(page).getByRole('button', { name: who, exact: false }).first().click()
+  if (skip) await button(page, 'Skip goal details').click()
 }
 
 try {
@@ -181,17 +183,21 @@ try {
   assert.equal(calls('delete_event')[0].expected_version, 1)
   assert.equal(await op.locator('.event-goal').count(), 0)
 
-  // Assist: Add assist offers the Team's starters except the scorer; the row shows it.
-  await pickScorer(op, 'GOAL RTM', 'RTM Player 1')
-  await button(op, 'Add assist').click()
-  await text(op, 'Who assisted for Red Tigers?').waitFor()
-  assert.equal(await dialog(op).locator('.picker-tile').count(), 2)
+  // Assist: the goal is recorded at the scorer's tap, then the same sheet offers the Team's starters except the scorer, and how it was scored; the row shows it.
+  await pickScorer(op, 'GOAL RTM', 'RTM Player 1', false)
+  await text(op, 'Who assisted for Red Tigers, or how was it scored?').waitFor()
+  await sent('record_goal', 2)
+  assert.equal(await op.locator('.undo-toast').count(), 0, 'the toast runs out behind the sheet')
+  assert.deepEqual((await dialog(op).locator('.picker-tile').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')),
+    ['RTM Player 2 2', 'RTM Player 3 3', 'Penalty', 'Free kick', 'Direct from corner', 'Open play, no assist'])
   await dialog(op).getByRole('button', { name: 'RTM Player 2' }).click()
   await sent('add_assist', 1)
   assert.equal(calls('add_assist')[0].expected_version, 1)
   assert.deepEqual(await rows(op), ['⚽ 26′ RTM Player 1 · assist RTM Player 2 · RTM Edit goal Share goal'])
 
-  // Own goal: counts for the Team of the button.
+  assert.equal(await op.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'GOAL RTM', 'focus goes back to the GOAL button')
+  assert.equal(await op.locator('.undo-toast').getByRole('button').count(), 1, 'the toast still offers details a goal already has')
+  // Own goal: counts for the Team of the button, with no details step.
   await pickScorer(op, 'GOAL RE8', 'Own goal')
   await sent('record_goal', 3)
   assert.equal(await scoreText(op), '1 – 1')
@@ -227,9 +233,27 @@ try {
   assert.deepEqual([ed.expected_version, ed.player_id, ed.own_goal, ed.minute], [2, pid(1, 3), false, 27])
   assert.ok((await rows(op)).some((r) => r === '⚽ 27′ RTM Player 3 · assist RTM Player 2 · RTM Edit goal Share goal'), (await rows(op)).join('|'))
 
+  // How it was scored, from Edit goal: it is added beside the assist; "Open play, no assist" clears both, one change each.
+  const details = async (pick) => {
+    await op.getByRole('button', { name: /^Edit goal at 27′ by RTM Player 3$/ }).click()
+    await button(op, 'Add goal details').click()
+    await dialog(op).getByRole('button', { name: pick, exact: true }).click()
+  }
+  await details('Penalty')
+  await sent('set_goal_type', 1)
+  assert.deepEqual([calls('set_goal_type')[0].goal_type, calls('set_goal_type')[0].expected_version], ['penalty', 3])
+  assert.ok((await rows(op)).includes('⚽ 27′ RTM Player 3 · Penalty · assist RTM Player 2 · RTM Edit goal Share goal'), (await rows(op)).join('|'))
+  await op.waitForTimeout(300)
+  await details('Open play, no assist')
+  await sent('set_goal_type', 2)
+  await sent('add_assist', 2)
+  assert.deepEqual([calls('add_assist')[1].assist_id, calls('set_goal_type')[1].goal_type], [null, null])
+  assert.ok(mock.calls.every((x) => x.ok !== false), 'a detail change was refused')
+  assert.ok((await rows(op)).includes('⚽ 27′ RTM Player 3 · RTM Edit goal Share goal'), (await rows(op)).join('|'))
+
   // Delete goal: the sheet says the new score; cancel keeps the goal, confirm deletes it.
   await op.getByRole('button', { name: /^Edit goal at 26′ by Own goal$/ }).click()
-  assert.equal(await dialog(op).getByRole('button', { name: 'Add assist' }).count(), 0, 'assist on an own goal')
+  assert.equal(await dialog(op).getByRole('button', { name: 'Add goal details' }).count(), 0, 'assist on an own goal')
   await button(op, 'Delete goal').click()
   assert.equal(await dialog(op).getByRole('heading').innerText(), 'Delete the 26′ goal (own goal)? The score becomes 1–0.')
   await dialog(op).getByRole('button', { name: 'Delete goal', exact: true }).click()

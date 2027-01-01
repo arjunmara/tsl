@@ -303,6 +303,18 @@ try {
         if (h === 1080) assert.ok(x.f >= 32, `${x.t} is ${x.f}px at 1080p`)
       }
     }
+    // A finished Match: "Full time" for 2 minutes from when the page heard of it (the whistle was 10 minutes ago), then a clear stream; a scene picked by hand before the whistle does not hold.
+    const whistled = (ago, x) => match(2, 2, { running: false, anchor_at: new Date(Date.now() - ago).toISOString(), elapsed_ms: 2400000, period: 2, interval: false }, { scene: 'score_bug', match: { status: 'finished', ...x } })
+    await show(whistled(600_000), async () => /Full time/.test(await words()))
+    assert.equal(await page.locator('[data-bug]').count(), 0, 'the score bug stayed after the match')
+    mock.state = whistled(600_000)
+    await page.reload()
+    await page.waitForTimeout(1500)
+    assert.equal(await page.locator('[data-layer]').count(), 0, 'the Overlay still runs long after the match')
+    mock.push(whistled(118_000))
+    await until(page, async () => /Full time/.test(await words()), 'full time within 2 minutes')
+    await until(page, async () => (await page.locator('[data-layer]').count()) === 0, 'full time ends by itself', 6000)
+    await show(match(0, 0, { running: true, anchor_at: new Date().toISOString(), elapsed_ms: 0, period: 1 }, {}), async () => (await page.locator('[data-bug]').count()) === 1)
     // Full time, and a plain break (a manual scene mid-period).
     await show(match(2, 2, { running: false, anchor_at: null, elapsed_ms: 2400000, period: 2, interval: false }, { scene: 'break', match: { status: 'finished' } }), async () => /Full time/.test(await words()))
     await show(match(2, 2, { running: true, anchor_at: new Date().toISOString(), elapsed_ms: 100000, period: 2 }, { scene: 'break' }), async () => /^BreakOVA2-2OVB$/.test(await words()))

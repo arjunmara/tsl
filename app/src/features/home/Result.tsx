@@ -10,6 +10,7 @@ import { Problem } from '../auth/Screen'
 import { awardGroups, shootoutProblem } from '../console/Awards'
 import { EventEditors, type Ask } from '../console/EventEditors'
 import { EventLog } from '../console/EventLog'
+import { detailChanges, detailExtras } from '../console/goalDetail'
 import { Picker } from '../console/Picker'
 import { startDraft } from '../console/PreMatch'
 import { playedText, resultText } from './Fixtures'
@@ -133,11 +134,13 @@ export function Result({ seasonId, match, onChanged, gone = [] }: { seasonId: st
       {c.match.status !== 'live' && !walkover && <TypeForm key={`${match.version}-${match.status}-${match.hg}-${match.ag}-${match.homePens}-${match.awayPens}`} match={match} c={c} onSave={(a) => setAsk(a)} run={run} setProblem={setProblem} />}
       <p role="status" aria-live="polite" className="body-strong">{notice}</p>
       <Problem text={problem} />
-      <Picker title={pickTeam ? `Who scored for ${pickTeam.name}?` : assistEvent ? `Who assisted for ${teamOf(assistEvent.teamId)?.name}?` : award ? `Who is the ${label}?` : null}
+      <Picker title={pickTeam ? `Who scored for ${pickTeam.name}?` : assistEvent ? `Who assisted for ${teamOf(assistEvent.teamId)?.name}, or how was it scored?` : award ? `Who is the ${label}?` : null}
         players={pickTeam ? scorers(pickTeam) : assistEvent ? (teamOf(assistEvent.teamId)?.squad ?? []).filter((p) => p.playerId !== assistEvent.playerId) : undefined}
         groups={award ? awardGroups(c.teams, picksOf) : undefined}
-        extras={pickTeam ? [{ label: 'Own goal', value: 'own' }, { label: 'Unknown scorer', value: 'unknown' }] : award ? [{ label: 'Skip', value: 'skip' }] : undefined}
-        onPick={(who) => (pickTeam ? addGoal(pickTeam, who) : award ? pickAward(who) : assistEvent && void run('add_assist', { event_id: assistEvent.id, assist_id: who }, { scope: assistEvent.id, versionOf: assistEvent.id }))}
+        extras={pickTeam ? [{ label: 'Own goal', value: 'own' }, { label: 'Unknown scorer', value: 'unknown' }] : award ? [{ label: 'Skip', value: 'skip' }] : detailExtras()}
+        onPick={(who) => (pickTeam ? addGoal(pickTeam, who) : award ? pickAward(who) : assistEvent && void (async () => {
+          for (const d of detailChanges(assistEvent, who)) await run(d.name, { event_id: assistEvent.id, ...d.args }, { scope: assistEvent.id, versionOf: assistEvent.id })
+        })())}
         onClose={() => setPicker(null)} />
       {finished && !walkover && (
         <EventEditors c={c} home={home} away={away} editing={editing} onClose={() => setEditing(null)} onAssist={(id) => setPicker({ assist: id })} picksOf={picksOf}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { dividerText, eventMinute, eventText, scorerName, type Console, type ConsoleTeam, type EventKind, type MatchEvent, type SquadPlayer } from '../../domain/console'
+import { dividerText, eventMinute, eventText, goalTypes, scorerName, type Console, type ConsoleTeam, type EventKind, type MatchEvent, type SquadPlayer } from '../../domain/console'
 import { t } from '../../lang'
 import { Sheet } from '../../ui/Sheet'
 
@@ -47,7 +47,7 @@ export function EventLog({ c, waiting, onEdit, onShare }: { c: Console; waiting:
             <li key={e.id} className="body event-goal" data-goal={e.id}>
               <span aria-hidden="true">⚽</span>
               <span className="body-strong">{eventMinute(e, c.rules)}</span>
-              <span className="event-goal-text">{who}{assist ? ` · ${t('assist {name}', { name: assist })}` : ''} · {team(e)?.code}</span>
+              <span className="event-goal-text">{who}{e.goalType && !e.ownGoal ? ` · ${t(goalTypes[e.goalType])}` : ''}{assist ? ` · ${t('assist {name}', { name: assist })}` : ''} · {team(e)?.code}</span>
               {waiting.has(e.id) && <span className="meta event-waiting"><span aria-hidden="true">⏱ </span>{t('Waiting')}</span>}
               <span className="event-goal-actions">
                 {onEdit && !waiting.has(e.id) && <button type="button" className="ui-button ui-secondary" aria-label={t('Edit goal at {minute} by {who}', { minute: eventMinute(e, c.rules), who })} onClick={() => onEdit(e)}>{t('Edit goal')}</button>}
@@ -62,7 +62,7 @@ export function EventLog({ c, waiting, onEdit, onShare }: { c: Console; waiting:
   )
 }
 
-/** The edit sheet of one goal: the scorer, the minute, "Add assist" and "Delete goal"; no time limit. Saving and deleting ask to confirm after it closes. */
+/** The edit sheet of one goal: the scorer, the minute, "Add goal details" and "Delete goal"; no time limit. Saving and deleting ask to confirm after it closes. */
 export function EditGoal({ event, team, players, onSave, onAssist, onDelete, onClose }: {
   event: MatchEvent; team: ConsoleTeam | undefined; players: SquadPlayer[]
   onSave: (who: string, minute: number) => void; onAssist: () => void; onDelete: () => void; onClose: () => void
@@ -86,7 +86,7 @@ export function EditGoal({ event, team, players, onSave, onAssist, onDelete, onC
           {minute === null && <p className="meta ui-reason">{t('Use whole minutes from 0 to 400, like 26.')}</p>}
           <div className="ui-sheet-actions">
             <button type="button" className="ui-button ui-primary" disabled={minute === null} onClick={() => { close(); onSave(who, minute!) }}>{t('Save goal')}</button>
-            {!event.ownGoal && <button type="button" className="ui-button ui-secondary" onClick={() => { close(); onAssist() }}>{t('Add assist')}</button>}
+            {!event.ownGoal && <button type="button" className="ui-button ui-secondary" onClick={() => { close(); onAssist() }}>{t('Add goal details')}</button>}
             <button type="button" className="ui-button ui-secondary ui-destructive" onClick={() => { close(); onDelete() }}>{t('Delete goal')}</button>
             <button type="button" className="ui-button ui-secondary" onClick={close}>{t('Cancel')}</button>
           </div>

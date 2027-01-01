@@ -13,8 +13,8 @@ export type PickGroup = { heading: string; players: PickPlayer[]; reason?: strin
  * tiles (Own goal, a card, a Team). A tile with a `reason` is disabled and says why. Cancel, Escape or tapping outside picks nobody. onPick may
  * answer true when another step follows: the sheet stays open and the parent changes its title and tiles.
  */
-export function Picker({ title, players, groups, extras, chosen, onPick, onClose }: {
-  title: string | null; players?: PickPlayer[]; groups?: PickGroup[]; extras?: { label: string; value: string; reason?: string }[]; chosen?: string
+export function Picker({ title, players, groups, extras, chosen, skip, onPick, onClose }: {
+  title: string | null; players?: PickPlayer[]; groups?: PickGroup[]; extras?: { label: string; value: string; reason?: string }[]; chosen?: string; skip?: string
   onPick: (who: string) => boolean | void; onClose: () => void
 }) {
   return (
@@ -59,7 +59,7 @@ export function Picker({ title, players, groups, extras, chosen, onPick, onClose
               </div>
             )}
             <div className="ui-sheet-actions">
-              <button type="button" className="ui-button ui-secondary" onClick={close}>{t('Cancel')}</button>
+              <button type="button" className="ui-button ui-secondary" onClick={close}>{skip ?? t('Cancel')}</button>
             </div>
           </>
         )

@@ -320,6 +320,7 @@ try {
   // A goal entered in added time keeps the limit's minute and the log says how far into added time: "20+6′".
   await t3.getByRole('button', { name: 'GOAL RTM', exact: true }).click()
   await t3.getByRole('button', { name: 'Unknown scorer', exact: true }).click()
+  await t3.getByRole('button', { name: 'Skip goal details', exact: true }).click()
   assert.match(await t3.locator('[data-goal]').first().locator('.body-strong').innerText(), /^20\+[6-9]′$/)
   // UX-7: the toast and the spoken announcement say the same minute.
   await t3.getByText(/^Goal · .* 20\+[6-9]′ · RTM$/).waitFor()

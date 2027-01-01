@@ -272,11 +272,13 @@ try {
   mock.down = 'bikash'
   await button(bp, 'GOAL RTM').click()
   await bp.getByRole('dialog').getByRole('button', { name: 'RTM Player 1', exact: false }).first().click()
+  await bp.getByRole('button', { name: 'Skip goal details', exact: true }).click()
   await bp.waitForTimeout(600)
   move('ana')
   await bp.waitForTimeout(3600)
   await button(bp, 'GOAL RTM').click()
   await bp.getByRole('dialog').getByRole('button', { name: 'RTM Player 2', exact: false }).first().click()
+  await bp.getByRole('button', { name: 'Skip goal details', exact: true }).click()
   mock.down = null
   await bp.evaluate(() => window.dispatchEvent(new Event('online')))
   await text(bp, "Scoring on Ana's phone.").waitFor({ timeout: 8000 })

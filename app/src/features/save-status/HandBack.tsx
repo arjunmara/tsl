@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { discard, resend, sendMine, type OutboxEntry } from '../../domain/commands'
-import { playerNames } from '../../domain/console'
+import { goalTypes, playerNames } from '../../domain/console'
 import { formatDate, inZone } from '../../domain/format'
 import { formatText, type MatchFormat } from '../../domain/matches'
 import { messageFor, messages } from '../../domain/messages'
@@ -20,7 +20,7 @@ const DATES = new Set(['starts_on', 'ends_on', 'registration_deadline'])
 // Choices in the words the wizard steps use.
 const WORDS: Record<string, string> = {
   stopped: 'Stopped clock', running: 'Running clock', rolling: 'Rolling', limited: 'Limited',
-  ...Object.fromEntries([...STAFF_ROLES, ...STRUCTURES, ...TIEBREAKS, ...DOCUMENT_TYPES]),
+  ...goalTypes, ...Object.fromEntries([...STAFF_ROLES, ...STRUCTURES, ...TIEBREAKS, ...DOCUMENT_TYPES]),
 }
 const layoutWords = (v: unknown) =>
   LAYERS.map((l) => {

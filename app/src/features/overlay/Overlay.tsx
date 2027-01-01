@@ -23,20 +23,39 @@ export function OverlayPage() {
   return <Quiet><Overlay /></Quiet>
 }
 
+/** How long "Full time" stays on the stream; then the Overlay is clear until another Match goes on the stream. */
+const FULL_TIME = 2 * 60_000
+
+/** The scene on air. A finished Match shows only "Full time", whatever scene was picked by hand, from its whistle (the clock's anchor) or from `endedAt`, when this page heard of it. */
+function sceneNow(state: OverlayState, endedAt: number): NonNullable<OverlayState['scene']> {
+  const m = state.match
+  // The scene is derived in the database; a state with no scene (before 0048) is the score bug.
+  if (m?.status !== 'finished') return state.scene ?? 'score_bug'
+  const ended = Math.max(endedAt, Date.parse(m.clock.anchor_at ?? '') || 0)
+  return serverNow().getTime() < ended + FULL_TIME ? 'break' : 'none'
+}
+
 /** /overlay/:key: the stream page for OBS or PRISM. Transparent, no controls; it never shows an error, it just keeps the last state. */
 export function Overlay() {
   const { key = '' } = useParams()
   const [state, setState] = useState<OverlayState | null>(null)
   const [, tick] = useState(0)
+  // When this page saw its Match finish: Finish match can come minutes after the whistle.
+  const [endedAt, setEndedAt] = useState(0)
 
   useEffect(() => {
+    let last: OverlayState['match'] = null
     const els = [document.documentElement, document.body]
     const before = els.map((e) => e.style.background)
     els.forEach((e) => (e.style.background = 'transparent'))
     void syncClock()
     const timer = setInterval(() => tick((n) => n + 1), 250)
     const resync = setInterval(() => void syncClock(), 60_000)
-    const stop = watchOverlay(key, setState)
+    const stop = watchOverlay(key, (s) => {
+      if (s.match?.status === 'finished' && last && last.id === s.match.id && last.status !== 'finished') setEndedAt(serverNow().getTime())
+      last = s.match
+      setState(s)
+    })
     return () => {
       els.forEach((e, i) => (e.style.background = before[i] ?? ''))
       clearInterval(timer)
@@ -46,8 +65,7 @@ export function Overlay() {
   }, [key])
 
   if (!state) return null
-  // The scene is derived in the database; a state with no scene (before 0048) is the score bug.
-  const shown = shownLayers(state, state.scene ?? 'score_bug')
+  const shown = shownLayers(state, sceneNow(state, endedAt))
   if (!shown.length) return null
   const news = state.layout?.design && shown.includes('score_bug') ? newsNow(state) : null
   return <Stage>{shown.map((k) => <LayerBox key={k} layer={boxOf(k)} layout={state.layout}>{layerNode(k, state, state.layout)}</LayerBox>)}{news && <Designed part="news" state={state} news={news} />}</Stage>

@@ -96,6 +96,7 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   award_walkover: () => 'Award a walkover',
   record_goal: () => t('Record a goal'),
   add_assist: () => t('Add an assist to a goal'),
+  set_goal_type: () => t('Save how a goal was scored'),
   record_event: () => t('Record an event'),
   edit_event: () => t('Change an event'),
   delete_event: () => t('Delete an event'),
@@ -116,6 +117,7 @@ export const labelFor = (name: string, args: Args) => commandLabels[name]?.(args
 export const fieldLabels: Record<string, string> = {
   player_id: 'Scorer',
   assist_id: 'Assist',
+  goal_type: 'How it was scored',
   minute: 'Minute',
   own_goal: 'Own goal',
   team_id: 'Team',

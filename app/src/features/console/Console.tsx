@@ -18,6 +18,7 @@ import { AwardsSheet, awardGroups, type Finish } from './Awards'
 import { EventEditors } from './EventEditors'
 import { EventLog } from './EventLog'
 import { EventButtons } from './EventButtons'
+import { detailChanges, detailExtras } from './goalDetail'
 import { GoalButtons } from './GoalButtons'
 import { Following, HandOverSheet } from './Handover'
 import { Picker, type PickGroup } from './Picker'
@@ -406,7 +407,7 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
 
   // Records a goal for a Team at once (offline too): who is a Player id, 'own' or 'unknown'. The minute and time are those of the tap.
   function goal(tm: ConsoleTeam, who: string) {
-    if (!c || typeof c === 'string' || !home || !away) return
+    if (!c || typeof c === 'string' || !home || !away) return false
     const at = serverNow()
     const id = crypto.randomUUID()
     appliedIds.push(id)
@@ -426,6 +427,9 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
     void noteVersion(id, 1)
     void send('record_goal', { season_id: scope, match_id: matchId, team_id: tm.teamId, player_id: player, own_goal: own, period: e.period,
       minute: e.minute, at: e.enteredAt, clock_ms: e.clockMs }, { scope: matchId, commandId: id }).then(settle)
+    // The goal is saved; the sheet goes on to its optional details (an own goal has none).
+    if (!own) setPicker({ assist: id })
+    return !own
   }
 
   // Records a card, foul, sub, timeout or missed penalty at once (offline too); same outbox scope as goals and the clock.
@@ -633,9 +637,10 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
             </div>
           )}
           {live && !fin && !c.clock.interval && <GoalButtons home={home} away={away} kits={kits} onGoal={(tm) => setPicker({ team: tm.teamId })} />}
-          {toastEvent && live && <UndoToast key={toastEvent.id} label={toastEvent.kind === 'goal' ? t('Goal recorded') : t('Event recorded')} text={toastText ?? ''}
+          {/* Not under the goal's details sheet: its 8 seconds start when the sheet closes. */}
+          {toastEvent && live && !assistEvent && <UndoToast key={toastEvent.id} label={toastEvent.kind === 'goal' ? t('Goal recorded') : t('Event recorded')} text={toastText ?? ''}
             onUndo={() => void takeAway(toastEvent.id)}
-            onAddAssist={toastEvent.kind !== 'goal' || toastEvent.ownGoal ? null : () => (setToast(null), setPicker({ assist: toastEvent.id }))} onExpire={() => setToast(null)} />}
+            onAddAssist={toastEvent.kind !== 'goal' || toastEvent.ownGoal || toastEvent.assistId || toastEvent.goalType ? null : () => setPicker({ assist: toastEvent.id })} onExpire={() => setToast(null)} />}
           {half && live && !fin && <UndoToast key="half" label={t('Half-time started')} text={half.text} onAddAssist={null} onExpire={() => setHalf(null)}
             onUndo={() => (setHalf(null), void clockStep('undo', half.resume ? 1 : 0))} />}
           {live && !fin && <EventButtons rules={c.rules} onPick={(ev) => setPicker({ ev })} />}
@@ -659,12 +664,15 @@ function Load({ tournamentId, matchId, scorer }: { tournamentId: string; matchId
       )}
       <p className="ui-visually-hidden" role="status" aria-live="polite">{announce}</p>
       {flow && <Picker title={flow.title} groups={flow.groups} extras={flow.extras} onPick={flow.pick} onClose={() => setPicker(null)} />}
-      <Picker title={flow ? null : pickTeam ? t('Who scored for {team}?', { team: pickTeam.name }) : assistTeam ? t('Who assisted for {team}?', { team: assistTeam.name }) : null}
+      <Picker title={flow ? null : pickTeam ? t('Who scored for {team}?', { team: pickTeam.name }) : assistTeam ? t('Who assisted for {team}, or how was it scored?', { team: assistTeam.name }) : null}
         players={pickTeam ? squadOf(pickTeam) : squadOf(assistTeam).filter((p) => p.playerId !== assistEvent?.playerId)}
-        extras={pickTeam ? [{ label: t('Own goal'), value: 'own' }, { label: t('Unknown scorer'), value: 'unknown' }] : undefined}
-        onPick={(who) => (pickTeam ? goal(pickTeam, who) : assistEvent && change(assistEvent.id, 'add_assist', { assist_id: who }, patch(assistEvent.id, { assistId: who })))}
+        extras={pickTeam ? [{ label: t('Own goal'), value: 'own' }, { label: t('Unknown scorer'), value: 'unknown' }] : detailExtras()} skip={assistEvent && t('Skip goal details')}
+        onPick={(who) => {
+          if (pickTeam) return goal(pickTeam, who)
+          if (assistEvent) detailChanges(assistEvent, who).forEach((d) => change(assistEvent.id, d.name, d.args, patch(assistEvent.id, d.patch)))
+        }}
         onClose={() => {
-          // The toast is gone by now: focus goes back to the Goal button of the Team that scored.
+          // Focus goes back to the Goal button of the Team that scored.
           if (assistTeam) document.querySelector<HTMLElement>(`button[aria-label="${t('GOAL {code}', { code: assistTeam.code })}"]`)?.focus()
           setPicker(null)
         }} />
