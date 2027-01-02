@@ -85,6 +85,10 @@ export function Fixtures({ tournamentId, head: h, fallback, onPublished, onOpenG
   const inflight = useRef(false) // a swap sent, its result not on the cards yet: the versions shown are stale
   const moved = useRef<{ id: string; dir: 'up' | 'down'; idx: number } | null>(null)
   const list = useRef<HTMLUListElement>(null)
+  // A dragged Match's new order, shown until the list read after its swaps arrives (`until`: the list it replaces; null while they are sent).
+  const [hold, setHold] = useState<{ ids: string[]; until: unknown } | null>(null)
+  const chain = useRef(false)
+  const latest = useRef<unknown>(null)
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor))
   const league = h.season.structure.structure === 'league'
@@ -97,6 +101,8 @@ export function Fixtures({ tournamentId, head: h, fallback, onPublished, onOpenG
 
   // After a Move up / Move down the card sits somewhere else in the list; put focus back on its button.
   useEffect(() => {
+    latest.current = matches
+    if (chain.current) return
     inflight.current = false
     const m = moved.current
     if (!m || !Array.isArray(matches) || matches.findIndex((x) => x.id === m.id) === m.idx) return
@@ -145,6 +151,7 @@ export function Fixtures({ tournamentId, head: h, fallback, onPublished, onOpenG
       moved.current = null
       inflight.current = false
     }
+    return r.ok || r.code === 'queued'
   }
   const doSwap = (a: Match, b: Match, confirmed: boolean) => inflight.current ? undefined
     : (inflight.current = true, setNotice(''), edit('swap_fixtures', { match_a: a.id, version_a: a.version, match_b: b.id, version_b: b.version }, confirmed))
@@ -164,7 +171,30 @@ export function Fixtures({ tournamentId, head: h, fallback, onPublished, onOpenG
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     const a = matches.find((m) => m.id === active.id)
     const b = matches.find((m) => m.id === over?.id)
-    if (a && b && a !== b) void swap(a, b)
+    if (!a || !b || a === b || inflight.current) return
+    if (started) swap(a, b)
+    else void drop(matches.indexOf(a), matches.indexOf(b))
+  }
+  /** Moves the Match at `from` to `to`, the ones between shifting by one: a swap with each neighbour on the way, so any point it stops at is a valid order. */
+  async function drop(from: number, to: number) {
+    if (!Array.isArray(matches)) return
+    const step = from < to ? 1 : -1
+    const ids = matches.map((m) => m.id)
+    ids.splice(to, 0, ids.splice(from, 1)[0]!)
+    chain.current = inflight.current = true
+    setNotice('Saving the new order')
+    setHold({ ids, until: null })
+    let a = matches[from]!
+    let ok = true
+    for (let i = from; ok && i !== to; i += step) {
+      const b = matches[i + step]!
+      ok = await edit('swap_fixtures', { match_a: a.id, version_a: a.version, match_b: b.id, version_b: b.version })
+      a = { ...a, version: a.version + 1 }
+    }
+    chain.current = false
+    setHold(ok ? { ids, until: latest.current } : null)
+    setNotice(ok ? `${pairName(a)} is now Match ${to + 1}` : '')
+    reload()
   }
   async function publish() {
     if (busy) return
@@ -184,7 +214,10 @@ export function Fixtures({ tournamentId, head: h, fallback, onPublished, onOpenG
     const s = sides.get(m.id)
     return `${sideText(s ? s.homeTeamId : m.homeTeamId, m.homeSrc, byId)} v ${sideText(s ? s.awayTeamId : m.awayTeamId, m.awaySrc, byId)}`
   }
-  const waiting = pending > 0
+  const holding = hold && (hold.until === null || hold.until === matches) ? hold.ids : null
+  const shown = holding ? [...matches].sort((a, b) => holding.indexOf(a.id) - holding.indexOf(b.id)) : matches
+  const waiting = pending > 0 || !!holding
+  const draggable = editable && !published && !arranging && matches.length > 1
   /** Matches played at the same time are said first, every one of them; the Organiser can still publish. */
   function askPublish() {
     const lines = allClashes(h.season.settings, matches as Match[]).map(({ a, b, shared }) =>
@@ -252,19 +285,23 @@ export function Fixtures({ tournamentId, head: h, fallback, onPublished, onOpenG
   }
   const card = (m: Match, i: number) => {
     const { home, away, body } = bodyOf(m)
-    if (!arranging) return (
-      <li key={m.id}>
+    if (!arranging) {
+      const open = (
         <button type="button" className={`card match-card${m.forfeitTo ? ' is-withdrawn' : ''}`} onClick={() => navigate(`/t/${tournamentId}/m/${m.id}${seasonQs(h)}`)}>
           {body}
           <svg className="match-chevron" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2"
             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
         </button>
+      )
+      if (draggable) return <ArrangeCard key={m.id} id={m.id} index={i} direct name={`${home} v ${away}`}>{open}</ArrangeCard>
+      return <li key={m.id}>
+        {open}
         {m.status === 'finished' && <PackLink tournamentId={tournamentId} matchId={m.id} qs={seasonQs(h)} />}
         {scorable(m) && <SecondaryButton label="Score this match" onClick={() => navigate(`/t/${tournamentId}/score/${m.id}`)} />}
       </li>
-    )
+    }
     return (
-      <ArrangeCard key={m.id} id={m.id} name={`${home} v ${away}`} onUp={i > 0 ? () => move(i, 'up') : undefined}
+      <ArrangeCard key={m.id} id={m.id} index={i} swaps={started} name={`${home} v ${away}`} onUp={i > 0 ? () => move(i, 'up') : undefined}
         onDown={i < matches.length - 1 ? () => move(i, 'down') : undefined}>
         {body}
       </ArrangeCard>
@@ -303,7 +340,8 @@ export function Fixtures({ tournamentId, head: h, fallback, onPublished, onOpenG
         </section>
       )) : (
         <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-          <ul className="cards" ref={list}>{matches.map(card)}</ul>
+          {draggable && <p className="meta">Drag a Match by its handle to change the order. Its kick-off time stays with it.</p>}
+          <ul className="cards" ref={list}>{shown.map(card)}</ul>
         </DndContext>
       ))}
       {started && published && <StatusPill state="done" label="Published" />}
@@ -327,14 +365,15 @@ export function Fixtures({ tournamentId, head: h, fallback, onPublished, onOpenG
 }
 
 /* eslint-disable react-hooks/refs -- dnd-kit's setters and props, not React refs read in render */
-/** One Match card while arranging: a drag handle, the card (also where a drag can land), and Move up / Move down at 48px, 8px apart. */
-function ArrangeCard({ id, name, onUp, onDown, children }: { id: string; name: string; onUp?: () => void; onDown?: () => void; children: React.ReactNode }) {
-  const drag = useDraggable({ id })
+/** One Match card that can be dragged: a handle, the card (also where a drag can land), and while arranging Move up / Move down at 48px, 8px apart. `direct`: the card in the plain list; `swaps`: a drop swaps the two instead of moving one in. */
+function ArrangeCard({ id, index, name, direct, swaps, onUp, onDown, children }: { id: string; index: number; name: string; direct?: boolean; swaps?: boolean; onUp?: () => void; onDown?: () => void; children: React.ReactNode }) {
+  const drag = useDraggable({ id, data: { index } })
   const drop = useDroppable({ id })
   const t = drag.transform
+  const over = !drop.isOver || drag.isDragging ? '' : swaps ? ' is-over' : Number(drop.active?.data.current?.index) < index ? ' is-over-after' : ' is-over-before'
   return (
     <li ref={(n) => (drag.setNodeRef(n), drop.setNodeRef(n))} data-card={id}
-      className={`card match-arrange${drag.isDragging ? ' is-dragging' : ''}${drop.isOver && !drag.isDragging ? ' is-over' : ''}`}
+      className={`${direct ? 'match-drag' : 'card match-arrange'}${drag.isDragging ? ' is-dragging' : ''}${over}`}
       style={t ? { transform: `translate(${t.x}px, ${t.y}px)` } : undefined}>
       <button type="button" ref={drag.setActivatorNodeRef} className="match-handle" aria-label={`Drag ${name} to another place`}
         {...drag.listeners} {...drag.attributes}>
@@ -344,10 +383,10 @@ function ArrangeCard({ id, name, onUp, onDown, children }: { id: string; name: s
         </svg>
       </button>
       <div className="match-arrange-body">{children}</div>
-      <div className="match-moves">
+      {!direct && <div className="match-moves">
         {onUp && <button type="button" data-dir="up" className="ui-button ui-secondary" aria-label={`Move up ${name}`} onClick={onUp}>Move up</button>}
         {onDown && <button type="button" data-dir="down" className="ui-button ui-secondary" aria-label={`Move down ${name}`} onClick={onDown}>Move down</button>}
-      </div>
+      </div>}
     </li>
   )
 }
