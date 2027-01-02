@@ -4,7 +4,7 @@ import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands
 import { formatDate } from '../../domain/format'
 import { messageFor, messages } from '../../domain/messages'
 import { CODE, newLink, suggestCode } from '../../domain/teamCode'
-import { emailInvite, linkToken, openRegistration, overlayTeams, registrationUrl, rememberLink, seasonTeams, type Team, type TeamStatus } from '../../domain/teams'
+import { emailInvite, formStatus, linkToken, openRegistration, overlayTeams, registrationUrl, rememberLink, seasonTeams, type Team, type TeamStatus } from '../../domain/teams'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { TeamMark } from '../../ui/TeamMark'
@@ -20,6 +20,8 @@ import { TeamImport } from './TeamImport'
 import { useDesk } from '../../ui/useDesk'
 
 export const teamStatusLabel: Record<TeamStatus, string> = { invited: 'Invited', submitted: 'Submitted', approved: 'Approved', returned: 'Returned', withdrawn: 'Withdrawn' }
+/** A Team's status in words, with what one confirmed for the Draw before it registered still owes. */
+export const teamStatusText = (t: Team) => (t.status !== 'approved' || !t.squad ? teamStatusLabel[t.status] : t.squad === 'sent' ? 'In the Draw, Squad to review' : 'In the Draw, Squad to come')
 
 const POLL_MS = 10_000
 const always = () => true
@@ -100,7 +102,7 @@ export async function shareLink(team: Team, token: string, h: Head): Promise<str
 /** "3 Teams · 1 approved, 2 waiting": how many there are and how many are approved (withdrawn ones aside). */
 export function teamCount(teams: Team[]): string {
   const live = teams.filter((t) => t.status !== 'withdrawn')
-  const ok = live.filter((t) => t.status === 'approved').length
+  const ok = live.filter((t) => t.status === 'approved' && !t.squad).length
   const out = teams.length - live.length
   return `${live.length} ${live.length === 1 ? 'Team' : 'Teams'} · ${ok} approved` + (out ? ` · ${out} withdrawn` : '')
 }
@@ -262,7 +264,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
           <SecondaryButton label="Try loading again" onClick={retry} />
         </>
       ) : chart && progress ? (
-        <TeamChart tournamentId={tournamentId} head={h} teams={teams} progress={progress} onRemoved={(said) => (setNotice(said), reload())} onShare={h.season.status === 'finished' ? undefined : (t) => void share(t)}
+        <TeamChart tournamentId={tournamentId} head={h} teams={teams.map((t) => ({ ...t, status: formStatus(t.status, t.squad, progress.teams[t.id]?.note) }))} progress={progress} onRemoved={(said) => (setNotice(said), reload())} onShare={h.season.status === 'finished' ? undefined : (t) => void share(t)}
           onAdd={canAdd ? () => ref.current?.querySelector('input')?.focus() : undefined} />
       ) : teams.length ? (
         <>
@@ -276,7 +278,7 @@ export function Teams({ tournamentId, head: h, openId, onSeasonChange }: { tourn
                     <span className="body-strong">{t.name}</span>
                     <span className="team-meta">
                       <span className="meta">{t.code}</span>
-                      <StatusPill state={t.status === 'approved' ? 'done' : 'pending'} label={teamStatusLabel[t.status]} />
+                      <StatusPill state={t.status === 'approved' && !t.squad ? 'done' : 'pending'} label={teamStatusText(t)} />
                     </span>
                     {t.returningFrom && <span className="meta">Pre-filled from Season {h.season.number - 1}</span>}
                     {t.contact && <span className="meta">Registered itself · {t.contact}</span>}

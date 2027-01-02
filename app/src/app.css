@@ -1073,6 +1073,7 @@ html:has(.register-steps) {
   gap: var(--spacing-2);
 }
 .draw-slot,
+.draw-choice,
 .draw-chip {
   display: flex;
   align-items: center;
@@ -1092,10 +1093,15 @@ html:has(.register-steps) {
   border-style: solid;
   background: var(--surface);
 }
+.draw-first {
+  margin-left: auto;
+}
+.draw-choice,
 .draw-chip {
   border: 1px solid var(--line);
   background: var(--surface);
 }
+.draw-choice[aria-pressed="true"],
 .draw-chip[aria-pressed="true"] {
   outline: 3px solid var(--ink);
   outline-offset: 2px;

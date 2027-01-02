@@ -8,6 +8,7 @@
     "types": ["vite/client", "vite-plugin-pwa/client"],
     "jsx": "react-jsx",
     "strict": true,
+    "allowImportingTsExtensions": true,
     "noEmit": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,

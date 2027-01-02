@@ -59,10 +59,21 @@ const ko = (n) => suggestFixtures({ structure: 'knockout' }, [], Array.from({ le
 assert.deepEqual(ko(8).map(view), [['QF1', 't1', 't2'], ['QF2', 't3', 't4'], ['QF3', 't5', 't6'], ['QF4', 't7', 't8'],
   ['SF1', 'Winner QF1', 'Winner QF2'], ['SF2', 'Winner QF3', 'Winner QF4'], ['Final', 'Winner SF1', 'Winner SF2']])
 const k6 = ko(6)
-assert.deepEqual(k6.map(view), [['QF1', 't3', 't4'], ['QF2', 't5', 't6'], ['SF1', 't1', 'Winner QF1'], ['SF2', 't2', 'Winner QF2'], ['Final', 'Winner SF1', 'Winner SF2']])
+assert.deepEqual(k6.map(view), [['QF1', 't2', 't3'], ['QF2', 't5', 't6'], ['SF1', 't1', 'Winner QF1'], ['SF2', 't4', 'Winner QF2'], ['Final', 'Winner SF1', 'Winner SF2']])
 assert.deepEqual([k6[2].home_src, k6[3].home_src], ['Bye', 'Bye'])
 assert.deepEqual(ko(3).map(view), [['SF1', 't2', 't3'], ['Final', 't1', 'Winner SF1']])
 assert.deepEqual(ko(2).map(view), [['Final', 't1', 't2']])
 assert.equal(ko(1).length, 0)
+// 14 Teams: two Pools of 7, each with one bye (its slot 1), meeting only in the Final.
+assert.deepEqual(ko(14).map(view), [['R16-1', 't2', 't3'], ['R16-2', 't4', 't5'], ['R16-3', 't6', 't7'], ['R16-4', 't9', 't10'], ['R16-5', 't11', 't12'], ['R16-6', 't13', 't14'],
+  ['QF1', 't1', 'Winner R16-1'], ['QF2', 'Winner R16-2', 'Winner R16-3'], ['QF3', 't8', 'Winner R16-4'], ['QF4', 'Winner R16-5', 'Winner R16-6'],
+  ['SF1', 'Winner QF1', 'Winner QF2'], ['SF2', 'Winner QF3', 'Winner QF4'], ['Final', 'Winner SF1', 'Winner SF2']])
+// Any size: one Match fewer than Teams, every Team in exactly once, every winner but the champion moves on.
+for (let n = 2; n <= 40; n++) {
+  const f = ko(n)
+  assert.equal(f.length, n - 1, `${n} Teams`)
+  assert.equal(new Set(f.flatMap((m) => [m.home_team, m.away_team]).filter(Boolean)).size, n, `${n} Teams placed`)
+  assert.equal(f.flatMap((m) => [m.home_src, m.away_src]).filter((x) => x?.startsWith('Winner ')).length, n - 2, `${n} Teams feeds`)
+}
 assert.equal(new Set(k6.map((f) => f.id)).size, 5)
 console.log('ok')

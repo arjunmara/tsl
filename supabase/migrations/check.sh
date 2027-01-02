@@ -1742,6 +1742,21 @@ q "insert into app.eligibility_record (id, tournament_id, player_id, season_id, 
 [ "$(apt $A 1621 $Q)|$(ep $G6 1622 $Q $Q1 "$(pv $Q1), name => 'Sita K. Rana'")|$(tc $G6 "submit_team('$(cmd 1623)', '$Q')")|$(q "select status from app.team where id='$Q'")" \
   = 'team_not_submitted|ok|ok|submitted' ] || fail "return: manager edits and sends again"
 
+# 0093: a Team confirmed before its Squad is approved for the Draw while its manager's link stays open; sending, returning and approving the Squad
+# never take it out of the Draw, and only a whole approval locks the link.
+cft() { tc "$1" "confirm_team('$(cmd "$2")', '$Q')"; }
+sst() { q "select status||'/'||coalesce(squad_state, '-') from app.team where id='$Q'"; }
+[ "$(cft $B 93001)|$(cft $G6 93002)|$(sst)" = 'not_authorized|not_authorized|submitted/-' ] || fail "confirm: fences"
+[ "$(cft $A 93003)|$(sst)|$(draw $A)" = 'ok|approved/sent|PSF' ] || fail "confirm: a sent Team: $(sst)"
+[ "$(ret $A 93004 $Q "'One more Player'")|$(sst)|$(draw $A)|$(apt $A 93005 $Q)|$(ret $A 93006 $Q "'again'")" = 'ok|approved/due|PSF|team_not_submitted|team_not_submitted' ] \
+  || fail "confirm: returned: $(sst)"
+[ "$(et $G6 93007 $Q $(ver $Q) "kit_colour => '#1d4ed9'")|$(tc $G6 "submit_team('$(cmd 93008)', '$Q')")|$(sst)|$(tc $G6 "submit_team('$(cmd 93009)', '$Q')")" = 'ok|ok|approved/sent|ok' ] \
+  || fail "confirm: manager registers late: $(sst)"
+[ "$(apt $A 93010 $Q)|$(sst)|$(tc $G6 "submit_team('$(cmd 93011)', '$Q')")|$(cft $A 93012)|$(sst)" = 'ok|approved/-|team_approved|ok|approved/-' ] || fail "confirm: approved: $(sst)"
+q "update app.team set status = 'returned' where id='$Q'" >/dev/null
+[ "$(cft $A 93013)|$(sst)|$(draw $A)" = 'ok|approved/due|PSF' ] || fail "confirm: a Team with no Squad sent"
+q "update app.team set squad_state = null where id='$Q'" >/dev/null
+
 # Withdraw (from any status): read-only for everyone, out of the Draw; the grant still reads; repeat ok; review refused.
 [ "$(apt $A 1630 $Q)|$(wd $A 1631 $Q)|$(q "select status from app.team where id='$Q'")|$(wd $A 1632 $Q)|$(draw $A)" = 'ok|ok|withdrawn|ok|none' ] \
   || fail "withdraw"

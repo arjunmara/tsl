@@ -6,7 +6,7 @@ import { formatDay, inZone } from '../../domain/format'
 import { candidateLine, lastOpenDay, overlayForm, registrationClosed, reopened, sameQuestions, signSignature, teamForm, type RegistrationForm, type SameQuestion } from '../../domain/registration'
 import { messageFor, messages } from '../../domain/messages'
 import { newLink } from '../../domain/teamCode'
-import { linkToken, registrationUrl, rememberLink, type Team } from '../../domain/teams'
+import { formStatus, linkToken, registrationUrl, rememberLink, type Team } from '../../domain/teams'
 import { seasonProgress } from '../../domain/teamProgress'
 import { ConfirmSheet } from '../../ui/ConfirmSheet'
 import { backIcon, DestructiveButton, IconButton, PrimaryButton, SecondaryButton } from '../../ui/Button'
@@ -21,7 +21,7 @@ import { SquadSlot } from '../register/Squad'
 import { UUID } from '../setup/Setup'
 import { RemoveTeam } from './RemoveTeam'
 import { seasonQs, type Head } from './Home'
-import { shareLink, teamStatusLabel, useTeams } from './Teams'
+import { shareLink, teamStatusText, useTeams } from './Teams'
 
 /**
  * /t/:tournamentId/teams/:teamId, inside the Tournament home's Teams tab: one Team, its Registration link (share,
@@ -116,7 +116,7 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
             <p className="team-name">
               <TeamMark src={teamLogoUrl(team.logoPath)} colour={team.kitColour} />
               <span className="body">Team code {team.code}</span>
-              <StatusPill state={team.status === 'approved' ? 'done' : 'pending'} label={teamStatusLabel[team.status]} />
+              <StatusPill state={team.status === 'approved' && !team.squad ? 'done' : 'pending'} label={teamStatusText(team)} />
             </p>
             {h.season.status !== 'finished' && <SecondaryButton label={token ? "Copy this Team's link" : "Show this Team's link"} onClick={() => void copyLink(team)} />}
             {/* On a laptop the Squad's progress and Players render here, above the link and review cards (FT-11, design 4). */}
@@ -147,7 +147,7 @@ function OneTeam({ tournamentId, teamId, h }: { tournamentId: string; teamId: st
               rearrange={() => navigate(`/t/${tournamentId}${seasonQs(h)}`, { state: { tab: 'matches' } })} deleted={back} />}
             <SquadSlot.Provider value={slot}>
               {/* By the server's status: a review still being sent must not close the form (or the document check) it was sent from. */}
-              <TeamSheet key={team.saved ?? team.status} tournamentId={tournamentId} seasonId={h.season.id} teamId={team.id} />
+              <TeamSheet key={`${team.saved ?? team.status}${team.squad ?? ''}`} tournamentId={tournamentId} seasonId={h.season.id} teamId={team.id} />
             </SquadSlot.Provider>
           </>
         )}
@@ -308,7 +308,8 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange, delete
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const noteId = useId()
-  const s = team.status
+  const s = formStatus(team.status, team.squad)
+  const confirmed = team.status === 'approved' && !!team.squad
   // Same-person questions the manager raised (Story 6.3): each is answered before the Team can be approved. Answered ones stay hidden even while queued.
   const [questions, setQuestions] = useState<SameQuestion[] | 'unread' | null>(null)
   const [answered, setAnswered] = useState<string[]>([])
@@ -381,6 +382,8 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange, delete
       <h2 className="body-strong">Review</h2>
       <p className="body">{s === 'withdrawn' ? 'This Team is withdrawn. It stays out of the Draw and its link can only be read.'
         : started ? 'The tournament has started. A Team that drops out can still be withdrawn.'
+        : confirmed ? (s === 'submitted' ? 'In the Draw. The Team manager sent the Squad for review.'
+          : 'In the Draw, and its Squad is still to come. Its manager can register until the tournament starts; after that only you can add Players. If the Team never comes, withdraw it: its opponent gets a walkover.')
         : s === 'approved' ? 'Approved: this Team can be placed in the Draw. Its manager can no longer change it.'
           : s === 'submitted' ? 'The Team manager sent this Team for review.'
             : s === 'returned' ? 'Returned to the Team manager. They can change it and send it again.'
@@ -405,6 +408,12 @@ function Review({ team, tournamentId, seasonId, started, done, rearrange, delete
           <ConfirmSheet open={asking} title={`Approve ${team.name} with ${unchecked} ${unchecked === 1 ? 'document' : 'documents'} not checked?`}
             before={`${counted?.checked ?? 0} of ${counted?.players ?? 0} documents checked`} after={`${team.name} is approved`}
             note="To check them first, cancel and open each Player below." actionLabel="Approve the Team anyway" onConfirm={approve} onClose={() => setAsking(false)} />
+        </>
+      )}
+      {!started && team.status !== 'approved' && team.status !== 'withdrawn' && (
+        <>
+          <SecondaryButton label="Add Team to the draw now" onClick={() => void review('confirm_team', {}, `${team.name} is in the Draw`)} />
+          <p className="meta">For a Team that has agreed to play. It can register later.</p>
         </>
       )}
       {!started && (s === 'submitted' || s === 'approved') && (writing ? (

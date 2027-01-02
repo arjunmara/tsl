@@ -1,7 +1,7 @@
 import { useEffect, useState, type DragEvent } from 'react'
 import { forgetRefused, queuedFor, send, useOutbox } from '../../domain/commands'
 import { seasonDraw, type Slot } from '../../domain/draw'
-import { drawColumns, drawComplete, overlayDraw } from '../../domain/drawBoard'
+import { bracketTies, drawColumns, drawComplete, overlayDraw, poolCounts } from '../../domain/drawBoard'
 import { messageFor, messages } from '../../domain/messages'
 import type { Team } from '../../domain/teams'
 import { PrimaryButton, SecondaryButton } from '../../ui/Button'
@@ -35,12 +35,22 @@ export function useDraw(tournamentId: string, seasonId: string) {
   return { slots, reload: () => setAttempt((n) => n + 1) }
 }
 
+// How many Pools this device shows a knockout in. A view only: every count is the same Draw.
+const poolsKey = (seasonId: string) => `tsl-draw-pools:${seasonId}`
+function keptPools(seasonId: string): number {
+  try {
+    return Number(localStorage.getItem(poolsKey(seasonId))) || 1
+  } catch {
+    return 1
+  }
+}
+
 /**
  * The Matches tab's chit Draw (Story 3.1): approved Teams as chips, the Structure's slots as dashed boxes. Tap a chip then an
  * empty slot (or drag it); tap a placed Team to send it back. Each is its own command through the outbox.
  */
 export function Draw({ tournamentId, head: h, fallback, onOpenGraphics }: { tournamentId: string; head: Head; fallback: string; onOpenGraphics?: () => void }) {
-  const { teams } = useTeams(tournamentId, h.season.id)
+  const { teams, reload: reloadTeams } = useTeams(tournamentId, h.season.id)
   const { slots, reload } = useDraw(tournamentId, h.season.id)
   const online = useOnline()
   const [opened, setOpened] = useState(false)
@@ -48,6 +58,7 @@ export function Draw({ tournamentId, head: h, fallback, onOpenGraphics }: { tour
   const [notice, setNotice] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [pools, setPools] = useState(() => keptPools(h.season.id))
   const editable = h.season.status === 'registration'
 
   if (!Array.isArray(teams) || !Array.isArray(slots)) {
@@ -56,19 +67,28 @@ export function Draw({ tournamentId, head: h, fallback, onOpenGraphics }: { tour
       : <div aria-busy="true"><p className="ui-visually-hidden">Loading</p><div className="skeleton-card" /></div>
   }
   const approved = teams.filter((t) => t.status === 'approved')
+  const waiting = teams.filter((t) => t.status !== 'approved' && t.status !== 'withdrawn')
   const byId = new Map(teams.map((t) => [t.id, t]))
-  const columns = drawColumns(h.season.structure, approved.length)
+  const counts = h.season.structure.structure === 'knockout' ? poolCounts(approved.length) : [1]
+  const shown = counts.includes(pools) ? pools : 1
+  const columns = drawColumns(h.season.structure, approved.length, shown)
+  // Per bracket slot: 0 for a bye, else the slot it plays in round 1.
+  const plays: number[] = []
+  if (h.season.structure.structure === 'knockout') for (const n of bracketTies(approved.length)) {
+    const p = plays.length + 1
+    plays.push(...(n === 2 ? [p + 1, p] : [0]))
+  }
   const placed = new Set(slots.map((s) => s.teamId))
   const chips = approved.filter((t) => !placed.has(t.id))
   const slotAt = (grp: number, pos: number) => slots.find((s) => s.grp === grp && s.pos === pos)
 
   if (!slots.length && !opened) {
-    return editable && columns.length ? (
+    return editable && (columns.length || waiting.length) ? (
       <>
-        <p className="body">Record the draw once registration closes.</p>
-        {approved.length
+        <p className="body">Record the draw once you know the Teams. They can register later.</p>
+        {approved.length || waiting.length
           ? <PrimaryButton label="Record the draw" onClick={() => setOpened(true)} />
-          : <PrimaryButton label="Record the draw" disabled disabledReason="Approve at least one Team first." />}
+          : <PrimaryButton label="Record the draw" disabled disabledReason="Add a Team first." />}
       </>
     ) : <p className="body">{fallback}</p>
   }
@@ -103,10 +123,36 @@ export function Draw({ tournamentId, head: h, fallback, onOpenGraphics }: { tour
     else setNotice('Tap a Team chip first, then an empty slot.')
   }
 
+  function showPools(n: number) {
+    setPools(n)
+    try {
+      localStorage.setItem(poolsKey(h.season.id), String(n))
+    } catch {
+      // Storage full or blocked: only the choice is not remembered.
+    }
+  }
+
   function drop(e: DragEvent, grp: number, pos: number) {
     e.preventDefault()
     const t = byId.get(e.dataTransfer.getData('text/plain'))
     if (t && !slotAt(grp, pos) && !placed.has(t.id)) place(t, grp, pos)
+  }
+
+  // Teams that have only agreed to play: in the Draw now, registered later.
+  async function confirm(list: Team[]) {
+    if (busy) return
+    setBusy(true)
+    setProblem(null)
+    setNotice('')
+    for (const t of list) {
+      const r = await send('confirm_team', { team_id: t.id }, { scope: tournamentId })
+      if (r.ok || r.code === 'queued') continue
+      if (r.commandId) void forgetRefused(r.commandId)
+      setProblem(`${t.code}: ${messageFor(r.code)}`)
+      break
+    }
+    setBusy(false)
+    reloadTeams()
   }
 
   async function random() {
@@ -122,21 +168,35 @@ export function Draw({ tournamentId, head: h, fallback, onOpenGraphics }: { tour
       <Problem text={problem} />
       {h.season.status === 'started' && <p className="meta">{messages.season_started}</p>}
       {h.season.status === 'finished' && <p className="meta">{messages.season_finished}</p>}
-      {columns.length === 0 && <p className="body">{fallback}</p>}
+      {columns.length === 0 && !waiting.length && <p className="body">{fallback}</p>}
+      {counts.length > 1 && (
+        <>
+          <div className="draw-chips" role="group" aria-label="Pools">
+            {counts.map((n) => (
+              <button key={n} type="button" className="draw-choice" aria-pressed={shown === n} onClick={() => showPools(n)}>{n === 1 ? 'Show one bracket' : `Show ${n} pools`}</button>
+            ))}
+          </div>
+          <p className="meta">{shown === 1 ? 'Pools split this same bracket. Placed Teams keep their slots.'
+            : `Teams in a pool play each other first. Pool winners meet in the ${shown === 2 ? 'Final' : shown === 4 ? 'semi-finals' : shown === 8 ? 'quarter-finals' : 'next round'}.`}</p>
+        </>
+      )}
       <div className="draw-cols">
         {columns.map((c) => (
-          <section key={c.grp} className="draw-col" aria-label={c.title}>
+          <section key={c.title} className="draw-col" aria-label={c.title}>
             <h3 className="body-strong">{c.title}</h3>
-            {Array.from({ length: c.size }, (_, i) => i + 1).map((pos) => {
+            {Array.from({ length: c.size }, (_, i) => i + 1).map((n) => {
+              const pos = c.from + n
               const s = slotAt(c.grp, pos)
               const t = s && byId.get(s.teamId)
-              const where = c.grp ? `${c.title} slot ${pos}` : `Bracket slot ${pos}`
+              const where = `${c.title} slot ${n}`
+              const first = plays[pos - 1] === undefined ? '' : plays[pos - 1] ? `v ${plays[pos - 1]! - c.from}` : 'Bye'
               return (
                 <button key={pos} type="button" className={`draw-slot${s ? ' draw-slot-filled' : ''}`} disabled={!editable}
-                  aria-label={s ? `${where}: ${t?.code ?? 'Team'}. Send ${t?.code ?? 'the Team'} back to the chips` : `${where}, empty`}
+                  aria-label={s ? `${where}: ${t?.code ?? 'Team'}. Send ${t?.code ?? 'the Team'} back to the chips` : `${where}, empty${first === 'Bye' ? ', bye' : ''}`}
                   onClick={() => tapSlot(c.grp, pos)} onDragOver={(e) => !s && e.preventDefault()} onDrop={(e) => drop(e, c.grp, pos)}>
-                  <span className="meta" aria-hidden="true">{pos}</span>
+                  <span className="meta" aria-hidden="true">{n}</span>
                   {t && <><KitDot colour={t.kitColour} /><span className="body-strong" aria-hidden="true">{t.code}</span></>}
+                  {first && <span className="meta draw-first">{first}</span>}
                 </button>
               )
             })}
@@ -158,6 +218,21 @@ export function Draw({ tournamentId, head: h, fallback, onOpenGraphics }: { tour
         </div>
         {complete && onOpenGraphics && h.season.structure.structure === 'groups_knockout' && <SecondaryButton label="Open the draw Graphic" onClick={onOpenGraphics} />}
       </section>
+      {editable && waiting.length > 0 && (
+        <section aria-label="Teams not in the draw yet">
+          <h3 className="body-strong">Not in the draw yet ({waiting.length})</h3>
+          <p className="meta">Add every Team that has agreed to play before you place them. They can register until the tournament starts.</p>
+          {waiting.length > 1 && <SecondaryButton label={`Add all ${waiting.length} Teams to the draw`} onClick={() => void confirm(waiting)} />}
+          <div className="draw-chips">
+            {waiting.map((t) => (
+              <button key={t.id} type="button" className="draw-choice" disabled={busy} onClick={() => void confirm([t])}>
+                <span className="body-strong">{`Add ${t.code} to the draw`}</span>
+                <span className="meta">{t.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {editable && chips.length > 0 && (
         <>
           <p className="meta">To seed a Team, place it first. The rest are placed around it.</p>

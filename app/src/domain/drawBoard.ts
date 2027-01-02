@@ -15,12 +15,36 @@ export function overlayDraw(base: Slot[], queued: OutboxEntry[], seasonId: strin
   return slots
 }
 
-/** The slots a Structure offers, as columns: groups (Group A, B, ...) or one numbered bracket. None for a League. */
-export function drawColumns(structure: Structure, approved: number): { grp: number; title: string; size: number }[] {
+/** Round 1 of a knockout for n Teams, in bracket order: 2 is a Match, 1 a bye. Halved all the way down, so every half and quarter gets its share of byes. */
+export function bracketTies(n: number): number[] {
+  const halve = (k: number, size: number): number[] => (size <= 2 ? [k] : [...halve(Math.floor(k / 2), size / 2), ...halve(Math.ceil(k / 2), size / 2)])
+  return halve(n, 2 ** Math.ceil(Math.log2(Math.max(n, 2))))
+}
+
+/** How many Pools a knockout of n Teams can be shown in, each with 3 Teams or more: 14 gives 1, 2 and 4. */
+export function poolCounts(n: number): number[] {
+  const out = [1]
+  for (let k = 2; Math.floor(n / k) >= 3; k *= 2) out.push(k)
+  return out
+}
+
+/**
+ * The slots a Structure offers, as columns: groups (Group A, B, ...) or a knockout bracket, whole or cut into Pools. None for a
+ * League. A Pool is a half or a quarter of the same bracket, so the count changes the view, never the Draw. `from` is the slot before its first.
+ */
+export function drawColumns(structure: Structure, approved: number, pools = 1): { grp: number; title: string; size: number; from: number }[] {
   if (structure.structure === 'groups_knockout' && structure.group_count && structure.teams_per_group) {
-    return Array.from({ length: structure.group_count }, (_, i) => ({ grp: i + 1, title: `Group ${String.fromCharCode(65 + i)}`, size: structure.teams_per_group! }))
+    return Array.from({ length: structure.group_count }, (_, i) => ({ grp: i + 1, title: `Group ${String.fromCharCode(65 + i)}`, size: structure.teams_per_group!, from: 0 }))
   }
-  return structure.structure === 'knockout' && approved > 0 ? [{ grp: 0, title: 'Bracket', size: approved }] : []
+  if (structure.structure !== 'knockout' || approved < 1) return []
+  const ties = bracketTies(approved)
+  const per = ties.length / pools
+  let from = 0
+  return Array.from({ length: pools }, (_, i) => {
+    const size = ties.slice(i * per, (i + 1) * per).reduce((a, b) => a + b, 0)
+    from += size
+    return { grp: 0, title: pools > 1 ? `Pool ${String.fromCharCode(65 + i)}` : 'Bracket', size, from: from - size }
+  })
 }
 
 /** Whether every approved Team is placed in the Draw: the rule behind the board's "Draw complete" and the Official Draw. */

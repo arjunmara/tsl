@@ -100,7 +100,7 @@ export async function readHead(id: string, seasonId?: string): Promise<Head | 'm
 // The Matches tab once setup is finished, until the Draw and fixtures arrive (Epic 3).
 const matchesText: Record<SeasonSummary['status'], string> = {
   setup: 'Setup is finished. Add your Teams on the Teams tab to open registration.',
-  registration: 'Record the draw once registration closes.',
+  registration: 'Record the draw once you know the Teams. They can register later.',
   started: 'Matches come in a later update.',
   finished: 'This Season is finished.',
 }
