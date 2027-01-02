@@ -164,6 +164,7 @@ try {
     await page.locator('.match-drag').nth(3).waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, 'horizontal scroll')
     assert.equal(await names(), 'RTM GFC HFC TUF')
+    assert.deepEqual(await page.locator('.match-drag').first().locator('.match-side').evaluateAll((x) => x.map((e) => e.title)), ['RTM United', 'TUF United'], 'full names on hover')
     await drag(3, 0, true)
     await until(page, async () => (await names()) === 'TUF RTM GFC HFC', 'the order shown at once')
     await text(page, 'TUF v GFC is now Match 1').waitFor()

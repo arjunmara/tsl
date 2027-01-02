@@ -8,7 +8,7 @@ import { SecondaryButton } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
 import { Problem } from '../auth/Screen'
 import { useOnline } from '../app/online'
-import { sideText } from './Fixtures'
+import { Side } from './Fixtures'
 
 /** The Season's group tables and resolved Match sides from the database (read once Fixtures exist), kept for offline; reloads as changes send and when the signal returns. */
 export function useStandings(seasonId: string, enabled: boolean) {
@@ -86,7 +86,7 @@ export function Standings({ seasonId, rows, matches, sides, byId, canRecord, rel
               <tbody>
                 {table.map((r) => (
                   <tr key={r.teamId} className={byId.get(r.teamId)?.status === 'withdrawn' ? 'is-withdrawn' : undefined}>
-                    <th scope="row">{code(r.teamId)}{byId.get(r.teamId)?.status === 'withdrawn' && <span className="meta"> Withdrawn</span>}{r.provisional && <abbr title="Provisional until a shootout is recorded"> *</abbr>}</th>
+                    <th scope="row" title={byId.get(r.teamId)?.name}>{code(r.teamId)}{byId.get(r.teamId)?.status === 'withdrawn' && <span className="meta"> Withdrawn</span>}{r.provisional && <abbr title="Provisional until a shootout is recorded"> *</abbr>}</th>
                     {[r.p, r.w, r.d, r.l, r.gf, r.ga, r.gd, r.pts].map((v, i) => <td key={i}>{v}</td>)}
                   </tr>
                 ))}
@@ -117,9 +117,9 @@ export function Standings({ seasonId, rows, matches, sides, byId, canRecord, rel
                   return (
                     <li key={m.id} className="card bracket-match">
                       {m.label && <span className="meta">{m.label}</span>}{' '}
-                      <span className="match-side">{sideText(s ? s.homeTeamId : m.homeTeamId, m.homeSrc, byId)}</span>
+                      <Side teamId={s ? s.homeTeamId : m.homeTeamId} src={m.homeSrc} byId={byId} />
                       <span className="meta" aria-label="versus"> v </span>
-                      <span className="match-side">{sideText(s ? s.awayTeamId : m.awayTeamId, m.awaySrc, byId)}</span>
+                      <Side teamId={s ? s.awayTeamId : m.awayTeamId} src={m.awaySrc} byId={byId} />
                     </li>
                   )
                 })}
