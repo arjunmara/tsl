@@ -53,6 +53,7 @@ export const commandLabels: Record<string, (args: Args) => string> = {
   edit_eligibility: (a) => (a.scan_path != null ? t("Upload a Player's document scan")
     : a.document_type != null ? t("Change a Player's document type") : t("Change a Player's document number")),
   verify_eligibility: () => "Mark a Player's document verified",
+  confirm_team: () => 'Add a Team to the Draw',
   approve_team: () => 'Approve a Team',
   return_team: () => 'Return a Team with a note',
   withdraw_team: () => 'Withdraw a Team',

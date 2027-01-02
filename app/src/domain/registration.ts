@@ -5,7 +5,7 @@ import { runCommand, type CommandResult, type OutboxEntry } from './commands'
 import { inZone } from './format'
 import { supabase } from './supabase'
 import { newLink } from './teamCode'
-import type { TeamStatus } from './teams'
+import { formStatus, type SquadState, type TeamStatus } from './teams'
 import type { SeasonStatus } from './tournaments'
 import type { ExistingTeam } from './teamCsv'
 
@@ -153,7 +153,7 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
   try {
     const app = supabase.schema('app')
     const [t, f, ru, tm, sq, st, el, ac] = await Promise.all([
-      app.from('team').select('id, tournament_id, name, code, kit_colour, status, return_note, reopened_until, reopen_reason, version, logo_path, contact_phone, contact_email').limit(2),
+      app.from('team').select('id, tournament_id, name, code, kit_colour, status, squad_state, return_note, reopened_until, reopen_reason, version, logo_path, contact_phone, contact_email').limit(2),
       app.rpc('registration_form'),
       app.rpc('registration_rules'),
       app.rpc('registration_terms'),
@@ -166,7 +166,7 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
     const all = [t, f, ru, tm, sq, st, el, ac]
     if (all.some((x) => x.error)) return all.some((x) => x.error && x.status === 0) || !navigator.onLine ? kept() : { code: 'unknown' }
     const row = (t.data ?? [])[0] as {
-      id: string; tournament_id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; return_note: string | null; logo_path?: string | null; contact_phone?: string | null; contact_email?: string | null
+      id: string; tournament_id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; squad_state?: SquadState; return_note: string | null; logo_path?: string | null; contact_phone?: string | null; contact_email?: string | null
       reopened_until: string | null; reopen_reason: string | null; version: number
     } | undefined
     const s = ((f.data ?? []) as { tournament_name: string; season_number: number; season_status: SeasonStatus; registration_deadline: string | null }[])[0]
@@ -175,7 +175,7 @@ export async function registrationForm(hash: string): Promise<{ form: Registrati
       return { code: 'link_dead' }
     }
     const form: RegistrationForm = {
-      team: { id: row.id, tournamentId: row.tournament_id, name: row.name, code: row.code, kitColour: row.kit_colour, status: row.status, returnNote: row.return_note,
+      team: { id: row.id, tournamentId: row.tournament_id, name: row.name, code: row.code, kitColour: row.kit_colour, status: formStatus(row.status, row.squad_state, row.return_note), returnNote: row.return_note,
         reopenedUntil: row.reopened_until, reopenReason: row.reopen_reason, version: row.version, logoPath: row.logo_path ?? null, phone: row.contact_phone ?? null, email: row.contact_email ?? null },
       tournamentName: s.tournament_name, seasonNumber: s.season_number, seasonStatus: s.season_status, deadline: s.registration_deadline,
       // RLS already limits the grant to its Team; the filter keeps any other Team's rows out of this form regardless.
@@ -212,7 +212,7 @@ export async function teamForm(seasonId: string, teamId: string): Promise<{ form
   try {
     const app = supabase.schema('app')
     const [t, sq, st, el, ac] = await Promise.all([
-      app.from('team').select('id, tournament_id, name, code, kit_colour, status, return_note, reopened_until, reopen_reason, version, logo_path, contact_phone, contact_email, tournament(name), '
+      app.from('team').select('id, tournament_id, name, code, kit_colour, status, squad_state, return_note, reopened_until, reopen_reason, version, logo_path, contact_phone, contact_email, tournament(name), '
         + 'season(number, status, registration_deadline, photo_consent, rules, starters, max_bench, staff_roles)').eq('season_id', seasonId).eq('id', teamId),
       app.from('squad_entry').select('team_id, shirt_number, positions, player(id, name, date_of_birth, version, photo_path, is_cutout, same_as, photo_consent(season_id, consent_given, given_by, name_public, name_given_by))')
         .eq('team_id', teamId).order('shirt_number'),
@@ -223,7 +223,7 @@ export async function teamForm(seasonId: string, teamId: string): Promise<{ form
     const all = [t, sq, st, el, ac]
     if (all.some((x) => x.error)) return { code: all.some((x) => x.error && x.status === 0) || !navigator.onLine ? 'offline' : 'unknown' }
     type TeamRow = {
-      id: string; tournament_id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; return_note: string | null; logo_path?: string | null; contact_phone?: string | null; contact_email?: string | null
+      id: string; tournament_id: string; name: string; code: string; kit_colour: string | null; status: TeamStatus; squad_state?: SquadState; return_note: string | null; logo_path?: string | null; contact_phone?: string | null; contact_email?: string | null
       reopened_until: string | null; reopen_reason: string | null; version: number
       tournament: { name: string } | null
       season: { number: number; status: SeasonStatus; registration_deadline: string | null; photo_consent: string | null; rules: string | null; starters: number | null
@@ -238,7 +238,7 @@ export async function teamForm(seasonId: string, teamId: string): Promise<{ form
         .filter((c) => (c as { season_id?: string }).season_id === seasonId) } } : e))
     const records = (Array.isArray(el.data) ? el.data as { verified_at: string | null }[] : []).map((r) => ({ ...r, verified: !!r.verified_at }))
     const form: RegistrationForm = {
-      team: { id: row.id, tournamentId: row.tournament_id, name: row.name, code: row.code, kitColour: row.kit_colour, status: row.status, returnNote: row.return_note,
+      team: { id: row.id, tournamentId: row.tournament_id, name: row.name, code: row.code, kitColour: row.kit_colour, status: formStatus(row.status, row.squad_state, row.return_note), returnNote: row.return_note,
         reopenedUntil: row.reopened_until, reopenReason: row.reopen_reason, version: row.version, logoPath: row.logo_path ?? null, phone: row.contact_phone ?? null, email: row.contact_email ?? null },
       tournamentName: row.tournament?.name ?? '', seasonNumber: s.number, seasonStatus: s.status, deadline: s.registration_deadline,
       rules: rulesFrom([{ consent_statement: s.photo_consent, starters: s.starters, max_bench: s.max_bench, staff_roles: s.staff_roles, rules: s.rules }]),

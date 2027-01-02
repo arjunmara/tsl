@@ -1,3 +1,4 @@
+import { bracketTies } from './drawBoard.ts'
 import type { Slot } from './draw'
 import type { Structure } from './tournaments'
 
@@ -123,7 +124,7 @@ const pow2 = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(n, 2)))
 
 /**
  * The suggested Fixtures for a Structure, the approved Teams and the Draw: group Matches (no Team twice in a row where it can be
- * avoided) then the knockout path; a knockout-only bracket from the Draw slots (byes go to slots 1..b); or a League. Pure.
+ * avoided) then the knockout path; a knockout-only bracket from the Draw slots (byes spread over its halves); or a League. Pure.
  */
 export function suggestFixtures(structure: Structure, teams: { id: string }[], slots: Slot[]): Fixture[] {
   const rows: Omit<Fixture, 'id' | 'ord'>[] = []
@@ -143,15 +144,9 @@ export function suggestFixtures(structure: Structure, teams: { id: string }[], s
   } else if (k === 'knockout') {
     const ids = slots.filter((s) => s.grp === 0).sort((a, b) => a.pos - b.pos).map((s) => s.teamId)
     if (ids.length >= 2) {
-      const p = pow2(ids.length)
-      const b = p - ids.length
-      const byes: Side[] = ids.slice(0, b).map((id) => ({ team: id, src: 'Bye' }))
-      const ms: Pair[] = []
-      for (let i = b; i < ids.length; i += 2) ms.push([team(ids[i]!), team(ids[i + 1]!)])
-      // Byes alternate with real Matches so two bye Teams don't meet in round 2.
-      const es: (Pair | Side)[] = []
-      while (byes.length || ms.length) es.push(byes.length && (es.length % 2 === 0 || !ms.length) ? byes.shift()! : ms.length ? ms.shift()! : byes.shift()!)
-      rows.push(...knockout(es, p))
+      let at = 0
+      const es = bracketTies(ids.length).map((n): Pair | Side => (n === 1 ? { team: ids[at++]!, src: 'Bye' } : [team(ids[at++]!), team(ids[at++]!)]))
+      rows.push(...knockout(es, pow2(ids.length)))
     }
   }
   return rows.map((r, i) => ({ id: crypto.randomUUID(), ord: i + 1, ...r }))

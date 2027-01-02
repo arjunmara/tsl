@@ -164,7 +164,7 @@ try {
     await page.getByRole('heading', { name: 'My tournaments' }).waitFor()
     // Registration open: the Matches tab says what comes next, no setup.
     await button(page, 'Open Done Cup').click()
-    await page.getByRole('tabpanel').getByText('Record the draw once registration closes.', { exact: true }).waitFor()
+    await page.getByRole('tabpanel').getByText('Record the draw once you know the Teams. They can register later.', { exact: true }).waitFor()
     assert.equal(await button(page, 'Continue setup').count(), 0, 'Continue setup after setup')
     await context.close()
   }

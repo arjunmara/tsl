@@ -153,7 +153,7 @@ try {
     assert.equal(await page.locator('.draw').count(), 0)
     await context.close()
   }
-  // --- Knockout 6: slots 1 and 2 get a bye; the card shows a set kick-off in BS and AD.
+  // --- Knockout 6: slots 1 and 4 get a bye, one in each half; the card shows a set kick-off in BS and AD.
   {
     const slots = Array.from({ length: 6 }, (_, i) => ({ id: `66666666-0000-4000-8000-${String(i).padStart(12, '0')}`, grp: 0, pos: i + 1, team_id: tid(i + 1) }))
     const { context, mock, page } = await fresh({ structure: 'knockout', teams: approvedTeams().slice(0, 6), slots })

@@ -5,13 +5,18 @@ import { supabasePublishableKey, supabaseUrl } from './env'
 import { supabase } from './supabase'
 
 export type TeamStatus = 'invited' | 'submitted' | 'approved' | 'returned' | 'withdrawn'
+/** What a Team confirmed for the Draw before it registered still owes (0093): its Squad ('due') or the Organiser's review of it ('sent'). Null: nothing. */
+export type SquadState = 'due' | 'sent' | null
+/** Where a Team's registration stands: as its status, except that one confirmed for the Draw is still filling in its form. */
+export const formStatus = (status: TeamStatus, squad: SquadState | undefined, note?: string | null): TeamStatus =>
+  (status !== 'approved' || !squad ? status : squad === 'sent' ? 'submitted' : note ? 'returned' : 'invited')
 /** A Team as its row and the Teams tab show it; linkId is its active Registration link, null when it has none. */
-export type Team = { id: string; name: string; code: string; kitColour: string | null; logoPath?: string | null; status: TeamStatus; linkId: string | null
+export type Team = { id: string; name: string; code: string; kitColour: string | null; logoPath?: string | null; status: TeamStatus; squad?: SquadState; linkId: string | null
   /** The status the server last gave, without this device's pending reviews (overlayTeams). */ saved?: TeamStatus
   /** The previous Season's Team this one was pre-filled from (Story 6.2), else null. */ returningFrom?: string | null
   /** The applicant's phone number (or email) when the Team registered itself from the open link (FT-12), else null. */ contact?: string | null }
 
-type Row = { id: string; name: string; code: string; kit_colour: string | null; logo_path?: string | null; status: TeamStatus; returning_from: string | null; applied_contact: string | null; registration_link: { id: string; revoked_at: string | null }[] }
+type Row = { id: string; name: string; code: string; kit_colour: string | null; logo_path?: string | null; status: TeamStatus; squad_state?: SquadState; returning_from: string | null; applied_contact: string | null; registration_link: { id: string; revoked_at: string | null }[] }
 
 // The last read per Season, kept on the device (names and codes only: no tokens, no phone numbers): offline, the tab shows it.
 const teamsKey = (seasonId: string) => `tsl-teams:${seasonId}`
@@ -29,10 +34,10 @@ export async function seasonTeams(seasonId: string): Promise<{ teams: Team[] } |
   }
   try {
     const { data, error, status } = await supabase.schema('app').from('team')
-      .select('id, name, code, kit_colour, logo_path, status, returning_from, applied_contact, registration_link(id, revoked_at)').eq('season_id', seasonId).is('registration_link.revoked_at', null).order('created_at').order('id')
+      .select('id, name, code, kit_colour, logo_path, status, squad_state, returning_from, applied_contact, registration_link(id, revoked_at)').eq('season_id', seasonId).is('registration_link.revoked_at', null).order('created_at').order('id')
     if (error) return status === 0 || !navigator.onLine ? kept() : { code: 'unknown' }
     const teams = ((data ?? []) as Row[]).map((r) => ({
-      id: r.id, name: r.name, code: r.code, kitColour: r.kit_colour, logoPath: r.logo_path ?? null, status: r.status, returningFrom: r.returning_from ?? null, contact: r.applied_contact ?? null,
+      id: r.id, name: r.name, code: r.code, kitColour: r.kit_colour, logoPath: r.logo_path ?? null, status: r.status, squad: r.status === 'approved' ? r.squad_state ?? null : null, returningFrom: r.returning_from ?? null, contact: r.applied_contact ?? null,
       linkId: r.registration_link.find((l) => !l.revoked_at)?.id ?? null,
     }))
     try {
@@ -51,9 +56,10 @@ export function overlayTeams(base: Team[], queued: OutboxEntry[], seasonId: stri
   const teams = base.map((t): Team => ({ ...t, saved: t.status }))
   for (const { name, args: a } of queued) {
     // Reviews carry only the Team's id (Story 2.8); every other Team command names its Season.
-    const review = reviewStatus(name, teams.find((x) => x.id === a.team_id)?.status)
+    const reviewing = teams.find((x) => x.id === a.team_id)
+    const review = reviewing && reviewed(name, reviewing)
     if (review) {
-      teams.find((x) => x.id === a.team_id)!.status = review
+      Object.assign(reviewing, review)
       continue
     }
     if (a.season_id !== seasonId) continue
@@ -66,12 +72,14 @@ export function overlayTeams(base: Team[], queued: OutboxEntry[], seasonId: stri
   return teams
 }
 
-/** The status a pending review command leads to from the current one, or null when it isn't a review or changes nothing. */
-export function reviewStatus(name: string, from: TeamStatus | undefined): TeamStatus | null {
-  if (!from || from === 'withdrawn') return null
-  if (name === 'approve_team') return from === 'submitted' ? 'approved' : null
-  if (name === 'return_team') return from === 'submitted' || from === 'approved' ? 'returned' : null
-  return name === 'withdraw_team' ? 'withdrawn' : null
+/** What a pending review command makes of a Team, or null when it isn't a review or changes nothing. */
+function reviewed(name: string, t: Team): Pick<Team, 'status' | 'squad'> | null {
+  if (t.status === 'withdrawn') return null
+  const sent = formStatus(t.status, t.squad) === 'submitted'
+  if (name === 'confirm_team') return t.status === 'approved' ? null : { status: 'approved', squad: sent ? 'sent' : 'due' }
+  if (name === 'approve_team') return sent ? { status: 'approved', squad: null } : null
+  if (name === 'return_team') return t.status === 'approved' && t.squad ? (sent ? { status: 'approved', squad: 'due' } : null) : sent || t.status === 'approved' ? { status: 'returned', squad: null } : null
+  return name === 'withdraw_team' ? { status: 'withdrawn', squad: null } : null
 }
 
 // The plain token never leaves the device that made it: kept here per link id, so this phone can share the link again

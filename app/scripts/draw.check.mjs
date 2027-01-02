@@ -5,13 +5,23 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
-import { drawColumns, overlayDraw } from '../src/domain/drawBoard.ts'
+import { bracketTies, drawColumns, overlayDraw, poolCounts } from '../src/domain/drawBoard.ts'
 
 // Pure parts first.
 const gk = { structure: 'groups_knockout', group_count: 2, teams_per_group: 4 }
 assert.deepEqual(drawColumns(gk, 8).map((c) => [c.grp, c.title, c.size]), [[1, 'Group A', 4], [2, 'Group B', 4]])
 assert.deepEqual(drawColumns({ structure: 'knockout' }, 6).map((c) => [c.grp, c.size]), [[0, 6]])
 assert.deepEqual(drawColumns({ structure: 'league' }, 6), [])
+// Pools: the halves (7, 7) and quarters (3, 4, 3, 4) of one bracket of 14; slots run on from Pool to Pool.
+assert.deepEqual(drawColumns({ structure: 'knockout' }, 14, 2).map((c) => [c.title, c.size, c.from]), [['Pool A', 7, 0], ['Pool B', 7, 7]])
+assert.deepEqual(drawColumns({ structure: 'knockout' }, 14, 4).map((c) => [c.size, c.from]), [[3, 0], [4, 3], [3, 7], [4, 10]])
+assert.deepEqual(bracketTies(14), [1, 2, 2, 2, 1, 2, 2, 2])
+assert.deepEqual([2, 5, 6, 8, 14, 16, 32].map((n) => poolCounts(n).join()), ['1', '1', '1,2', '1,2', '1,2,4', '1,2,4', '1,2,4,8'])
+for (let n = 2; n <= 64; n++) for (const k of poolCounts(n)) {
+  const c = drawColumns({ structure: 'knockout' }, n, k)
+  assert.equal(c.reduce((a, x) => a + x.size, 0), n)
+  assert.ok(Math.max(...c.map((x) => x.size)) - Math.min(...c.map((x) => x.size)) <= 1, `${n} Teams in ${k} Pools are uneven`)
+}
 const place = (n, t, grp, pos) => ({ name: 'place_team_in_draw', args: { season_id: 'S', slot_id: n, team_id: t, grp, pos } })
 assert.deepEqual(overlayDraw([{ id: 'a', grp: 1, pos: 1, teamId: 'x' }], [place('b', 'y', 1, 1), place('c', 'x', 1, 2), place('d', 'z', 1, 3),
   { name: 'unplace_team_from_draw', args: { season_id: 'S', team_id: 'x' } }], 'S').map((s) => s.teamId), ['z'])
@@ -74,6 +84,7 @@ async function fresh({ structure = 'groups_knockout', teams = [...approvedTeams(
     if (given) return json(route, given)
     if (cmd === 'place_team_in_draw') mock.slots.push({ id: a.slot_id, grp: a.grp, pos: a.pos, team_id: a.team_id })
     if (cmd === 'unplace_team_from_draw') mock.slots = mock.slots.filter((s) => s.team_id !== a.team_id)
+    if (cmd === 'confirm_team') mock.teams = mock.teams.map((t) => (t.id === a.team_id ? { ...t, status: 'approved', squad_state: t.status === 'submitted' ? 'sent' : 'due' } : t))
     if (cmd === 'place_rest_at_random') {
       const free = []
       for (let g = 1; g <= 2; g++) for (let p = 1; p <= 4; p++) if (!mock.slots.some((s) => s.grp === g && s.pos === p)) free.push([g, p])
@@ -106,7 +117,7 @@ try {
   // --- Empty state, then the board: Group A and B as 4 slots each, 8 approved chips; others are not chips.
   {
     const { context, mock, page } = await fresh()
-    await text(page, 'Record the draw once registration closes.').waitFor()
+    await text(page, 'Record the draw once you know the Teams. They can register later.').waitFor()
     await button(page, 'Record the draw').click()
     for (const g of ['Group A', 'Group B']) {
       await page.getByRole('region', { name: g, exact: true }).waitFor()
@@ -182,6 +193,42 @@ try {
     await slot(page, 'Bracket slot 3').click()
     await until(page, async () => calls(mock, 'place_team_in_draw').length === 1, 'bracket placement')
     assert.deepEqual([calls(mock, 'place_team_in_draw')[0].grp, calls(mock, 'place_team_in_draw')[0].pos], [0, 3])
+    // Two Pools of 4: the placed Team keeps its slot, Pool B's first slot is bracket slot 5, and the choice survives a reload.
+    await button(page, 'Show 2 pools').click()
+    await slot(page, 'Pool A slot 3: RTM').waitFor()
+    await chip(page, 'TUF').click()
+    await slot(page, 'Pool B slot 1').click()
+    await until(page, async () => calls(mock, 'place_team_in_draw').length === 2, 'Pool placement')
+    assert.deepEqual([calls(mock, 'place_team_in_draw')[1].grp, calls(mock, 'place_team_in_draw')[1].pos], [0, 5])
+    await page.reload()
+    await slot(page, 'Pool B slot 1: TUF').waitFor()
+    await button(page, 'Show one bracket').click()
+    await slot(page, 'Bracket slot 5: TUF').waitFor()
+    await context.close()
+  }
+
+  // --- Teams that only agreed to play (0093): none approved, one added alone, the rest together, then placed; a withdrawn Team is never offered.
+  {
+    const teams = [...CODES.slice(0, 4).map((c, i) => teamRow(tid(i + 1), `${c} United`, c, i ? 'invited' : 'submitted')), teamRow(tid(22), 'Gone FC', 'WDR', 'withdrawn')]
+    const { context, mock, page } = await fresh({ structure: 'knockout', teams })
+    await button(page, 'Record the draw').click()
+    await text(page, 'Not in the draw yet (4)').waitFor()
+    assert.equal(await page.getByText('WDR').count(), 0, 'a withdrawn Team was offered')
+    await page.getByRole('button', { name: /^Add TUF to the draw/ }).click()
+    await text(page, 'Not in the draw yet (3)').waitFor()
+    await button(page, 'Add all 3 Teams to the draw').click()
+    await text(page, 'Teams to place (4)').waitFor()
+    assert.deepEqual(calls(mock, 'confirm_team').map((c) => c.team_id), [tid(2), tid(1), tid(3), tid(4)])
+    assert.equal(await page.getByRole('button', { name: /^Bracket slot \d, empty/ }).count(), 4)
+    await chip(page, 'TUF').click()
+    await slot(page, 'Bracket slot 1').click()
+    await slot(page, 'Bracket slot 1: TUF').waitFor()
+    // Refused: said in words, naming the Team, and the others stay offered.
+    mock.teams.push(teamRow(tid(5), 'Late FC', 'LTE', 'invited'))
+    mock.answers.confirm_team = [{ ok: false, code: 'not_authorized', message: 'Not allowed.' }]
+    await page.reload()
+    await page.getByRole('button', { name: /^Add LTE to the draw/ }).click()
+    await page.getByText(/^LTE: /).waitFor()
     await context.close()
   }
 
@@ -236,8 +283,8 @@ try {
 
   // --- No approved Team yet: the action says why it is off.
   {
-    const { context, page } = await fresh({ teams: extra() })
-    await text(page, 'Approve at least one Team first.').waitFor()
+    const { context, page } = await fresh({ teams: [teamRow(tid(22), 'Gone FC', 'WDR', 'withdrawn')] })
+    await text(page, 'Add a Team first.').waitFor()
     assert.equal(await button(page, 'Record the draw').isDisabled(), true)
     await context.close()
   }
