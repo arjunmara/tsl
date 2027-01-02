@@ -65,6 +65,7 @@ async function fresh({ kick = false } = {}) {
     const a = JSON.parse(req.postData())
     const cmd = path.replace('/rest/v1/rpc/', '')
     mock.calls.push({ ...a, cmd })
+    if (cmd === 'swap_fixtures' && calls(mock, cmd).length === mock.refuseSwap) return json(route, { ok: false, code: 'not_authorized', message: 'x' })
     const forced = mock.next.shift()
     if (forced) return json(route, forced)
     const by = (id) => mock.matches.find((m) => m.id === id)
@@ -140,6 +141,61 @@ try {
     await until(page, async () => (await order(page))[0]?.startsWith('GFC'), 'dragged')
     await button(page, 'Finish arranging').click()
     assert.equal(await page.locator('.match-arrange').count(), 0)
+    await context.close()
+  }
+  // --- Dragging in the plain list, by touch: the last Match moves to first and the others shift; refused part-way or offline, the list stays true.
+  {
+    const { context, mock, page } = await fresh()
+    const cdp = await context.newCDPSession(page)
+    await page.setViewportSize({ width: 390, height: 1700 }) // every card on screen, so a drag needs no scrolling
+    const names = async () => (await order(page)).map((x) => x.slice(0, 3)).join(' ')
+    const drag = async (from, to, touch) => {
+      const handle = page.locator('.match-drag .match-handle').nth(from)
+      const [h, t] = [await handle.boundingBox(), await page.locator('.match-drag').nth(to).boundingBox()]
+      const [x, y0, y1] = [h.x + 24, h.y + h.height / 2, t.y + t.height / 2]
+      const at = (type, y) => touch ? cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+        : type === 'touchStart' ? page.mouse.move(x, y).then(() => page.mouse.down()) : type === 'touchEnd' ? page.mouse.up() : page.mouse.move(x, y)
+      await at('touchStart', y0)
+      for (let i = 1; i <= 12; i++) await at('touchMove', y0 + ((y1 - y0) * i) / 12)
+      await page.locator(from > to ? '.is-over-before' : '.is-over-after').waitFor()
+      if (process.env.SHOT && touch) await page.screenshot({ path: process.env.SHOT })
+      await at('touchEnd')
+    }
+    await page.locator('.match-drag').nth(3).waitFor()
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, 'horizontal scroll')
+    assert.equal(await names(), 'RTM GFC HFC TUF')
+    await drag(3, 0, true)
+    await until(page, async () => (await names()) === 'TUF RTM GFC HFC', 'the order shown at once')
+    await text(page, 'TUF v GFC is now Match 1').waitFor()
+    assert.equal(calls(mock, 'swap_fixtures').length, 3)
+    assert.deepEqual(mock.matches.map((m) => m.id), [4, 1, 2, 3].map(mid))
+    await page.waitForTimeout(300)
+    assert.equal(await names(), 'TUF RTM GFC HFC')
+    // Down again, by mouse, from the new order.
+    await drag(0, 2, false)
+    await text(page, 'TUF v GFC is now Match 3').waitFor()
+    assert.deepEqual(mock.matches.map((m) => m.id), [1, 2, 4, 3].map(mid))
+    await until(page, async () => (await names()) === 'RTM GFC TUF HFC', 'moved down')
+    await page.waitForTimeout(300)
+    // The second of two swaps refused: said, no more sent, and the list shows what was saved.
+    mock.refuseSwap = 7
+    await drag(3, 1, false)
+    await until(page, async () => calls(mock, 'swap_fixtures').length === 7, 'two swaps tried')
+    await until(page, async () => (await names()) === 'RTM GFC HFC TUF', 'the saved order')
+    assert.equal(await page.getByText(/is now Match/).count(), 0)
+    // Offline: every swap queues, and all are sent in order when the signal returns.
+    mock.down = true
+    await context.setOffline(true)
+    await page.waitForTimeout(300)
+    await drag(3, 1, false)
+    await until(page, async () => (await names()) === 'RTM TUF GFC HFC', 'offline drag shown')
+    await text(page, 'TUF v GFC is now Match 2').waitFor()
+    mock.down = false
+    await context.setOffline(false)
+    await until(page, async () => mock.matches.map((m) => m.id).join() === [1, 4, 2, 3].map(mid).join(), 'queued drag sent')
+    // A tap still opens the Match.
+    await page.locator('.match-card').first().click()
+    await page.getByLabel('Kick-off date').waitFor()
     await context.close()
   }
   // --- Kick-off: out-of-season refused in words; a good one saves with the version and shows BS and AD on the card.

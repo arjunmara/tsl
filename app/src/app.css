@@ -1147,19 +1147,31 @@ html:has(.register-steps) {
 }
 
 /* Arrange fixtures (Story 3.3): drag handle, the card, and Move up / Move down, each 48px high and 8px apart. */
-.match-arrange {
+.match-arrange,
+.match-drag {
   display: grid;
   grid-template-columns: var(--spacing-touch-min, 3rem) 1fr;
   gap: var(--spacing-2, 0.5rem);
   align-items: start;
 }
-.match-arrange.is-dragging {
+.match-drag {
+  align-items: center;
+}
+.match-arrange.is-dragging,
+.match-drag.is-dragging {
   position: relative;
   z-index: 2;
   opacity: 0.85;
 }
 .match-arrange.is-over {
   outline: 3px dashed var(--ink);
+}
+/* Where the dragged Match will land: a line above or below this card. */
+.is-over-before {
+  box-shadow: 0 -4px 0 var(--ink);
+}
+.is-over-after {
+  box-shadow: 0 4px 0 var(--ink);
 }
 .match-arrange-body {
   display: flex;
