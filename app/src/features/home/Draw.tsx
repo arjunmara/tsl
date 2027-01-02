@@ -191,7 +191,7 @@ export function Draw({ tournamentId, head: h, fallback, onOpenGraphics }: { tour
               const where = `${c.title} slot ${n}`
               const first = plays[pos - 1] === undefined ? '' : plays[pos - 1] ? `v ${plays[pos - 1]! - c.from}` : 'Bye'
               return (
-                <button key={pos} type="button" className={`draw-slot${s ? ' draw-slot-filled' : ''}`} disabled={!editable}
+                <button key={pos} type="button" className={`draw-slot${s ? ' draw-slot-filled' : ''}`} disabled={!editable} title={t ? t.name : undefined}
                   aria-label={s ? `${where}: ${t?.code ?? 'Team'}. Send ${t?.code ?? 'the Team'} back to the chips` : `${where}, empty${first === 'Bye' ? ', bye' : ''}`}
                   onClick={() => tapSlot(c.grp, pos)} onDragOver={(e) => !s && e.preventDefault()} onDrop={(e) => drop(e, c.grp, pos)}>
                   <span className="meta" aria-hidden="true">{n}</span>

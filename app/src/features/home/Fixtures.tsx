@@ -50,6 +50,10 @@ export function useMatches(tournamentId: string, seasonId: string) {
 export const sideText = (teamId: string | null, src: string | null, byId: Map<string, Team>) =>
   teamId ? byId.get(teamId)?.code ?? '?' : src ?? '?'
 
+/** A side's code, with the Team's full name as the browser's tooltip on hover. */
+export const Side = ({ teamId, src, byId }: { teamId: string | null; src: string | null; byId: Map<string, Team> }) =>
+  <span className="match-side" title={teamId ? byId.get(teamId)?.name : undefined}>{sideText(teamId, src, byId)}</span>
+
 /** "4–2", "4–4 · pens 5–3" after a shootout, "3–0 (walkover)", or "3–0 forfeit" (FT-9: the played score is in `playedText`). */
 export const resultText = (m: Match) => m.hg == null || m.ag == null ? '' : m.forfeitTo ? `${m.forfeitTo === m.homeTeamId ? '3–0' : '0–3'} forfeit` : `${m.hg ?? 0}–${m.ag ?? 0}${m.homePens != null ? ` · pens ${m.homePens}–${m.awayPens}` : ''}${m.walkover ? ' (walkover)' : ''}`
 
@@ -269,9 +273,9 @@ export function Fixtures({ tournamentId, head: h, fallback, onPublished, onOpenG
       <>
         <span className="meta">{matchMeta(m)}</span>
         <span className="match-sides">
-          <span className="match-side">{home}</span>
+          <Side teamId={s ? s.homeTeamId : m.homeTeamId} src={m.homeSrc} byId={byId} />
           <span className="meta" aria-label="versus">v</span>
-          <span className="match-side">{away}</span>
+          <Side teamId={s ? s.awayTeamId : m.awayTeamId} src={m.awaySrc} byId={byId} />
         </span>
         {m.status === 'finished'
           ? <span className="match-result"><StatusPill state="done" label="FT" /><span className="body-strong">{resultText(m)}</span>{m.forfeitTo && <span className="meta">{playedText(m)}</span>}</span>
